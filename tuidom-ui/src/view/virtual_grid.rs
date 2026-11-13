@@ -1,0 +1,326 @@
+use std::ops::Range;
+use std::sync::{Arc, Mutex};
+
+use tuidom::style::{EdgeInsets, FlexDirection, Length, Overflow, Style};
+use tuidom::virtualize::{Virtualizer, WindowUpdate};
+use tuidom::{Document, NodeId, Result};
+
+use super::{
+    Children, Root, View, ViewKind, boxed, clamp_cells, component, keyed, lock, mount_view, place,
+    register_remove, spacer_style,
+};
+use crate::runtime::{Derived, Scope, Signal, batch, derived, effect, state, with_inline_flush};
+
+type CellBuilder = Arc<dyn Fn(usize, usize) -> View + Send + Sync>;
+type RowBuilder = Arc<dyn Fn(usize, Children) -> View + Send + Sync>;
+
+/// A virtualized grid: rows of one height and columns of known widths, materializing only the
+/// cells in view.
+pub(super) struct VirtualGridView {
+    style: Style,
+    row_height: u16,
+    overscan: usize,
+    count: Box<dyn Fn() -> usize + Send + Sync>,
+    widths: Box<dyn Fn() -> Vec<u16> + Send + Sync>,
+    cell: CellBuilder,
+    row: Option<RowBuilder>,
+}
+
+/// A virtual grid ready to place, from [`virtual_grid`].
+pub struct VirtualGrid(VirtualGridView);
+
+impl VirtualGrid {
+    /// Build each row's box around its cells, so a row can be styled and listened to as a
+    /// whole.
+    ///
+    /// `row` gets the row's index and its windowed cells, to place inside the box it returns.
+    /// The box must be `row_height` cells tall, must not shrink, and must lay its children out
+    /// as a row, or the cells stop lining up with the grid's scroll range. Without it, each row
+    /// is a plain box of that height.
+    pub fn row<F>(mut self, row: F) -> Self
+    where
+        F: Fn(usize, Children) -> View + Send + Sync + 'static,
+    {
+        self.0.row = Some(Arc::new(row));
+        self
+    }
+}
+
+impl From<VirtualGrid> for View {
+    fn from(grid: VirtualGrid) -> Self {
+        View {
+            kind: ViewKind::Grid(Box::new(grid.0)),
+        }
+    }
+}
+
+/// A grid virtualized on both axes, over `count` rows of `row_height` cells and a column for
+/// each of `widths`.
+///
+/// Only the cells in view, plus `overscan` rows and `overscan` columns past each edge, exist in
+/// the DOM. Spacers stand in for the rest, so both scroll ranges and scrollbars cover the whole
+/// grid. Rows are keyed by index, and the cells inside each row by column, over one column
+/// window every row shares, so a sideways scroll adds and removes only the cells at its edges.
+///
+/// `cell` builds the cell at a row and column. It runs when the cell enters the window, so a
+/// cell showing changing data should read it through a signal. Each cell sits in a box of its
+/// column's width that does not shrink, whatever it holds. `count` and `widths` are read
+/// reactively.
+///
+/// As with [`virtual_list`](crate::virtual_list), the caller's `style` must bound the
+/// container's size, which has no viewport to window against otherwise.
+pub fn virtual_grid<C, W, R>(
+    style: Style,
+    row_height: u16,
+    overscan: usize,
+    count: C,
+    widths: W,
+    cell: R,
+) -> VirtualGrid
+where
+    C: Fn() -> usize + Send + Sync + 'static,
+    W: Fn() -> Vec<u16> + Send + Sync + 'static,
+    R: Fn(usize, usize) -> View + Send + Sync + 'static,
+{
+    VirtualGrid(VirtualGridView {
+        style,
+        row_height,
+        overscan,
+        count: Box::new(count),
+        widths: Box::new(widths),
+        cell: Arc::new(cell),
+        row: None,
+    })
+}
+
+/// The window math for both axes.
+struct GridState {
+    rows: Virtualizer,
+    columns: Virtualizer,
+}
+
+/// A virtualizer over columns whose widths are all known, recorded up front so the estimate is
+/// never used.
+fn column_virtualizer(widths: &[u16], overscan: usize) -> Virtualizer {
+    let mut columns = Virtualizer::measured(widths.len(), 1, overscan);
+    if let Some(cache) = columns.cache_mut() {
+        for (index, &width) in widths.iter().enumerate() {
+            cache.record(index, width);
+        }
+    }
+    columns
+}
+
+/// Mount a virtual grid.
+///
+/// The scroll container holds a content box as wide as every column, with a spacer above and
+/// below the row window. The rows sit in one band, offset by the width of the columns before
+/// the column window and as wide as the window, so no row carries spacers of its own.
+pub(super) fn mount_virtual_grid(
+    doc: &Document,
+    parent: NodeId,
+    before: Option<NodeId>,
+    view: VirtualGridView,
+    scope: &Scope,
+) -> Result<Vec<Root>> {
+    let container = doc.create_box()?;
+    let mut style = view.style;
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_x(Overflow::Scroll);
+    style.overflow_y(Overflow::Scroll);
+    doc.set_style(container, &style)?;
+    place(doc, parent, container, before)?;
+    register_remove(doc, parent, container, scope);
+
+    let content = doc.create_box()?;
+    doc.set_style(content, &column())?;
+    doc.append_child(container, content)?;
+
+    let top = doc.create_box()?;
+    doc.set_style(top, &spacer_style(0))?;
+    doc.append_child(content, top)?;
+
+    let band = doc.create_box()?;
+    doc.set_style(band, &column())?;
+    doc.append_child(content, band)?;
+
+    let bottom = doc.create_box()?;
+    doc.set_style(bottom, &spacer_style(0))?;
+    doc.append_child(content, bottom)?;
+
+    let rows = state(0..0usize);
+    let columns = state(0..0usize);
+    let widths = derived(view.widths);
+    let row_height = view.row_height;
+    let cell = view.cell;
+    let row = view.row;
+    let items = keyed(move || {
+        let cell = cell.clone();
+        let row = row.clone();
+        rows.get()
+            .map(move |index| {
+                let cell = cell.clone();
+                let row = row.clone();
+                (index, move || {
+                    grid_row(index, row_height, columns, widths, cell, row)
+                })
+            })
+            .collect::<Vec<_>>()
+    });
+    mount_view(doc, band, None, items, scope)?;
+
+    let overscan = view.overscan;
+    let state = Arc::new(Mutex::new(GridState {
+        rows: Virtualizer::uniform(0, row_height, overscan),
+        columns: column_virtualizer(&[], overscan),
+    }));
+
+    let recompute = {
+        let doc = doc.clone();
+        let state = state.clone();
+        Arc::new(move || {
+            // Unknown until the container is laid out; windowing a zero viewport would empty it.
+            let Some(layout) = doc.get_node(container).and_then(|node| node.layout) else {
+                return;
+            };
+            let offset = doc.scroll_offset(container);
+            let (row_update, column_update, total_width) = {
+                let mut st = lock(&state);
+                (
+                    st.rows.update(offset.y, layout.scrollport.height),
+                    st.columns.update(offset.x, layout.scrollport.width),
+                    st.columns.total_extent(),
+                )
+            };
+            if let Some(WindowUpdate { window, .. }) = &row_update {
+                let _ =
+                    doc.update_style(top, |s| s.height(Length::Cells(clamp_cells(window.lead))));
+                let _ = doc.update_style(bottom, |s| {
+                    s.height(Length::Cells(clamp_cells(window.trail)));
+                });
+            }
+            if let Some(WindowUpdate { window, .. }) = &column_update {
+                let lead = clamp_cells(window.lead);
+                let extent = total_width.saturating_sub(window.lead + window.trail);
+                let _ = doc.update_style(content, |s| {
+                    s.width(Length::Cells(clamp_cells(total_width)));
+                });
+                let _ = doc.update_style(band, |s| {
+                    s.width(Length::Cells(clamp_cells(extent)));
+                    s.margin(EdgeInsets {
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        left: lead,
+                    });
+                });
+            }
+            batch(|| {
+                if let Some(update) = row_update {
+                    rows.set(update.window.items);
+                }
+                if let Some(update) = column_update {
+                    columns.set(update.window.items);
+                }
+            });
+        })
+    };
+
+    {
+        let state = state.clone();
+        let count = view.count;
+        let recompute = recompute.clone();
+        effect(move || {
+            let n = count();
+            lock(&state).rows.set_count(n);
+            recompute();
+        });
+    }
+    {
+        let state = state.clone();
+        let recompute = recompute.clone();
+        effect(move || {
+            let columns = widths.with(|widths| column_virtualizer(widths, overscan));
+            lock(&state).columns = columns;
+            recompute();
+        });
+    }
+
+    // As in a virtual list, the scroll listener recomputes before the frame paints, so a scroll
+    // and the cells it reveals land in the same frame.
+    {
+        let recompute = recompute.clone();
+        let handle = doc.on_scroll(container, move |_| with_inline_flush(|| recompute()))?;
+        let doc = doc.clone();
+        scope.on_cleanup(move || {
+            doc.remove_listener(handle);
+        });
+    }
+    {
+        let handle = doc.on_post_frame(move |_| with_inline_flush(|| recompute()));
+        let doc = doc.clone();
+        scope.on_cleanup(move || {
+            doc.remove_listener(handle);
+        });
+    }
+
+    Ok(vec![Root::Node(container)])
+}
+
+/// Row `index`, holding the cells of the column window keyed by column.
+fn grid_row(
+    index: usize,
+    row_height: u16,
+    columns: Signal<Range<usize>>,
+    widths: Derived<Vec<u16>>,
+    cell: CellBuilder,
+    row: Option<RowBuilder>,
+) -> View {
+    let cells = move || {
+        let cell = cell.clone();
+        keyed(move || {
+            let cell = cell.clone();
+            columns
+                .get()
+                .map(move |column| {
+                    let cell = cell.clone();
+                    (column, move || grid_cell(index, column, widths, &cell))
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    match row {
+        // A component, so the `Children` signal belongs to the row and is freed with it.
+        Some(row) => component(move || row(index, Children::new(cells))),
+        None => boxed().style(row_style(row_height)).child(cells()).into(),
+    }
+}
+
+fn grid_cell(row: usize, column: usize, widths: Derived<Vec<u16>>, cell: &CellBuilder) -> View {
+    boxed()
+        .dyn_style(move || {
+            let width = widths.with(|widths| widths.get(column).copied().unwrap_or(0));
+            let mut style = Style::new();
+            style.width(Length::Cells(width));
+            style.flex_shrink(0.0);
+            style
+        })
+        .child(cell(row, column))
+        .into()
+}
+
+/// A column that does not shrink. The driver sets its width.
+fn column() -> Style {
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.flex_shrink(0.0);
+    style
+}
+
+fn row_style(height: u16) -> Style {
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Row);
+    style.height(Length::Cells(height));
+    style.flex_shrink(0.0);
+    style
+}

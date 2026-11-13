@@ -24,7 +24,8 @@
 //! position — so a reorder *moves* an item's nodes rather than minting new ones and dropping that
 //! state. [`virtual_list`] and [`virtual_list_measured`] build on that same differ to materialize
 //! only the on-screen window of a large collection, standing in for the rest with two spacers so
-//! the scroll container's size — and thus its scrollbar — stays honest.
+//! the scroll container's size — and thus its scrollbar — stays honest. [`virtual_grid`] does the
+//! same on both axes.
 //!
 //! # Reaching nodes
 //!
@@ -73,10 +74,13 @@ use crate::runtime::{Scope, ScopeId, Signal, effect, state, untracked, with_inli
 
 mod layout_watch;
 mod node_ref;
+mod virtual_grid;
 mod virtual_ref;
 
 pub(crate) use node_ref::provide_document;
 pub use node_ref::{NodeRef, node_ref, use_document};
+pub use virtual_grid::{VirtualGrid, virtual_grid};
+use virtual_grid::{VirtualGridView, mount_virtual_grid};
 pub use virtual_ref::{VirtualListRef, virtual_list_ref};
 
 thread_local! {
@@ -159,6 +163,7 @@ enum ViewKind {
     Keyed(KeyedView),
     // Boxed because a `VirtualizedView` (a style, two boxed closures) dwarfs the other variants.
     Virtualized(Box<VirtualizedView>),
+    Grid(Box<VirtualGridView>),
     Component(ComponentBuild),
     Portal(Box<View>),
     Frames(FramesView),
@@ -1532,6 +1537,7 @@ fn mount_view(
             }])
         }
         ViewKind::Virtualized(view) => mount_virtualized(doc, parent, before, *view, scope),
+        ViewKind::Grid(view) => mount_virtual_grid(doc, parent, before, *view, scope),
         // Nothing lands under `parent`, so a keyed list moving this item's nodes leaves the
         // portal's content where it is.
         ViewKind::Portal(content) => {
@@ -1976,3 +1982,5 @@ mod props_tests;
 mod reactive_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod virtual_grid_tests;
