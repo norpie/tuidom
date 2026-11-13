@@ -3,18 +3,19 @@
 //! Each scenario builds a `HeadlessRuntime` at a fixed grid size with an
 //! infinite opacity pulse running, so every `advance_time` + `render` iteration
 //! measures the active-render loop — layout, style resolution, and paint —
-//! without terminal I/O. Numbers are per frame; compare runs with `critcmp`.
+//! without terminal I/O. A scrolling scenario also scrolls a line per frame.
+//! Numbers are per frame; compare runs with `critcmp`.
 
 use std::time::Duration;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use tuidom::Document;
 use tuidom::animation::{AnimatableProperty, AnimationDirection, Easing, KeyframeAnimation};
 use tuidom::headless::HeadlessRuntime;
 use tuidom::style::{
     AlignItems, Border, BorderCharset, Color, Display, EdgeInsets, FlexDirection, FlexGap,
-    FlexWrap, JustifyContent, Length, Position, Style,
+    FlexWrap, JustifyContent, Length, Overflow, Position, Style,
 };
+use tuidom::{Document, NodeId};
 
 const WIDTH: u16 = 200;
 const HEIGHT: u16 = 50;
@@ -29,19 +30,58 @@ const CARDS: usize = 24;
 /// ten chips, grid. Each card adds three more.
 const BASE_NODES: usize = 16;
 
-type ScenarioBuilder = fn() -> HeadlessRuntime;
+/// Lines in the text scenarios: enough that nearly all of them are scrolled out of view.
+const LOG_LINES: usize = 2000;
+
+type ScenarioBuilder = fn() -> Scene;
+
+/// A scenario's runtime, and the scroller it moves a line per frame, if it has one.
+struct Scene {
+    runtime: HeadlessRuntime,
+    scroller: Option<NodeId>,
+    down: bool,
+}
+
+impl Scene {
+    fn still(runtime: HeadlessRuntime) -> Self {
+        Scene {
+            runtime,
+            scroller: None,
+            down: true,
+        }
+    }
+
+    /// Advance to the next frame's state: a millisecond on, and a line further through the
+    /// scroller, turning back at either end.
+    fn step(&mut self) {
+        self.runtime.advance_time(Duration::from_millis(1));
+        let Some(scroller) = self.scroller else {
+            return;
+        };
+        let doc = self.runtime.document().clone();
+        let before = doc.scroll_offset(scroller).y;
+        for _ in 0..2 {
+            doc.scroll_by(scroller, 0, if self.down { 1 } else { -1 })
+                .unwrap();
+            if doc.scroll_offset(scroller).y != before {
+                return;
+            }
+            self.down = !self.down;
+        }
+    }
+}
 
 /// A busy but ordinary scene: header with a pulsing chip row, then a wrapped
 /// grid of bordered cards. The reference point every other scenario is
 /// measured against.
-fn baseline() -> HeadlessRuntime {
-    build_scene(false)
+fn baseline() -> Scene {
+    Scene::still(build_scene(false))
 }
 
 /// The baseline scene under the demo's modal: a full-screen translucent
 /// stacking context with a centered bordered dialog.
-fn modal() -> HeadlessRuntime {
-    build_scene(true)
+fn modal() -> Scene {
+    Scene::still(build_scene(true))
 }
 
 /// The baseline scene with its whole background sweeping through colors, so
@@ -51,8 +91,79 @@ fn modal() -> HeadlessRuntime {
 /// the diff finding almost nothing and the flush encoding almost nothing. This
 /// one drives the full-redraw path and the per-cell encoding that goes with it —
 /// without it, a change that made flushing slower would not show up anywhere.
-fn churn() -> HeadlessRuntime {
-    build_scene_with(false, true, CARDS)
+fn churn() -> Scene {
+    Scene::still(build_scene_with(false, true, CARDS))
+}
+
+/// A log viewer standing still: a full screen of ASCII text over a few thousand lines, most of
+/// them scrolled out of view, with only a pulsing status label changing.
+///
+/// The card scenes hold little text and few nodes, so the cost of writing glyphs and of
+/// walking nodes that never paint barely shows in them.
+fn log_still() -> Scene {
+    Scene::still(build_log().0)
+}
+
+/// The log viewer scrolling a line per frame, so every text row is repainted and changes.
+fn log_scroll() -> Scene {
+    let (runtime, scroller) = build_log();
+    Scene {
+        runtime,
+        scroller: Some(scroller),
+        down: true,
+    }
+}
+
+fn build_log() -> (HeadlessRuntime, NodeId) {
+    let doc = Document::new().unwrap();
+
+    let mut scroller_style = Style::new();
+    scroller_style.width(Length::Percent(100.0));
+    scroller_style.height(Length::Percent(100.0));
+    scroller_style.flex_direction(FlexDirection::Column);
+    scroller_style.overflow_y(Overflow::Scroll);
+    scroller_style.background(Color::oklch(0.2, 0.03, 260.0));
+
+    let scroller = doc.create_box().unwrap();
+    doc.set_style(scroller, &scroller_style).unwrap();
+    doc.append_child(doc.root(), scroller).unwrap();
+
+    let words = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor ";
+    for line in 0..LOG_LINES {
+        let text: String = format!("{line:05} {}", words.repeat(3))
+            .chars()
+            .take(usize::from(WIDTH) - 2)
+            .collect();
+        let mut line_style = Style::new();
+        line_style.color(Color::oklch(0.85, 0.02, (line % 12) as f64 * 30.0));
+
+        let node = doc.create_text(text).unwrap();
+        doc.set_style(node, &line_style).unwrap();
+        doc.append_child(scroller, node).unwrap();
+    }
+
+    let mut status_style = Style::new();
+    status_style.position(Position::Absolute { x: 0, y: 0 });
+    status_style.color(Color::white());
+    status_style.background(Color::oklch(0.55, 0.18, 300.0));
+
+    let status = doc.create_text(" status ").unwrap();
+    doc.set_style(status, &status_style).unwrap();
+    doc.append_child(doc.root(), status).unwrap();
+    doc.animate(
+        status,
+        KeyframeAnimation::from_to(
+            Duration::from_millis(900),
+            [AnimatableProperty::Opacity(1.0)],
+            [AnimatableProperty::Opacity(0.35)],
+        )
+        .easing(Easing::EaseInOut)
+        .direction(AnimationDirection::Alternate)
+        .infinite(),
+    )
+    .unwrap();
+
+    (HeadlessRuntime::new(doc, WIDTH, HEIGHT), scroller)
 }
 
 fn build_scene(with_modal: bool) -> HeadlessRuntime {
@@ -222,21 +333,23 @@ fn build_scene_with(with_modal: bool, with_churn: bool, cards: usize) -> Headles
     HeadlessRuntime::new(doc, WIDTH, HEIGHT)
 }
 
-const SCENARIOS: [(&str, ScenarioBuilder); 3] = [
+const SCENARIOS: [(&str, ScenarioBuilder); 5] = [
     ("baseline", baseline as ScenarioBuilder),
     ("modal", modal),
     ("churn", churn),
+    ("log_still", log_still),
+    ("log_scroll", log_scroll),
 ];
 
 fn bench_frame(c: &mut Criterion) {
     let mut group = c.benchmark_group("frame");
     for (name, build) in SCENARIOS {
-        let mut runtime = build();
-        runtime.render().unwrap();
+        let mut scene = build();
+        scene.runtime.render().unwrap();
         group.bench_function(name, |b| {
             b.iter(|| {
-                runtime.advance_time(Duration::from_millis(1));
-                runtime.render().unwrap();
+                scene.step();
+                scene.runtime.render().unwrap();
             });
         });
     }
@@ -253,15 +366,15 @@ fn bench_frame(c: &mut Criterion) {
 fn bench_flushed_frame(c: &mut Criterion) {
     let mut group = c.benchmark_group("flushed_frame");
     for (name, build) in SCENARIOS {
-        let mut runtime = build();
+        let mut scene = build();
         // Two renders first: the second is the one with a previous frame to diff
         // against, which is the steady state every measured iteration is in.
-        runtime.render_flushed().unwrap();
-        runtime.render_flushed().unwrap();
+        scene.runtime.render_flushed().unwrap();
+        scene.runtime.render_flushed().unwrap();
         group.bench_function(name, |b| {
             b.iter(|| {
-                runtime.advance_time(Duration::from_millis(1));
-                runtime.render_flushed().unwrap();
+                scene.step();
+                scene.runtime.render_flushed().unwrap();
             });
         });
     }
@@ -270,11 +383,11 @@ fn bench_flushed_frame(c: &mut Criterion) {
 
 /// The baseline scene at growing tree sizes, viewport and damage held fixed.
 ///
-/// Every other scenario is 88 nodes, so the whole plan-17 measurement series was
-/// taken at one point on the size curve — which is the one variable that tells
-/// the candidate optimizations apart. Per-cell costs (grid clear, diff, flush)
-/// scale with the 200×50 viewport and are constant across this group; per-node
-/// costs (layout, style resolution, the paint-order walk) scale with the tree.
+/// The card scenarios are 88 nodes, one point on the size curve, and size is the
+/// variable that tells per-node costs from per-cell ones. Per-cell costs (grid
+/// clear, diff, flush) scale with the 200×50 viewport and are constant across this
+/// group; per-node costs (layout, style resolution, the paint-order walk) scale with
+/// the tree.
 /// Whatever grows here is per-node by construction.
 ///
 /// Cards past the viewport still lay out and still resolve their styles, but are
