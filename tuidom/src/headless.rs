@@ -19,8 +19,8 @@ use crate::render::{
     RenderCursor, flush_changes_into, flush_full_into, render_into_grid, should_flush_full,
 };
 use crate::runtime_event::{
-    RuntimeEvent, RuntimeEventState, SIZE_CHANGE_ROUNDS, drain_and_coalesce, process_runtime_event,
-    take_size_changes,
+    Queued, RuntimeEvent, RuntimeEventState, SIZE_CHANGE_ROUNDS, drain_and_coalesce,
+    process_queued, process_runtime_event, take_size_changes,
 };
 use crate::style::CursorShape;
 use crate::style::color::{Rgb, RgbCache};
@@ -126,7 +126,7 @@ impl HeadlessRuntime {
         let batch = drain_and_coalesce(first, &mut rx);
         drop(rx);
         for event in batch {
-            process_runtime_event(&self.doc, event, &mut self.event_state);
+            process_queued(&self.doc, event, &mut self.event_state);
         }
     }
 
@@ -176,6 +176,7 @@ impl HeadlessRuntime {
             Some(grid) if grid.width == self.width && grid.height == self.height => grid,
             _ => Grid::new(self.width, self.height),
         };
+        let input = self.doc.take_held_input();
         let output = render_into_grid(&self.doc, &mut grid, &mut self.rgb_cache);
         self.cursor = output.cursor;
         self.placed = output.placed.clone();
@@ -190,7 +191,7 @@ impl HeadlessRuntime {
             ..RenderMetrics::default()
         };
         self.doc
-            .record_frame_metrics(frame_start.elapsed(), layout_time, stats);
+            .record_frame_metrics(frame_start.elapsed(), layout_time, stats, input);
         self.dispatch_after_frame(events);
         Ok(())
     }
@@ -221,6 +222,7 @@ impl HeadlessRuntime {
             Some(grid) if grid.width == self.width && grid.height == self.height => grid,
             _ => Grid::new(self.width, self.height),
         };
+        let input = self.doc.take_held_input();
         let output = render_into_grid(&self.doc, &mut new_grid, &mut self.rgb_cache);
         self.cursor = output.cursor;
         self.placed = output.placed.clone();
@@ -319,7 +321,7 @@ impl HeadlessRuntime {
         self.flush_clear_base = Some(output.clear_base);
 
         self.doc
-            .record_frame_metrics(frame_start.elapsed(), layout_time, metrics);
+            .record_frame_metrics(frame_start.elapsed(), layout_time, metrics, input);
         self.dispatch_after_frame(events);
         Ok(())
     }
@@ -424,11 +426,15 @@ impl HeadlessRuntime {
     /// that is how a chord must be simulated for the default actions to see what they
     /// would see in a real terminal.
     pub fn simulate_key_with_modifiers(&mut self, code: KeyCode, modifiers: KeyModifiers) {
-        process_runtime_event(
-            &self.doc,
-            RuntimeEvent::KeyPress(KeyEvent::with_modifiers(code, modifiers)),
-            &mut self.event_state,
-        );
+        self.simulate_input(RuntimeEvent::KeyPress(KeyEvent::with_modifiers(
+            code, modifiers,
+        )));
+    }
+
+    /// Process simulated input as if the input task had just received it.
+    fn simulate_input(&mut self, event: RuntimeEvent) {
+        let queued = Queued::received(event, Instant::now());
+        process_queued(&self.doc, queued, &mut self.event_state);
     }
 
     /// Declare what the terminal is, as the probe in [`Document::run`] would have found it.
@@ -472,35 +478,25 @@ impl HeadlessRuntime {
         button: MouseButton,
         modifiers: KeyModifiers,
     ) {
-        process_runtime_event(
-            &self.doc,
-            RuntimeEvent::MouseDown(MouseEvent::with_modifiers(x, y, button, modifiers)),
-            &mut self.event_state,
-        );
+        self.simulate_input(RuntimeEvent::MouseDown(MouseEvent::with_modifiers(
+            x, y, button, modifiers,
+        )));
     }
 
     /// Dispatch a simulated mouse pointer move at a screen coordinate.
     ///
     /// Moving over a focusable node focuses it through the shared runtime path.
     pub fn simulate_mouse_move(&mut self, x: i32, y: i32) {
-        process_runtime_event(
-            &self.doc,
-            RuntimeEvent::MouseMove { x, y, held: None },
-            &mut self.event_state,
-        );
+        self.simulate_input(RuntimeEvent::MouseMove { x, y, held: None });
     }
 
     /// Dispatch a simulated drag movement: a pointer move with `button` held down.
     pub fn simulate_mouse_drag_move(&mut self, x: i32, y: i32, button: MouseButton) {
-        process_runtime_event(
-            &self.doc,
-            RuntimeEvent::MouseMove {
-                x,
-                y,
-                held: Some(button),
-            },
-            &mut self.event_state,
-        );
+        self.simulate_input(RuntimeEvent::MouseMove {
+            x,
+            y,
+            held: Some(button),
+        });
     }
 
     /// Dispatch a simulated mouse button release at a screen coordinate.
@@ -521,11 +517,9 @@ impl HeadlessRuntime {
         button: MouseButton,
         modifiers: KeyModifiers,
     ) {
-        process_runtime_event(
-            &self.doc,
-            RuntimeEvent::MouseUp(MouseEvent::with_modifiers(x, y, button, modifiers)),
-            &mut self.event_state,
-        );
+        self.simulate_input(RuntimeEvent::MouseUp(MouseEvent::with_modifiers(
+            x, y, button, modifiers,
+        )));
     }
 
     /// Dispatch a left-button down/up pair at a screen coordinate.
@@ -552,11 +546,9 @@ impl HeadlessRuntime {
         delta: i16,
         modifiers: KeyModifiers,
     ) {
-        process_runtime_event(
-            &self.doc,
-            RuntimeEvent::Wheel(WheelEvent::with_modifiers(x, y, delta, modifiers)),
-            &mut self.event_state,
-        );
+        self.simulate_input(RuntimeEvent::Wheel(WheelEvent::with_modifiers(
+            x, y, delta, modifiers,
+        )));
     }
 
     /// Dispatch a simulated horizontal mouse wheel event at a screen coordinate.
@@ -572,13 +564,9 @@ impl HeadlessRuntime {
         delta: i16,
         modifiers: KeyModifiers,
     ) {
-        process_runtime_event(
-            &self.doc,
-            RuntimeEvent::Wheel(WheelEvent::horizontal_with_modifiers(
-                x, y, delta, modifiers,
-            )),
-            &mut self.event_state,
-        );
+        self.simulate_input(RuntimeEvent::Wheel(WheelEvent::horizontal_with_modifiers(
+            x, y, delta, modifiers,
+        )));
     }
 
     /// Dispatch each character in `text` as a simulated key press.
@@ -1779,6 +1767,56 @@ mod tests {
         let frame = runtime.document().performance_snapshot().latest.unwrap();
         assert_eq!(frame.events_handled, 0);
         assert_eq!(frame.event_time, Duration::ZERO);
+    }
+
+    #[test]
+    fn a_frame_reports_how_long_the_input_it_shows_waited() {
+        let doc = Document::new().unwrap();
+        let text = doc.create_text("before").unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        let handler_doc = doc.clone();
+        doc.on_key_press(doc.root(), move |_| {
+            thread::sleep(Duration::from_millis(5));
+            handler_doc.set_text_content(text, "after").unwrap();
+        })
+        .unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 10, 1);
+        runtime.render().unwrap();
+        let snapshot = runtime.document().performance_snapshot();
+        assert_eq!(snapshot.latest.unwrap().input_latency, None);
+        assert_eq!(snapshot.averages.input_latency, None);
+
+        runtime.simulate_key(KeyCode::Char('a'));
+        runtime.render().unwrap();
+        let latency = runtime
+            .document()
+            .performance_snapshot()
+            .latest
+            .unwrap()
+            .input_latency
+            .unwrap();
+        assert!(latency >= Duration::from_millis(5));
+
+        // Frames without input leave the average alone.
+        for _ in 0..3 {
+            runtime.render().unwrap();
+        }
+        let snapshot = runtime.document().performance_snapshot();
+        assert_eq!(snapshot.latest.unwrap().input_latency, None);
+        assert!(snapshot.averages.input_latency.unwrap() >= Duration::from_millis(5));
+    }
+
+    #[test]
+    fn input_that_changes_nothing_is_not_reported_by_a_later_frame() {
+        let doc = Document::new().unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 10, 1);
+        runtime.render().unwrap();
+
+        runtime.simulate_key(KeyCode::Char('a'));
+        runtime.simulate_mouse_move(3, 0);
+        runtime.render().unwrap();
+        let frame = runtime.document().performance_snapshot().latest.unwrap();
+        assert_eq!(frame.input_latency, None);
     }
 
     #[test]

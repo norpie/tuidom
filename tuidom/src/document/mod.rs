@@ -22,8 +22,8 @@ use crate::layout::LayoutEngine;
 use crate::lock;
 use crate::node::{NodeData, NodeKind};
 use crate::performance::{
-    EventCounters, PerformanceDetail, PerformanceSnapshot, PerformanceState, RenderMetrics,
-    StyleCounters,
+    EventCounters, FrameMetrics, PerformanceDetail, PerformanceSnapshot, PerformanceState,
+    RenderMetrics, StyleCounters,
 };
 use crate::style::Color;
 use crate::terminal::TerminalInfo;
@@ -130,6 +130,7 @@ impl Document {
                 frame_gate: tokio::sync::Mutex::new(()),
                 notify: Notify::new(),
                 frame_requests: AtomicU64::new(0),
+                pending_input: Mutex::new(None),
                 shutdown: RwLock::new(false),
                 event_tx,
                 event_rx: TokioMutex::new(event_rx),
@@ -460,6 +461,17 @@ impl Document {
         self.inner.notify.notify_one();
     }
 
+    /// Hold an input that asked for a frame until a frame shows it, keeping the oldest held.
+    pub(crate) fn hold_input(&self, received: Instant) {
+        let mut pending = lock::mutex(&self.inner.pending_input);
+        *pending = Some(pending.map_or(received, |held| held.min(received)));
+    }
+
+    /// Claim the held input for the frame being painted, returning when it was received.
+    pub(crate) fn take_held_input(&self) -> Option<Instant> {
+        lock::mutex(&self.inner.pending_input).take()
+    }
+
     /// Claim a pending bell for the frame being flushed.
     pub(crate) fn take_pending_bell(&self) -> bool {
         self.inner.pending_bell.swap(false, Ordering::SeqCst)
@@ -476,20 +488,32 @@ impl Document {
         self.request_frame();
     }
 
-    /// Record rendering metrics for the public performance API.
+    /// Record rendering metrics for the public performance API. `input` is when the input the
+    /// frame shows was received, as claimed at paint.
     pub(crate) fn record_frame_metrics(
         &self,
-        frame: Duration,
-        layout: Duration,
-        stats: RenderMetrics,
+        frame_time: Duration,
+        layout_time: Duration,
+        render: RenderMetrics,
+        input: Option<Instant>,
     ) {
         // Taken here rather than inside the lock so the counters are read and reset at
         // exactly one point per frame, whichever runtime drove it — the event loop and the
         // headless harness both land here.
-        let style = self.inner.style_counters.take();
-        let events = self.inner.event_counters.take();
-        let laid_out = lock::rw_read(&self.inner.layout_snapshot).len();
-        lock::mutex(&self.inner.performance).record(frame, layout, laid_out, stats, style, events);
+        let (style_resolves, style_cache_misses) = self.inner.style_counters.take();
+        let (event_time, events_handled) = self.inner.event_counters.take();
+        let frame = FrameMetrics {
+            frame_time,
+            layout_time,
+            laid_out_nodes: lock::rw_read(&self.inner.layout_snapshot).len(),
+            render,
+            style_resolves,
+            style_cache_misses,
+            event_time,
+            events_handled,
+            input_latency: input.map(|received| received.elapsed()),
+        };
+        lock::mutex(&self.inner.performance).record(frame);
     }
 
     /// Run the render + event loop until [`quit`](Self::quit) is called.

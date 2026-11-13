@@ -23,8 +23,8 @@ use crate::event::{
 use crate::lock;
 use crate::render::{Renderer, Terminal};
 use crate::runtime_event::{
-    RuntimeEvent, RuntimeEventState, SIZE_CHANGE_ROUNDS, drain_and_coalesce, process_runtime_event,
-    take_pending_resize, take_size_changes,
+    Queued, RuntimeEvent, RuntimeEventState, SIZE_CHANGE_ROUNDS, drain_and_coalesce,
+    process_queued, take_pending_resize, take_size_changes,
 };
 use crate::terminal::{self, TerminalInfo};
 
@@ -34,7 +34,10 @@ pub(crate) async fn run(doc: Document) -> io::Result<()> {
     // Before any task starts: the probe reads the terminal's replies itself, and crossterm's
     // reader would take them for input.
     let info = terminal::probe().await;
-    enqueue_runtime_event(&doc, RuntimeEvent::TerminalInfo(Box::new(info.clone())))?;
+    enqueue_runtime_event(
+        &doc,
+        RuntimeEvent::TerminalInfo(Box::new(info.clone())).into(),
+    )?;
 
     let mut tasks = JoinSet::new();
 
@@ -80,13 +83,13 @@ async fn input_task(doc: Document, mut info: TerminalInfo) -> io::Result<()> {
                     Some(Ok(crossterm_event)) => {
                         let resized = matches!(crossterm_event, CrosstermEvent::Resize(..));
                         if let Some(runtime_event) = convert_terminal_event(crossterm_event) {
-                            enqueue_runtime_event(&doc, runtime_event)?;
+                            enqueue_runtime_event(&doc, Queued::received(runtime_event, Instant::now()))?;
                         }
                         if let Some(updated) =
                             resized.then(|| info.with_pixel_size(terminal::pixel_size())).flatten()
                         {
                             info = updated.clone();
-                            enqueue_runtime_event(&doc, RuntimeEvent::TerminalInfo(Box::new(updated)))?;
+                            enqueue_runtime_event(&doc, RuntimeEvent::TerminalInfo(Box::new(updated)).into())?;
                         }
                     }
                     Some(Err(err)) => return Err(err),
@@ -267,7 +270,7 @@ fn is_shutdown(doc: &Document) -> bool {
 }
 
 /// Enqueue a runtime event for sequential processing.
-fn enqueue_runtime_event(doc: &Document, event: RuntimeEvent) -> io::Result<()> {
+fn enqueue_runtime_event(doc: &Document, event: Queued) -> io::Result<()> {
     doc.inner.event_tx.send(event).map_err(|_| {
         io::Error::new(
             io::ErrorKind::BrokenPipe,
@@ -280,7 +283,7 @@ fn enqueue_runtime_event(doc: &Document, event: RuntimeEvent) -> io::Result<()> 
 ///
 /// The lock is held for the whole batch so a drain cannot interleave with another
 /// consumer, and the drain itself never blocks — see [`drain_and_coalesce`].
-async fn recv_runtime_batch(doc: &Document) -> Option<Vec<RuntimeEvent>> {
+async fn recv_runtime_batch(doc: &Document) -> Option<Vec<Queued>> {
     let mut rx = doc.inner.event_rx.lock().await;
     let first = rx.recv().await?;
     Some(drain_and_coalesce(first, &mut rx))
@@ -288,9 +291,9 @@ async fn recv_runtime_batch(doc: &Document) -> Option<Vec<RuntimeEvent>> {
 
 /// Process one runtime event while holding the frame gate, so no frame is laid out or painted
 /// while its handlers are partway through their changes.
-async fn process_gated(doc: &Document, event: RuntimeEvent, state: &mut RuntimeEventState) {
+async fn process_gated(doc: &Document, event: Queued, state: &mut RuntimeEventState) {
     let _gate = doc.inner.frame_gate.lock().await;
-    process_runtime_event(doc, event, state);
+    process_queued(doc, event, state);
 }
 
 /// Whether a frame is diffed against the previous one or redrawn whole.
@@ -313,6 +316,8 @@ struct Painted<T> {
     layout_time: Duration,
     /// Events the layout owes but the frame did not wait for, for the event task to dispatch.
     events: Vec<RuntimeEvent>,
+    /// When the input the frame shows was received.
+    input: Option<Instant>,
 }
 
 /// Lay out and paint one frame while holding the frame gate, so it shows the document as it
@@ -342,6 +347,7 @@ async fn lay_out_and_paint<T>(
 
         if size_changes.is_empty() || rounds == SIZE_CHANGE_ROUNDS {
             deferred.extend(size_changes);
+            let input = doc.take_held_input();
             let output = paint();
             drop(gate);
             return Ok(Painted {
@@ -349,6 +355,7 @@ async fn lay_out_and_paint<T>(
                 started,
                 layout_time,
                 events: deferred,
+                input,
             });
         }
         rounds += 1;
@@ -356,12 +363,12 @@ async fn lay_out_and_paint<T>(
 
         let reached = Arc::new(Notify::new());
         for event in size_changes {
-            let _ = doc.inner.event_tx.send(event);
+            let _ = doc.inner.event_tx.send(event.into());
         }
         let _ = doc
             .inner
             .event_tx
-            .send(RuntimeEvent::FrameBarrier(reached.clone()));
+            .send(RuntimeEvent::FrameBarrier(reached.clone()).into());
         // On a timeout the listeners still run when the event task reaches them; this frame
         // lays out once more and paints without them.
         let _ = tokio::time::timeout(SIZE_CHANGE_WAIT, reached.notified()).await;
@@ -385,13 +392,18 @@ async fn render_frame_timed(
     async {
         let painted = lay_out_and_paint(doc, size, || renderer.paint(doc)).await?;
         for event in painted.events {
-            let _ = doc.inner.event_tx.send(event);
+            let _ = doc.inner.event_tx.send(event.into());
         }
         let stats = match mode {
             FrameMode::Diffed => renderer.flush_diffed(doc, painted.output)?,
             FrameMode::Full => renderer.flush_whole(doc, painted.output)?,
         };
-        doc.record_frame_metrics(painted.started.elapsed(), painted.layout_time, stats);
+        doc.record_frame_metrics(
+            painted.started.elapsed(),
+            painted.layout_time,
+            stats,
+            painted.input,
+        );
         queue_post_frame(doc);
         Ok(())
     }
@@ -409,7 +421,7 @@ fn queue_post_frame(doc: &Document) {
         let _ = doc
             .inner
             .event_tx
-            .send(RuntimeEvent::PostFrame(Box::new(event)));
+            .send(RuntimeEvent::PostFrame(Box::new(event)).into());
     }
 }
 
@@ -487,7 +499,7 @@ fn animation_frame_needed(doc: &Document) -> bool {
 /// send failure means the runtime is shutting down and is safe to ignore.
 fn cleanup_animations(doc: &Document) {
     for event in doc.run_animation_upkeep() {
-        let _ = doc.inner.event_tx.send(event);
+        let _ = doc.inner.event_tx.send(event.into());
     }
 }
 
@@ -759,7 +771,7 @@ mod gate_tests {
             let done = done.clone();
             async move {
                 let mut state = RuntimeEventState::default();
-                process_gated(&doc, RuntimeEvent::Flush, &mut state).await;
+                process_gated(&doc, RuntimeEvent::Flush.into(), &mut state).await;
                 done.store(true, Ordering::SeqCst);
             }
         });

@@ -37,6 +37,6 @@ impl Document {
     pub fn request_runtime_flush(&self) {
         // Mirrors the runtime's other cross-thread enqueues: a closed queue means the loop is
         // gone, which is not an error worth surfacing to the caller.
-        let _ = self.inner.event_tx.send(RuntimeEvent::Flush);
+        let _ = self.inner.event_tx.send(RuntimeEvent::Flush.into());
     }
 }

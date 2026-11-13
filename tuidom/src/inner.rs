@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
 
 use dashmap::DashMap;
 use rustc_hash::FxBuildHasher;
@@ -17,7 +18,7 @@ use crate::image::{HalfBlockImage, ImageProtocol, NumberedImage};
 use crate::layout::LayoutEngine;
 use crate::node::{NodeData, NodeLayout, ScrollOffset};
 use crate::performance::{EventCounters, PerformanceState, StyleCounters};
-use crate::runtime_event::RuntimeEvent;
+use crate::runtime_event::Queued;
 use crate::style::{Color, Style};
 use crate::terminal::TerminalInfo;
 
@@ -230,14 +231,17 @@ pub(crate) struct DocumentInner {
     /// Frames requested so far, so a caller can tell whether some work asked for one.
     pub frame_requests: AtomicU64,
 
+    /// When the oldest input that asked for a frame not yet painted was received.
+    pub pending_input: Mutex<Option<Instant>>,
+
     /// Shutdown signal — triggered by [`Document::quit`].
     pub shutdown: RwLock<bool>,
 
     /// Sender for queued runtime events.
-    pub event_tx: mpsc::UnboundedSender<RuntimeEvent>,
+    pub event_tx: mpsc::UnboundedSender<Queued>,
 
     /// Receiver for queued runtime events, consumed sequentially by the event loop.
-    pub event_rx: tokio::sync::Mutex<mpsc::UnboundedReceiver<RuntimeEvent>>,
+    pub event_rx: tokio::sync::Mutex<mpsc::UnboundedReceiver<Queued>>,
 
     /// Latest pending terminal resize for the render task.
     pub pending_resize: Mutex<Option<(u16, u16)>>,
@@ -270,7 +274,7 @@ pub(crate) struct DocumentInner {
 
     /// Manual time source. `None` means real time; the headless runtime freezes
     /// time here so animation tests advance it explicitly.
-    pub manual_now: Mutex<Option<std::time::Instant>>,
+    pub manual_now: Mutex<Option<Instant>>,
 
     /// Persistent taffy layout engine and DOM-to-layout-node mapping.
     pub layout: Mutex<LayoutEngine>,
@@ -297,7 +301,7 @@ pub(crate) struct DocumentInner {
     /// Recorded only for containers whose resolved `scrollbar_show` is
     /// `WhenScrolling`, and pruned once their bars have fully faded, so the map
     /// holds only bars that are visible or on their way out.
-    pub scroll_activity: Mutex<NodeMap<std::time::Instant>>,
+    pub scroll_activity: Mutex<NodeMap<Instant>>,
 
     /// The container whose scrollbar is currently grabbed, if any.
     ///
@@ -363,7 +367,8 @@ pub(crate) struct DocumentInner {
     /// The foreground of every node whose `color` is unset, evaluated at each such node.
     pub default_color: Mutex<Arc<Color>>,
 
-    /// Opaque callback run on the event task when a [`RuntimeEvent::Flush`] is processed.
+    /// Opaque callback run on the event task when a
+    /// [`RuntimeEvent::Flush`](crate::runtime_event::RuntimeEvent::Flush) is processed.
     ///
     /// The engine holds it without knowing what it does — the framework layer registers one
     /// (via [`Document::set_runtime_flush_hook`](crate::Document::set_runtime_flush_hook)) to

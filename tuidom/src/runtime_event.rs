@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use tokio::sync::{Notify, mpsc};
@@ -84,6 +85,41 @@ pub(crate) enum RuntimeEvent {
     Flush,
 }
 
+/// A runtime event in the queue, with the time the input task received it when it is input.
+#[derive(Debug)]
+pub(crate) struct Queued {
+    pub event: RuntimeEvent,
+    pub received: Option<Instant>,
+}
+
+impl Queued {
+    /// Queue `event`, stamped with `received` if it is input: a key, a mouse button, a move or
+    /// the wheel.
+    pub(crate) fn received(event: RuntimeEvent, received: Instant) -> Self {
+        let input = matches!(
+            event,
+            RuntimeEvent::KeyPress(_)
+                | RuntimeEvent::MouseDown(_)
+                | RuntimeEvent::MouseMove { .. }
+                | RuntimeEvent::MouseUp(_)
+                | RuntimeEvent::Wheel(_)
+        );
+        Queued {
+            event,
+            received: input.then_some(received),
+        }
+    }
+}
+
+impl From<RuntimeEvent> for Queued {
+    fn from(event: RuntimeEvent) -> Self {
+        Queued {
+            event,
+            received: None,
+        }
+    }
+}
+
 /// How many times one frame hands size changes to their listeners and lays out again before
 /// it paints regardless. Bounds a listener that keeps resizing what it listens to; whatever is
 /// left over is delivered after the frame.
@@ -118,14 +154,21 @@ pub(crate) fn take_size_changes(events: &mut Vec<RuntimeEvent>) -> Vec<RuntimeEv
 /// This runs only over what was already queued, so a batch of one — the common
 /// case — is returned unchanged. Nothing is ever collapsed to reduce latency; it
 /// is collapsed because the event task was already behind.
-pub(crate) fn coalesce(batch: &mut Vec<RuntimeEvent>) {
+///
+/// Of the stamped events only a move is superseded, always by the move right after it, which
+/// takes the earlier receive time: the user has been waiting since the first.
+pub(crate) fn coalesce(batch: &mut Vec<Queued>) {
     if batch.len() < 2 {
         return;
     }
 
     let mut kept = 0;
     for index in 0..batch.len() {
-        if superseded(&batch[index], &batch[index + 1..]) {
+        if superseded(&batch[index].event, &batch[index + 1..]) {
+            if let Some(received) = batch[index].received {
+                let next = &mut batch[index + 1].received;
+                *next = Some(next.map_or(received, |at| at.min(received)));
+            }
             continue;
         }
         batch.swap(kept, index);
@@ -135,16 +178,17 @@ pub(crate) fn coalesce(batch: &mut Vec<RuntimeEvent>) {
 }
 
 /// Whether `event` carries nothing that the events queued after it do not already say.
-fn superseded(event: &RuntimeEvent, later: &[RuntimeEvent]) -> bool {
+fn superseded(event: &RuntimeEvent, later: &[Queued]) -> bool {
     match event {
         // A drag and a hover are different gestures, so a change of held button
         // ends the run even though both are movement.
         RuntimeEvent::MouseMove { held: from, .. } => matches!(
-            later.first(),
+            later.first().map(|next| &next.event),
             Some(RuntimeEvent::MouseMove { held: to, .. }) if to == from
         ),
         RuntimeEvent::Resize(_) | RuntimeEvent::TerminalInfo(_) => later
             .iter()
+            .map(|next| &next.event)
             .take_while(|next| {
                 matches!(
                     next,
@@ -161,9 +205,9 @@ fn superseded(event: &RuntimeEvent, later: &[RuntimeEvent]) -> bool {
 /// Never waits for more: the drain is `try_recv` only, so this adds no latency
 /// and degrades to "process one event" whenever the task is keeping up.
 pub(crate) fn drain_and_coalesce(
-    first: RuntimeEvent,
-    rx: &mut mpsc::UnboundedReceiver<RuntimeEvent>,
-) -> Vec<RuntimeEvent> {
+    first: Queued,
+    rx: &mut mpsc::UnboundedReceiver<Queued>,
+) -> Vec<Queued> {
     let mut batch = vec![first];
     while let Ok(event) = rx.try_recv() {
         batch.push(event);
@@ -221,6 +265,20 @@ pub(crate) fn process_runtime_event(
     let started = Instant::now();
     handle_runtime_event(doc, event, state);
     doc.inner.event_counters.record(started.elapsed());
+}
+
+/// Process a queued event. An input that asked for a frame is held, by its receive time, for
+/// the frame that shows it.
+pub(crate) fn process_queued(doc: &Document, queued: Queued, state: &mut RuntimeEventState) {
+    let Some(received) = queued.received else {
+        process_runtime_event(doc, queued.event, state);
+        return;
+    };
+    let requests = doc.inner.frame_requests.load(Ordering::Relaxed);
+    process_runtime_event(doc, queued.event, state);
+    if doc.inner.frame_requests.load(Ordering::Relaxed) != requests {
+        doc.hold_input(received);
+    }
 }
 
 fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut RuntimeEventState) {
@@ -561,6 +619,7 @@ pub(crate) fn take_pending_resize(doc: &Document) -> Option<(u16, u16)> {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     use super::*;
 
@@ -575,9 +634,13 @@ mod tests {
     }
 
     fn coalesced(events: Vec<RuntimeEvent>) -> Vec<RuntimeEvent> {
-        let mut batch = events;
+        let mut batch = events.into_iter().map(Queued::from).collect();
         coalesce(&mut batch);
-        batch
+        unqueued(batch)
+    }
+
+    fn unqueued(batch: Vec<Queued>) -> Vec<RuntimeEvent> {
+        batch.into_iter().map(|queued| queued.event).collect()
     }
 
     fn move_xs(events: &[RuntimeEvent]) -> Vec<i32> {
@@ -744,16 +807,33 @@ mod tests {
     }
 
     #[test]
+    fn a_collapsed_move_run_keeps_the_earliest_receive_time_and_only_input_is_stamped() {
+        let start = Instant::now();
+        let mut batch = vec![
+            Queued::received(moved(1, None), start),
+            Queued::received(moved(2, None), start + Duration::from_millis(1)),
+            Queued::received(moved(3, None), start + Duration::from_millis(2)),
+            Queued::received(resized(100), start),
+        ];
+        coalesce(&mut batch);
+
+        assert_eq!(batch.len(), 2);
+        assert_eq!(move_xs(&[batch[0].event.clone()]), vec![3]);
+        assert_eq!(batch[0].received, Some(start));
+        assert_eq!(batch[1].received, None);
+    }
+
+    #[test]
     fn draining_takes_everything_already_queued_and_coalesces_it() {
         let (tx, mut rx) = mpsc::unbounded_channel();
         for x in 1..=5 {
-            tx.send(moved(x, None)).unwrap();
+            tx.send(moved(x, None).into()).unwrap();
         }
-        tx.send(RuntimeEvent::KeyPress(KeyEvent::new(KeyCode::Char('z'))))
+        tx.send(RuntimeEvent::KeyPress(KeyEvent::new(KeyCode::Char('z'))).into())
             .unwrap();
 
         let first = rx.try_recv().unwrap();
-        let batch = drain_and_coalesce(first, &mut rx);
+        let batch = unqueued(drain_and_coalesce(first, &mut rx));
 
         assert_eq!(move_xs(&batch), vec![5]);
         assert_eq!(batch.len(), 2);
@@ -762,8 +842,8 @@ mod tests {
 
     #[test]
     fn draining_an_empty_queue_yields_just_the_first_event() {
-        let (_tx, mut rx) = mpsc::unbounded_channel::<RuntimeEvent>();
-        let batch = drain_and_coalesce(moved(4, None), &mut rx);
+        let (_tx, mut rx) = mpsc::unbounded_channel::<Queued>();
+        let batch = unqueued(drain_and_coalesce(moved(4, None).into(), &mut rx));
         assert_eq!(move_xs(&batch), vec![4]);
     }
 
@@ -829,7 +909,7 @@ mod tests {
         let mut rx = doc.inner.event_rx.try_lock().unwrap();
         let first = rx.try_recv().unwrap();
         for event in drain_and_coalesce(first, &mut rx) {
-            process_runtime_event(&doc, event, &mut state);
+            process_queued(&doc, event, &mut state);
         }
 
         assert_eq!(runs.load(Ordering::Relaxed), 1);

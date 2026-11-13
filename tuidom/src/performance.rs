@@ -76,6 +76,12 @@ pub struct FrameMetrics {
     pub event_time: Duration,
     /// Events processed since the previous frame.
     pub events_handled: u64,
+    /// Time from receiving the oldest input this frame shows to finishing the frame's flush.
+    ///
+    /// Input is keys, mouse buttons, pointer moves and the wheel, and only input whose handling
+    /// asked for a frame is shown by one, so `None` when the frame shows no input. Covers the
+    /// wait in the queue, the handlers, any wait for the frame, and the frame itself.
+    pub input_latency: Option<Duration>,
 }
 
 /// Lock-free counters for style resolution.
@@ -167,6 +173,8 @@ pub struct PerformanceAverages {
     pub event_time: Duration,
     /// Average number of events processed between frames.
     pub events_handled: f64,
+    /// Average input latency over the frames that showed input, `None` until one has.
+    pub input_latency: Option<Duration>,
 }
 
 /// Renderer metrics for one frame.
@@ -326,6 +334,8 @@ pub(crate) struct PerformanceState {
     total_painted_nodes: usize,
     total_event_time: Duration,
     total_events_handled: u64,
+    total_input_latency: Duration,
+    input_frames: u64,
     last_fps_update: Instant,
     frames_since_fps: u64,
 }
@@ -353,6 +363,8 @@ impl PerformanceState {
             total_painted_nodes: 0,
             total_event_time: Duration::ZERO,
             total_events_handled: 0,
+            total_input_latency: Duration::ZERO,
+            input_frames: 0,
             last_fps_update: Instant::now(),
             frames_since_fps: 0,
         }
@@ -380,32 +392,13 @@ impl PerformanceState {
     }
 
     /// Record metrics for a completed terminal frame.
-    pub(crate) fn record(
-        &mut self,
-        frame_time: Duration,
-        layout_time: Duration,
-        laid_out_nodes: usize,
-        render: RenderMetrics,
-        style: (u64, u64),
-        events: (Duration, u64),
-    ) {
-        let (style_resolves, style_cache_misses) = style;
-        let (event_time, events_handled) = events;
-        let frame = FrameMetrics {
-            frame_time,
-            layout_time,
-            laid_out_nodes,
-            render,
-            style_resolves,
-            style_cache_misses,
-            event_time,
-            events_handled,
-        };
+    pub(crate) fn record(&mut self, frame: FrameMetrics) {
         self.latest = Some(frame);
+        let render = frame.render;
 
         self.frame_count += 1;
-        self.total_frame += frame_time;
-        self.total_layout += layout_time;
+        self.total_frame += frame.frame_time;
+        self.total_layout += frame.layout_time;
         self.total_render += render.render_time();
         self.total_grid += render.grid_time;
         self.total_dom_collect += render.dom_collect_time;
@@ -414,10 +407,14 @@ impl PerformanceState {
         self.total_flush += render.flush_time;
         self.total_diff_dirty_cells += render.diff_dirty_cells;
         self.total_cells_flushed += render.cells_flushed;
-        self.total_laid_out_nodes += laid_out_nodes;
+        self.total_laid_out_nodes += frame.laid_out_nodes;
         self.total_painted_nodes += render.painted_nodes;
-        self.total_event_time += event_time;
-        self.total_events_handled += events_handled;
+        self.total_event_time += frame.event_time;
+        self.total_events_handled += frame.events_handled;
+        if let Some(latency) = frame.input_latency {
+            self.total_input_latency += latency;
+            self.input_frames += 1;
+        }
 
         let n = self.frame_count as f64;
         self.averages = PerformanceAverages {
@@ -435,6 +432,8 @@ impl PerformanceState {
             painted_nodes: self.total_painted_nodes as f64 / n,
             event_time: avg(self.total_event_time, n),
             events_handled: self.total_events_handled as f64 / n,
+            input_latency: (self.input_frames > 0)
+                .then(|| avg(self.total_input_latency, self.input_frames as f64)),
         };
 
         self.frames_since_fps += 1;
