@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use tuidom::{Document, NodeId};
@@ -79,17 +80,9 @@ impl VirtualListRef {
             (st.virt.offset_of(index), st.virt.offset_of(index + 1))
         };
         let offset = doc.scroll_offset(container);
-        let top = u64::from(offset.y);
-        let bottom = top + u64::from(viewport);
-        let target = if start < top || end - start > u64::from(viewport) {
-            start
-        } else if end > bottom {
-            end - u64::from(viewport)
-        } else {
-            return true;
-        };
-        let y = u16::try_from(target).unwrap_or(u16::MAX);
-        if let Err(err) = doc.scroll_to(container, offset.x, y) {
+        if let Some(y) = into_view(start..end, offset.y, viewport)
+            && let Err(err) = doc.scroll_to(container, offset.x, y)
+        {
             tracing::warn!(?container, "scroll into view failed: {err}");
         }
         true
@@ -112,4 +105,20 @@ impl VirtualListRef {
     fn bound(&self) -> Option<Bound> {
         self.slot.try_with(Option::clone).flatten()
     }
+}
+
+/// The offset that shows the cells `span` whole in a `viewport` scrolled to `offset`, moving
+/// the least distance, or `None` when they already show. A span longer than the viewport is
+/// aligned to its start.
+pub(super) fn into_view(span: Range<u64>, offset: u16, viewport: u16) -> Option<u16> {
+    let top = u64::from(offset);
+    let viewport = u64::from(viewport);
+    let target = if span.start < top || span.end - span.start > viewport {
+        span.start
+    } else if span.end > top + viewport {
+        span.end - viewport
+    } else {
+        return None;
+    };
+    Some(u16::try_from(target).unwrap_or(u16::MAX))
 }

@@ -1,8 +1,8 @@
 use tuidom::headless::HeadlessRuntime;
-use tuidom::style::{Color, Length, Style};
+use tuidom::style::{Color, FlexDirection, Length, Style};
 use tuidom::{Document, NodeId};
 
-use super::{View, boxed, mount, text, virtual_grid};
+use super::{View, VirtualGridRef, boxed, dyn_text, mount, text, virtual_grid, virtual_grid_ref};
 use crate::testing::Harness;
 use crate::{Signal, state};
 
@@ -17,6 +17,20 @@ fn letter_grid(count: Signal<usize>, widths: Signal<Vec<u16>>) -> View {
         move || widths.get(),
         letter_cell,
     )
+    .into()
+}
+
+/// The letter grid with column widths `widths`, bound to `grid`.
+fn referenced_grid(widths: Vec<u16>, grid: VirtualGridRef) -> View {
+    virtual_grid(
+        grid_style(),
+        1,
+        0,
+        || 100,
+        move || widths.clone(),
+        letter_cell,
+    )
+    .grid_ref(grid)
     .into()
 }
 
@@ -160,4 +174,96 @@ fn a_row_builder_wraps_the_cells_and_keeps_its_own_style() {
     h.document().scroll_to(container, 30, 0).unwrap();
     assert_eq!(&h.row(1)[..11], "k1 l1 m1 n1");
     assert_eq!(h.cell(0, 1).unwrap().bg, painted);
+}
+
+#[test]
+fn scroll_row_into_view_moves_the_least_distance_and_keeps_the_sideways_offset() {
+    let grid = virtual_grid_ref();
+    let mut h = Harness::new(12, 5, move || referenced_grid(vec![3; 50], grid));
+    let container = grid.node().unwrap();
+    h.document().scroll_to(container, 6, 0).unwrap();
+
+    assert!(grid.scroll_row_into_view(10));
+    assert_eq!(h.document().scroll_offset(container).y, 6);
+    assert!(grid.scroll_row_into_view(2));
+    assert_eq!(h.document().scroll_offset(container).y, 2);
+    assert!(grid.scroll_row_into_view(4));
+    assert_eq!(h.document().scroll_offset(container).y, 2);
+    assert_eq!(h.document().scroll_offset(container).x, 6);
+    assert_eq!(&h.row(0)[..11], "c2 d2 e2 f2");
+}
+
+#[test]
+fn scroll_column_into_view_moves_the_least_distance_and_keeps_the_vertical_offset() {
+    let grid = virtual_grid_ref();
+    let mut h = Harness::new(12, 5, move || referenced_grid(vec![3; 50], grid));
+    let container = grid.node().unwrap();
+    h.document().scroll_to(container, 0, 7).unwrap();
+
+    assert!(grid.scroll_column_into_view(5));
+    assert_eq!(h.document().scroll_offset(container).x, 6);
+    assert!(grid.scroll_column_into_view(1));
+    assert_eq!(h.document().scroll_offset(container).x, 3);
+    assert!(grid.scroll_column_into_view(2));
+    assert_eq!(h.document().scroll_offset(container).x, 3);
+    assert_eq!(h.document().scroll_offset(container).y, 7);
+    assert_eq!(&h.row(0)[..11], "b7 c7 d7 e7");
+}
+
+#[test]
+fn a_column_wider_than_the_viewport_scrolls_to_its_left_edge() {
+    let grid = virtual_grid_ref();
+    let mut widths = vec![3; 50];
+    widths[1] = 20;
+    let mut h = Harness::new(12, 5, move || referenced_grid(widths.clone(), grid));
+    let container = grid.node().unwrap();
+
+    assert!(grid.scroll_column_into_view(1));
+    assert_eq!(h.document().scroll_offset(container).x, 3);
+    assert!(h.row(0).starts_with("b0"));
+}
+
+#[test]
+fn the_grid_ref_needs_a_laid_out_grid_and_an_index_in_range() {
+    let doc = Document::new().unwrap();
+    let grid = virtual_grid_ref();
+    assert!(!grid.scroll_row_into_view(0));
+    assert_eq!(grid.column_window(), None);
+
+    let mounted = mount(&doc, doc.root(), referenced_grid(vec![3; 50], grid)).unwrap();
+    assert!(!grid.scroll_column_into_view(0));
+    let mut rt = HeadlessRuntime::new(doc.clone(), 12, 5);
+    rt.render().unwrap();
+    assert!(!grid.scroll_row_into_view(100));
+    assert!(!grid.scroll_column_into_view(50));
+    assert!(grid.scroll_row_into_view(99));
+    assert!(grid.scroll_column_into_view(49));
+
+    mounted.unmount();
+    assert_eq!(grid.node(), None);
+    assert_eq!(grid.column_window(), None);
+    assert!(!grid.scroll_column_into_view(0));
+}
+
+#[test]
+fn a_binding_reading_the_column_window_follows_a_sideways_scroll() {
+    let grid = virtual_grid_ref();
+    let mut h = Harness::new(12, 6, move || -> View {
+        let mut column = Style::new();
+        column.flex_direction(FlexDirection::Column);
+        let window = dyn_text(move || match grid.column_window() {
+            Some(window) => format!("{:?} {}", window.items, window.lead),
+            None => String::from("none"),
+        });
+        boxed()
+            .style(column)
+            .child(window)
+            .child(referenced_grid(vec![3; 50], grid))
+            .into()
+    });
+    assert_eq!(h.row(0).trim(), "0..4 0");
+
+    let container = grid.node().unwrap();
+    h.document().scroll_to(container, 30, 0).unwrap();
+    assert_eq!(h.row(0).trim(), "10..14 30");
 }

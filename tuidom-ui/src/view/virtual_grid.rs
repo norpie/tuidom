@@ -1,10 +1,10 @@
-use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use tuidom::style::{EdgeInsets, FlexDirection, Length, Overflow, Style};
-use tuidom::virtualize::{Virtualizer, WindowUpdate};
+use tuidom::virtualize::{Virtualizer, Window, WindowUpdate};
 use tuidom::{Document, NodeId, Result};
 
+use super::virtual_grid_ref::VirtualGridRef;
 use super::{
     Children, Root, View, ViewKind, boxed, clamp_cells, component, keyed, lock, mount_view, place,
     register_remove, spacer_style,
@@ -24,6 +24,7 @@ pub(super) struct VirtualGridView {
     widths: Box<dyn Fn() -> Vec<u16> + Send + Sync>,
     cell: CellBuilder,
     row: Option<RowBuilder>,
+    grid_ref: Option<VirtualGridRef>,
 }
 
 /// A virtual grid ready to place, from [`virtual_grid`].
@@ -42,6 +43,13 @@ impl VirtualGrid {
         F: Fn(usize, Children) -> View + Send + Sync + 'static,
     {
         self.0.row = Some(Arc::new(row));
+        self
+    }
+
+    /// Bind `grid` to this grid while it is mounted, for scrolling a row or column into view
+    /// and reading the column window.
+    pub fn grid_ref(mut self, grid: VirtualGridRef) -> Self {
+        self.0.grid_ref = Some(grid);
         self
     }
 }
@@ -69,6 +77,9 @@ impl From<VirtualGrid> for View {
 ///
 /// As with [`virtual_list`](crate::virtual_list), the caller's `style` must bound the
 /// container's size, which has no viewport to window against otherwise.
+///
+/// To scroll a row or column into view, or show the grid's columns elsewhere, bind a
+/// [`VirtualGridRef`] with [`VirtualGrid::grid_ref`].
 pub fn virtual_grid<C, W, R>(
     style: Style,
     row_height: u16,
@@ -90,13 +101,14 @@ where
         widths: Box::new(widths),
         cell: Arc::new(cell),
         row: None,
+        grid_ref: None,
     })
 }
 
 /// The window math for both axes.
-struct GridState {
-    rows: Virtualizer,
-    columns: Virtualizer,
+pub(super) struct GridState {
+    pub(super) rows: Virtualizer,
+    pub(super) columns: Virtualizer,
 }
 
 /// A virtualizer over columns whose widths are all known, recorded up front so the estimate is
@@ -149,7 +161,11 @@ pub(super) fn mount_virtual_grid(
     doc.append_child(content, bottom)?;
 
     let rows = state(0..0usize);
-    let columns = state(0..0usize);
+    let columns = state(Window {
+        items: 0..0,
+        lead: 0,
+        trail: 0,
+    });
     let widths = derived(view.widths);
     let row_height = view.row_height;
     let cell = view.cell;
@@ -174,6 +190,10 @@ pub(super) fn mount_virtual_grid(
         rows: Virtualizer::uniform(0, row_height, overscan),
         columns: column_virtualizer(&[], overscan),
     }));
+    if let Some(grid) = view.grid_ref {
+        grid.fill(doc, container, state.clone(), columns);
+        scope.on_cleanup(move || grid.release(container));
+    }
 
     let recompute = {
         let doc = doc.clone();
@@ -220,7 +240,7 @@ pub(super) fn mount_virtual_grid(
                     rows.set(update.window.items);
                 }
                 if let Some(update) = column_update {
-                    columns.set(update.window.items);
+                    columns.set(update.window);
                 }
             });
         })
@@ -271,7 +291,7 @@ pub(super) fn mount_virtual_grid(
 fn grid_row(
     index: usize,
     row_height: u16,
-    columns: Signal<Range<usize>>,
+    columns: Signal<Window>,
     widths: Derived<Vec<u16>>,
     cell: CellBuilder,
     row: Option<RowBuilder>,
@@ -281,7 +301,8 @@ fn grid_row(
         keyed(move || {
             let cell = cell.clone();
             columns
-                .get()
+                .try_with(|window| window.items.clone())
+                .unwrap_or_default()
                 .map(move |column| {
                     let cell = cell.clone();
                     (column, move || grid_cell(index, column, widths, &cell))

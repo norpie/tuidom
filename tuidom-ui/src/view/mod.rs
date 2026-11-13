@@ -75,12 +75,14 @@ use crate::runtime::{Scope, ScopeId, Signal, effect, state, untracked, with_inli
 mod layout_watch;
 mod node_ref;
 mod virtual_grid;
+mod virtual_grid_ref;
 mod virtual_ref;
 
 pub(crate) use node_ref::provide_document;
 pub use node_ref::{NodeRef, node_ref, use_document};
 pub use virtual_grid::{VirtualGrid, virtual_grid};
 use virtual_grid::{VirtualGridView, mount_virtual_grid};
+pub use virtual_grid_ref::{VirtualGridRef, virtual_grid_ref};
 pub use virtual_ref::{VirtualListRef, virtual_list_ref};
 
 thread_local! {
