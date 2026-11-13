@@ -220,10 +220,10 @@ impl Document {
                 return Err(TuidomError::NodeNotText { id: node });
             };
             let content = content.into();
-            if *text == content {
+            if **text == *content {
                 return Ok(());
             }
-            *text = content;
+            *text = Arc::from(content);
         }
 
         // A shrunk content may have orphaned selection offsets pointing past its end.
@@ -277,7 +277,7 @@ impl Document {
         frames: impl IntoIterator<Item = impl Into<String>>,
     ) -> Result<()> {
         let new_frames: Vec<String> = frames.into_iter().map(Into::into).collect();
-        self.update_frames(node, |frames, _, _| *frames = new_frames)
+        self.update_frames(node, |frames, _, _| *frames = new_frames.into())
     }
 
     /// Change a frames node's flip interval.
@@ -320,7 +320,7 @@ impl Document {
     fn update_frames(
         &self,
         node: NodeId,
-        mutate: impl FnOnce(&mut Vec<String>, &mut Duration, &mut Instant),
+        mutate: impl FnOnce(&mut Arc<[String]>, &mut Duration, &mut Instant),
     ) -> Result<()> {
         let (interval, started, count) = {
             let mut data = self

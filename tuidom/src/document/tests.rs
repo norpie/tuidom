@@ -16,7 +16,7 @@ use crate::headless::{HeadlessRuntime, ScreenCell, ScreenColor, ScreenImageCell}
 use crate::image::{ImageData, ImageDrawing, ImageFit, ImageProtocol};
 use crate::node::{LayoutRect, NodeKindView, NodeLayout};
 use crate::paint_order::paint_order;
-use crate::performance::PerformanceDetail;
+use crate::performance::{PerformanceDetail, count_allocations};
 use crate::render::grid::ClipRect;
 use crate::runtime_event::{RuntimeEvent, RuntimeEventState, process_runtime_event};
 use crate::style::{
@@ -43,6 +43,24 @@ fn create_nodes() {
 }
 
 #[test]
+fn text_and_frames_views_share_their_content() {
+    let doc = Document::new().unwrap();
+    let text = doc.create_text("shared content").unwrap();
+    let frames = doc
+        .create_frames(["one", "two"], Duration::from_millis(100))
+        .unwrap();
+    let now = doc.now();
+
+    let mut allocations = None;
+    let views = count_allocations(&mut allocations, || {
+        (doc.kind_view(text, now), doc.kind_view(frames, now))
+    });
+    assert!(matches!(views.0, Some(NodeKindView::Text { .. })));
+    assert!(matches!(views.1, Some(NodeKindView::Frames { .. })));
+    assert_eq!(allocations.unwrap().count, 0);
+}
+
+#[test]
 fn text_content_api_sets_text_and_rejects_other_nodes() {
     let doc = Document::new().unwrap();
     let text = doc.create_text("hello").unwrap();
@@ -50,7 +68,7 @@ fn text_content_api_sets_text_and_rejects_other_nodes() {
 
     doc.set_text_content(text, "updated").unwrap();
     let view = doc.get_node(text).unwrap();
-    assert!(matches!(view.kind, NodeKindView::Text { content } if content == "updated"));
+    assert!(matches!(view.kind, NodeKindView::Text { content } if &*content == "updated"));
 
     assert_eq!(
         doc.set_text_content(box_id, "nope").unwrap_err(),
@@ -79,7 +97,7 @@ async fn set_text_content_with_unchanged_content_does_not_notify_render() {
     );
 
     let view = doc.get_node(text).unwrap();
-    assert!(matches!(view.kind, NodeKindView::Text { content } if content == "updated"));
+    assert!(matches!(view.kind, NodeKindView::Text { content } if &*content == "updated"));
 }
 
 fn canvas_buffer(width: u16, height: u16, text: &str) -> CanvasBuffer {

@@ -215,13 +215,13 @@ pub(crate) fn input_display_content(value: &str, multiline: bool, mask: Option<c
 pub(crate) enum NodeKind {
     /// Generic container.
     Box,
-    /// Static text content.
-    Text { content: String },
+    /// Static text content, shared so views and measurement never copy it.
+    Text { content: Arc<str> },
     /// Editable text input.
     Input { state: InputState },
     /// Text content cycling on a timer.
     Frames {
-        frames: Vec<String>,
+        frames: Arc<[String]>,
         interval: Duration,
         /// When the cycle started. The current frame is computed from elapsed
         /// time, so cycling needs no per-flip mutation.
@@ -295,7 +295,7 @@ impl NodeData {
     pub fn text(content: impl Into<String>) -> Self {
         Self {
             kind: NodeKind::Text {
-                content: content.into(),
+                content: Arc::from(content.into()),
             },
             parent: None,
             children: Vec::new(),
@@ -356,7 +356,7 @@ impl NodeData {
     pub fn frames(frames: Vec<String>, interval: Duration, started: Instant) -> Self {
         Self {
             kind: NodeKind::Frames {
-                frames,
+                frames: frames.into(),
                 interval,
                 started,
             },
@@ -399,7 +399,7 @@ pub enum NodeKindView {
     /// Static text content.
     Text {
         /// The text content.
-        content: String,
+        content: Arc<str>,
     },
     /// Editable text input state snapshot.
     Input {
@@ -421,7 +421,7 @@ pub enum NodeKindView {
     /// Timed frame-cycling content snapshot.
     Frames {
         /// The frame contents, cycled in order.
-        frames: Vec<String>,
+        frames: Arc<[String]>,
         /// Time each frame is shown.
         interval: Duration,
         /// Index of the frame showing at the time of this snapshot.

@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::ops::Range;
+use std::sync::Arc;
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -269,7 +270,7 @@ impl Document {
         self.set_selection_state((!collapsed).then_some(state));
     }
 
-    fn text_content_of(&self, node: NodeId) -> Option<String> {
+    fn text_content_of(&self, node: NodeId) -> Option<Arc<str>> {
         let data = self.inner.nodes.get(&node)?;
         match &data.kind {
             NodeKind::Text { content } => Some(content.clone()),

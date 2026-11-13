@@ -7,6 +7,7 @@
 mod anchor;
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use taffy::prelude::*;
 use unicode_width::UnicodeWidthStr;
@@ -338,10 +339,10 @@ impl LayoutEngine {
 #[derive(Clone, Debug)]
 enum MeasureContext {
     /// Text node content for width calculation.
-    Text { content: String },
+    Text { content: Arc<str> },
     /// Frame-cycling content: measured on the largest frame, so cycling never
     /// reflows the layout around it.
-    Frames { frames: Vec<String> },
+    Frames { frames: Arc<[String]> },
     /// A canvas: its buffer's size, in cells.
     Canvas { width: u16, height: u16 },
     /// An image's size in pixels, turned into cells by the cell size at measure time.
@@ -355,7 +356,7 @@ fn measure_context_for(kind: &NodeKind) -> Option<MeasureContext> {
             content: content.clone(),
         }),
         NodeKind::Input { state } => Some(MeasureContext::Text {
-            content: state.display_content(),
+            content: state.display_content().into(),
         }),
         NodeKind::Frames { frames, .. } => Some(MeasureContext::Frames {
             frames: frames.clone(),
