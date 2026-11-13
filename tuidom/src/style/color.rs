@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
-use palette::{IntoColor, Oklch, Srgb};
+use palette::color_difference::Wcag21RelativeContrast;
+use palette::{Clamp, IntoColor, Oklch, Srgb};
 
 /// Final color format sent to the terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +158,21 @@ impl ResolvedColor {
             a: lerp(self.a, other.a, t),
         }
     }
+
+    /// Whichever of `a` and `b` has the higher WCAG 2 contrast ratio against this color, `a`
+    /// on a tie.
+    fn more_readable(self, a: Self, b: Self) -> Self {
+        let base = self.clipped_srgb();
+        let against_a = base.relative_contrast(a.clipped_srgb());
+        let against_b = base.relative_contrast(b.clipped_srgb());
+        if against_b > against_a { b } else { a }
+    }
+
+    /// This color as the terminal shows it: in sRGB, clipped to its gamut, alpha ignored.
+    fn clipped_srgb(self) -> Srgb {
+        let srgb: Srgb = Oklch::new(self.l, self.c, self.h).into_color();
+        srgb.clamp()
+    }
 }
 
 /// Chroma at or below which a color is a gray and its hue carries no information.
@@ -188,15 +204,25 @@ pub enum ColorOp {
         /// How far to blend, 0–1.
         t: f32,
     },
+    /// Replace with black or white, whichever has the higher contrast against this color.
+    Contrast,
+    /// Replace with whichever of two colors has the higher contrast against this color.
+    ContrastBetween {
+        /// The first candidate, chosen on a tie.
+        a: Box<Color>,
+        /// The second candidate.
+        b: Box<Color>,
+    },
 }
 
 impl ColorOp {
     /// Apply this operation to a concrete color.
     ///
-    /// Returns `None` when the operation names something unresolvable — only [`Mix`], whose
-    /// operand is itself an expression, can do that.
+    /// Returns `None` when the operation names something unresolvable — only [`Mix`] and
+    /// [`ContrastBetween`], whose operands are themselves expressions, can do that.
     ///
     /// [`Mix`]: ColorOp::Mix
+    /// [`ContrastBetween`]: ColorOp::ContrastBetween
     fn apply(&self, base: ResolvedColor, ctx: &ColorContext) -> Option<ResolvedColor> {
         Some(match self {
             // Lightness steps are absolute rather than proportional: OKLCH's L is perceptually
@@ -228,6 +254,8 @@ impl ColorOp {
                 ..base
             },
             Self::Mix { other, t } => base.mix(other.eval(ctx)?, *t),
+            Self::Contrast => base.more_readable(ResolvedColor::white(), ResolvedColor::black()),
+            Self::ContrastBetween { a, b } => base.more_readable(a.eval(ctx)?, b.eval(ctx)?),
         })
     }
 }
@@ -393,6 +421,27 @@ impl Color {
         self.derive(ColorOp::Mix {
             other: Box::new(other),
             t: t as f32,
+        })
+    }
+
+    /// Black or white, whichever is more readable on this color.
+    ///
+    /// Readability is the WCAG 2 contrast ratio, measured on both colors as the terminal shows
+    /// them: clipped to sRGB, with this color's alpha ignored. White wins a tie. Use it for text
+    /// on a background chosen elsewhere: `Color::CurrentBg.contrast()`.
+    pub fn contrast(self) -> Self {
+        self.derive(ColorOp::Contrast)
+    }
+
+    /// Whichever of `a` and `b` is more readable on this color, measured as by
+    /// [`contrast`](Color::contrast). `a` wins a tie, and the winner keeps its own alpha.
+    ///
+    /// The candidates are expressions, so a theme can offer its own text colors:
+    /// `Color::CurrentBg.contrast_between(Color::var("--foreground"), Color::var("--background"))`.
+    pub fn contrast_between(self, a: Color, b: Color) -> Self {
+        self.derive(ColorOp::ContrastBetween {
+            a: Box::new(a),
+            b: Box::new(b),
         })
     }
 
@@ -704,5 +753,65 @@ mod tests {
         let b = Color::oklch(0.8, 0.0, 0.0);
         assert_eq!(eval(a.clone().mix(b.clone(), 2.0)).l, 0.8);
         assert_eq!(eval(a.mix(b, -1.0)).l, 0.2);
+    }
+
+    #[test]
+    fn contrast_picks_black_on_light_colors_and_white_on_dark_ones() {
+        assert_eq!(
+            eval(Color::oklch(0.9, 0.0, 0.0).contrast()),
+            ResolvedColor::black()
+        );
+        assert_eq!(eval(Color::yellow().contrast()), ResolvedColor::black());
+        assert_eq!(
+            eval(Color::oklch(0.2, 0.0, 0.0).contrast()),
+            ResolvedColor::white()
+        );
+        assert_eq!(eval(Color::blue().contrast()), ResolvedColor::white());
+    }
+
+    #[test]
+    fn contrast_follows_luminance_where_lightness_disagrees() {
+        // The green is darker in OKLCH than the gray, yet brighter by WCAG luminance, so no
+        // lightness threshold picks the same as the contrast ratio for both.
+        let green = ResolvedColor::from_srgb(0, 140, 0);
+        let gray = ResolvedColor::from_srgb(116, 116, 116);
+        assert!(green.l < gray.l);
+        assert_eq!(eval(Color::from(green).contrast()), ResolvedColor::black());
+        assert_eq!(eval(Color::from(gray).contrast()), ResolvedColor::white());
+    }
+
+    #[test]
+    fn contrast_between_picks_the_more_readable_candidate() {
+        let light = Color::oklch(0.985, 0.0, 0.0);
+        let dark = Color::oklch(0.145, 0.0, 0.0);
+        let on = |base: Color| eval(base.contrast_between(light.clone(), dark.clone()));
+        assert_eq!(
+            on(Color::oklch(0.205, 0.0, 0.0)),
+            ResolvedColor::oklch(0.985, 0.0, 0.0)
+        );
+        assert_eq!(
+            on(Color::oklch(0.922, 0.0, 0.0)),
+            ResolvedColor::oklch(0.145, 0.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn contrast_between_fails_when_a_candidate_does_not_resolve() {
+        let vars = HashMap::from([("--light".to_string(), ResolvedColor::white())]);
+        let picked = Color::black().contrast_between(Color::var("--light"), Color::var("--nope"));
+        assert_eq!(eval_in(&picked, &vars), None);
+    }
+
+    #[test]
+    fn contrast_between_keeps_the_first_candidate_on_a_tie() {
+        let faint = Color::oklcha(1.0, 0.0, 0.0, 0.5);
+        let picked = eval(Color::black().contrast_between(faint, Color::white()));
+        assert_eq!(picked, ResolvedColor::oklcha(1.0, 0.0, 0.0, 0.5));
+    }
+
+    #[test]
+    fn contrast_ignores_the_base_alpha() {
+        let faint_light = Color::oklcha(0.9, 0.0, 0.0, 0.1);
+        assert_eq!(eval(faint_light.contrast()), ResolvedColor::black());
     }
 }

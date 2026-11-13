@@ -7955,6 +7955,34 @@ fn current_bg_sees_through_transparent_ancestors() {
 }
 
 #[test]
+fn a_contrast_color_follows_the_background_it_sits_on() {
+    let doc = Document::new().unwrap();
+
+    let parent = doc.create_box().unwrap();
+    doc.append_child(doc.root(), parent).unwrap();
+    let mut light = Style::new();
+    light.background(Color::oklch(0.9, 0.0, 0.0));
+    doc.set_style(parent, &light).unwrap();
+
+    let child = doc.create_box().unwrap();
+    doc.append_child(parent, child).unwrap();
+    let mut child_style = Style::new();
+    child_style.color(Color::CurrentBg.contrast());
+    doc.set_style(child, &child_style).unwrap();
+    assert_eq!(
+        doc.resolved_style(child).unwrap().color,
+        ResolvedColor::black()
+    );
+
+    doc.update_style(parent, |s| s.background(Color::oklch(0.2, 0.0, 0.0)))
+        .unwrap();
+    assert_eq!(
+        doc.resolved_style(child).unwrap().color,
+        ResolvedColor::white()
+    );
+}
+
+#[test]
 fn current_bg_falls_back_to_the_declared_terminal_background() {
     let doc = Document::new().unwrap();
     doc.set_terminal_background(Color::oklch(0.25, 0.05, 250.0));
