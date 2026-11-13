@@ -317,6 +317,11 @@ Culled nodes remain in the DOM and in layout — culling is paint-only, and ther
 for variably sized content. See [scrolling](scrolling.md#culling), and
 [virtualization](virtualization.md) for when it is not enough.
 
+A culled node is cheap but not free. The walk still reads its style and its rectangle every
+frame to find out that it is out of view, though it never copies its text. A scroller holding
+thousands of lines pays that for each one, which is when virtualization starts paying for
+itself.
+
 ## Diffing and flushing
 
 Each frame is painted into a fresh grid and compared against the previous one, cell by cell.
@@ -335,9 +340,12 @@ Each flush is wrapped in a **synchronized update**, which tells the terminal to 
 only once all of it has arrived. Without it, a large frame can appear half old and half new for
 a moment. Terminals that do not support it ignore the markers.
 
-Text attributes emit as **sticky SGR state** — a transition is written only when attributes
-change between adjacent cells, so a long bold run costs one sequence rather than one per
-character.
+Changed cells are written as **runs**. The flush tracks where the cursor is and which colors
+and attributes are set, and sends a cursor move only when the next changed cell is somewhere
+else, and a color or attribute only when it differs. A line of changed text in one color costs
+one move and one color pair, and a long bold run one sequence rather than one per character.
+This relies on the terminal advancing the cursor by each glyph's width, as a full redraw
+already does.
 
 Alpha blending happens here too. Because painting is back-to-front, a translucent color
 blends with whatever the buffer already holds — which is why a translucent background fill

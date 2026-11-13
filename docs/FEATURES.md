@@ -324,6 +324,7 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 - [x] Crossterm as primary backend (possibly backend-agnostic later if easy)
 - [x] Virtual screen buffer — full cell-by-cell diff each frame
 - [x] Terminal text attributes: bold, italic, underline (sticky SGR state, emitted as transitions)
+- [x] Changed cells flush as runs: a cursor move only where the next cell is elsewhere, colors only when they change
 - [x] Terminal resize handling:
   - [x] Auto-relayout on resize
   - [x] Resize event fired for user handlers
