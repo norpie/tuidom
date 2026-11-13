@@ -485,7 +485,8 @@ impl Document {
         // exactly one point per frame, whichever runtime drove it — the event loop and the
         // headless harness both land here.
         let style = self.inner.style_counters.take();
-        lock::mutex(&self.inner.performance).record(frame, layout, stats, style);
+        let laid_out = lock::rw_read(&self.inner.layout_snapshot).len();
+        lock::mutex(&self.inner.performance).record(frame, layout, laid_out, stats, style);
     }
 
     /// Run the render + event loop until [`quit`](Self::quit) is called.

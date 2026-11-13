@@ -47,6 +47,11 @@ pub struct FrameMetrics {
     pub frame_time: Duration,
     /// Time spent computing layout.
     pub layout_time: Duration,
+    /// Nodes placed by the latest layout, which a frame that skips layout keeps.
+    ///
+    /// Nodes that are detached or inside a `display: none` subtree are not laid out, so this
+    /// can be well below [`Document::node_count`](crate::Document::node_count).
+    pub laid_out_nodes: usize,
     /// Renderer metrics for this frame.
     pub render: RenderMetrics,
     /// Style resolutions requested since the previous frame.
@@ -124,6 +129,10 @@ pub struct PerformanceAverages {
     pub diff_dirty_cells: f64,
     /// Average number of cells flushed to the terminal.
     pub cells_flushed: f64,
+    /// Average number of nodes laid out.
+    pub laid_out_nodes: f64,
+    /// Average number of nodes painted.
+    pub painted_nodes: f64,
 }
 
 /// Renderer metrics for one frame.
@@ -139,6 +148,8 @@ pub struct RenderMetrics {
     pub grid_time: Duration,
     /// Time spent collecting the visible DOM tree into paint entries.
     pub dom_collect_time: Duration,
+    /// Nodes painted, after culling.
+    pub painted_nodes: usize,
     /// Time spent painting DOM nodes into the grid.
     pub dom_paint_time: Duration,
     /// Detailed instrumentation for DOM painting.
@@ -277,6 +288,8 @@ pub(crate) struct PerformanceState {
     total_flush: Duration,
     total_diff_dirty_cells: usize,
     total_cells_flushed: usize,
+    total_laid_out_nodes: usize,
+    total_painted_nodes: usize,
     last_fps_update: Instant,
     frames_since_fps: u64,
 }
@@ -300,6 +313,8 @@ impl PerformanceState {
             total_flush: Duration::ZERO,
             total_diff_dirty_cells: 0,
             total_cells_flushed: 0,
+            total_laid_out_nodes: 0,
+            total_painted_nodes: 0,
             last_fps_update: Instant::now(),
             frames_since_fps: 0,
         }
@@ -331,6 +346,7 @@ impl PerformanceState {
         &mut self,
         frame_time: Duration,
         layout_time: Duration,
+        laid_out_nodes: usize,
         render: RenderMetrics,
         style: (u64, u64),
     ) {
@@ -338,6 +354,7 @@ impl PerformanceState {
         let frame = FrameMetrics {
             frame_time,
             layout_time,
+            laid_out_nodes,
             render,
             style_resolves,
             style_cache_misses,
@@ -355,6 +372,8 @@ impl PerformanceState {
         self.total_flush += render.flush_time;
         self.total_diff_dirty_cells += render.diff_dirty_cells;
         self.total_cells_flushed += render.cells_flushed;
+        self.total_laid_out_nodes += laid_out_nodes;
+        self.total_painted_nodes += render.painted_nodes;
 
         let n = self.frame_count as f64;
         self.averages = PerformanceAverages {
@@ -368,6 +387,8 @@ impl PerformanceState {
             flush_time: avg(self.total_flush, n),
             diff_dirty_cells: self.total_diff_dirty_cells as f64 / n,
             cells_flushed: self.total_cells_flushed as f64 / n,
+            laid_out_nodes: self.total_laid_out_nodes as f64 / n,
+            painted_nodes: self.total_painted_nodes as f64 / n,
         };
 
         self.frames_since_fps += 1;

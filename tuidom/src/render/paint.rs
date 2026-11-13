@@ -40,6 +40,8 @@ pub(crate) struct DomPaintStats {
     pub grid_time: Duration,
     /// Time spent collecting the visible DOM tree into a paintable snapshot.
     pub collect_time: Duration,
+    /// Nodes collected for painting, after culling.
+    pub painted_nodes: usize,
     /// Time spent rasterizing the collected DOM snapshot into the grid.
     pub paint_time: Duration,
     /// Detailed instrumentation for the paint span.
@@ -71,6 +73,7 @@ pub(crate) fn paint(
     let collect_start = Instant::now();
     let entries = paint_order(doc);
     let collect_time = collect_start.elapsed();
+    let painted_nodes = entries.len();
 
     let focus = CursorFocus {
         node: doc.focused(),
@@ -201,6 +204,7 @@ pub(crate) fn paint(
             clear_base: clear_result.base,
             grid_time,
             collect_time,
+            painted_nodes,
             paint_time,
             profile,
         },

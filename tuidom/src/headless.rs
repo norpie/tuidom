@@ -184,6 +184,7 @@ impl HeadlessRuntime {
         let stats = RenderMetrics {
             grid_time: output.stats.grid_time,
             dom_collect_time: output.stats.dom_collect_time,
+            painted_nodes: output.stats.painted_nodes,
             dom_paint_time: output.stats.dom_paint_time,
             paint_profile: output.stats.paint_profile,
             ..RenderMetrics::default()
@@ -243,6 +244,7 @@ impl HeadlessRuntime {
         let mut metrics = RenderMetrics {
             grid_time: output.stats.grid_time,
             dom_collect_time: output.stats.dom_collect_time,
+            painted_nodes: output.stats.painted_nodes,
             dom_paint_time: output.stats.dom_paint_time,
             paint_profile: output.stats.paint_profile,
             ..RenderMetrics::default()
@@ -769,7 +771,10 @@ mod tests {
     use crate::id::NodeId;
     use crate::lock;
     use crate::runtime_event::{RuntimeEvent, RuntimeEventState, process_runtime_event};
-    use crate::style::{Color, Length, Position, ResolvedColor, Style};
+    use crate::style::{
+        Color, Display, FlexDirection, Length, Overflow, Position, ResolvedColor, ScrollbarShow,
+        Style,
+    };
 
     #[test]
     fn advancing_frozen_time_interpolates_a_transition_exactly() {
@@ -1712,6 +1717,46 @@ mod tests {
 
         assert_eq!(frames.lock().unwrap().len(), 2);
         assert_eq!(runtime.document().performance_snapshot().frame_count, 2);
+    }
+
+    #[test]
+    fn frames_count_the_nodes_laid_out_and_the_nodes_painted() {
+        let doc = Document::new().unwrap();
+        let list = doc.create_box().unwrap();
+        let mut style = Style::new();
+        style.flex_direction(FlexDirection::Column);
+        style.height(Length::Cells(2));
+        style.overflow_y(Overflow::Scroll);
+        style.scrollbar_show(ScrollbarShow::Never);
+        doc.set_style(list, &style).unwrap();
+        doc.append_child(doc.root(), list).unwrap();
+        for i in 0..4 {
+            let line = doc.create_text(format!("line{i}")).unwrap();
+            doc.append_child(list, line).unwrap();
+        }
+
+        let hidden = doc.create_box().unwrap();
+        let mut style = Style::new();
+        style.display(Display::None);
+        doc.set_style(hidden, &style).unwrap();
+        let inside = doc.create_text("hidden").unwrap();
+        doc.append_child(hidden, inside).unwrap();
+        doc.append_child(doc.root(), hidden).unwrap();
+        doc.create_text("detached").unwrap();
+
+        let mut runtime = HeadlessRuntime::new(doc, 10, 4);
+        runtime.render().unwrap();
+        let doc = runtime.document().clone();
+        let frame = doc.performance_snapshot().latest.unwrap();
+        assert_eq!(doc.node_count(), 9);
+        // The root, the list and its four lines; two lines lie below the list's clip.
+        assert_eq!(frame.laid_out_nodes, 6);
+        assert_eq!(frame.render.painted_nodes, 4);
+
+        runtime.render().unwrap();
+        let frame = doc.performance_snapshot().latest.unwrap();
+        assert_eq!(frame.laid_out_nodes, 6);
+        assert_eq!(doc.performance_snapshot().averages.laid_out_nodes, 6.0);
     }
 
     #[test]

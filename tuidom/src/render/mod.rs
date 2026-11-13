@@ -29,6 +29,8 @@ pub(crate) struct GridRenderStats {
     pub grid_time: Duration,
     /// Time spent collecting the visible DOM tree into a paintable snapshot.
     pub dom_collect_time: Duration,
+    /// Nodes collected for painting, after culling.
+    pub painted_nodes: usize,
     /// Time spent painting DOM nodes into the grid.
     pub dom_paint_time: Duration,
     /// Detailed instrumentation for DOM painting.
@@ -101,6 +103,7 @@ fn render_grid(
         stats: GridRenderStats {
             grid_time: dom_output.stats.grid_time,
             dom_collect_time: dom_output.stats.collect_time,
+            painted_nodes: dom_output.stats.painted_nodes,
             dom_paint_time: dom_output.stats.paint_time,
             paint_profile: dom_output.stats.profile,
         },
@@ -220,6 +223,7 @@ impl Renderer {
             flush_mode,
             grid_time: grid_stats.grid_time,
             dom_collect_time: grid_stats.dom_collect_time,
+            painted_nodes: grid_stats.painted_nodes,
             dom_paint_time: grid_stats.dom_paint_time,
             paint_profile: grid_stats.paint_profile,
             diff_time,
@@ -267,6 +271,7 @@ impl Renderer {
             flush_mode: FlushMode::FullRedraw,
             grid_time: grid_stats.grid_time,
             dom_collect_time: grid_stats.dom_collect_time,
+            painted_nodes: grid_stats.painted_nodes,
             dom_paint_time: grid_stats.dom_paint_time,
             paint_profile: grid_stats.paint_profile,
             diff_time: Duration::ZERO,
