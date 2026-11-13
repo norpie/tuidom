@@ -122,7 +122,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Color Variable** — A named color (`Color::var("--primary")`) declared on the document or a node, in scope for that node's descendants. See [color variables](colors.md#color-variables).
 
-**Color Derivation** — A computed color, such as `Color::var("--primary").darken(0.1)`. See [derivations](colors.md#derivations).
+**Color Derivation** — A computed color, such as `Color::var("--primary").darken(0.1)`, or a readable one picked by contrast, such as `Color::CurrentBg.contrast()`. See [derivations](colors.md#derivations).
 
 **CurrentBg / CurrentFg** — Color references resolving relative to the node they are used on, under a fixed resolution order. See [`CurrentBg` and `CurrentFg`](colors.md#currentbg-and-currentfg).
 

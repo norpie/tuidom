@@ -264,8 +264,7 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] `with_hue(h)`, `with_chroma(c)`, `with_lightness(l)`
   - [x] `with_alpha(a)`
   - [x] `mix(other, t)` — blends in OKLCH; borrows the chromatic hue when one side is a gray
-  - [ ] `contrast()` — compute readable contrast color
-  - [ ] Explicit color space: `.as_hsl().lighten(0.1)` if you want HSL math
+  - [x] `contrast()` and `contrast_between(a, b)` — the more readable of black and white, or of two colors, by WCAG 2 contrast ratio
 - [x] Derive from current node: `CurrentBg.darken(0.1)`, `CurrentFg.with_alpha(0.5)`
   - [x] Resolution order: variables, then `background`, then `color`, then every other color property
   - [x] In `background` and in a variable declaration, `CurrentBg`/`CurrentFg` mean the *parent's* values — self-reference is otherwise circular

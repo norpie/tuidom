@@ -123,7 +123,7 @@ Color::var("--accent").with_hue(120.0)
 ```
 
 Available: `lighten`, `darken`, `with_lightness`, `with_chroma`, `with_hue`, `with_alpha`,
-and `mix`.
+`mix`, and the two [contrast](#readable-text) picks, `contrast` and `contrast_between`.
 
 `mix(other, t)` blends in OKLCH and has two behaviors worth knowing. It takes **the short
 way around the hue circle**, so mixing 350° with 10° passes through 0° rather than
@@ -137,6 +137,34 @@ Color::oklch(0.5, 0.0, 0.0).mix(Color::oklch(0.5, 0.2, 260.0), 0.5)
 
 A gray has no hue. Interpolating its stored 0° would drag the result through oranges and
 reds on the way to blue, which is never what anyone means.
+
+### Readable text
+
+`contrast()` replaces a color with black or white, whichever reads better on it, and
+`contrast_between(a, b)` picks whichever of two colors does. Both are most useful on
+`CurrentBg`, for text over a background chosen somewhere else:
+
+```rust
+style.color(Color::CurrentBg.contrast());
+style.color(Color::CurrentBg.contrast_between(
+    Color::var("--foreground"),
+    Color::var("--background"),
+));
+```
+
+The second form lets a theme keep its own text colors, which are usually softer than pure
+black and white. Its candidates are expressions, so an undefined one makes the whole color
+unresolvable, as an undefined `mix` operand does.
+
+"Reads better" is the WCAG 2 contrast ratio, the one behind the familiar 4.5:1. It is taken
+from relative luminance, not OKLCH lightness, and the two disagree on saturated colors: sRGB
+`(0, 140, 0)` is darker in OKLCH than the gray `(116, 116, 116)`, yet has the higher luminance,
+so black reads better on the green and white on the gray. A cutoff on lightness alone would
+get one of them wrong.
+
+Both colors are measured as the terminal will show them, clipped to sRGB, and the base's
+alpha is ignored. A tie goes to white, or to `a`. `contrast()` returns an opaque color, while
+`contrast_between` returns the candidate as it resolved, alpha included.
 
 ## `CurrentBg` and `CurrentFg`
 
