@@ -81,6 +81,19 @@ The grid also carries an active **clip** while painting, honored at the cell-wri
 That is what makes fills, text, borders, and half-block edges all clip identically instead
 of each implementing their own bounds check.
 
+### Placing text
+
+Text splits into lines on `\n`, dropping a `\r` before it. Each line is then placed in cells
+through one mapping from byte offsets to columns, shared by painting, hit-testing, selection
+highlighting and the Input cursor, so a click lands on the glyph that is drawn there and a
+selection highlights exactly the cells of the text it holds.
+
+The mapping is stored order, left to right. Right-to-left text would change that mapping and
+nothing that uses it.
+
+A wide glyph cut by a clip, or by an Input's sideways scroll, is dropped whole: its visible
+half stays blank, and the glyphs after it keep their own columns.
+
 ### These types are internal
 
 `Cell`, `CellContent`, `CellAttrs`, and `Grid` are crate-private. You cannot construct or

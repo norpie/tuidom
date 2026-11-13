@@ -329,13 +329,13 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] Auto-relayout on resize
   - [x] Resize event fired for user handlers
 - [x] Optional document-wide maximum FPS cap; uncapped by default
-- [ ] Unicode / wide character support:
+- [x] Unicode / wide character support:
   - [x] Use existing crates (`unicode-width`, etc.) for character width calculation
   - [x] Handle wide characters (CJK, emoji) transparently in text rendering
   - [x] Affects text measurement and rendering
   - [x] Affects cursor positioning in Input — the cursor's cell column is the display
         width of the line prefix, and it takes the width of the grapheme it sits on
-  - [ ] Avoid hardcoding LTR assumptions — prepare for future bidi support
+  - [x] Avoid hardcoding LTR assumptions — prepare for future bidi support
 - [x] A frame never shows a DOM change half applied: the render task lays out and paints only
       between two runtime events, never while one's handlers are partway through
   - [x] Per event, so a burst of input still lets frames in between
