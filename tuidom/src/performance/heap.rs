@@ -185,9 +185,12 @@ pub(crate) fn count_allocations<T>(tally: &mut Option<Allocations>, work: impl F
 mod tests {
     use std::hint::black_box;
 
+    use std::time::Duration;
+
     use super::*;
-    use crate::Document;
     use crate::headless::HeadlessRuntime;
+    use crate::style::{FlexDirection, Length, Overflow, ScrollbarShow, Style};
+    use crate::{Document, NodeId};
 
     #[test]
     fn counters_report_nothing_until_an_allocation_goes_through_them() {
@@ -224,22 +227,90 @@ mod tests {
         assert!(after.peak_bytes >= before.live_bytes + SIZE / 2);
     }
 
-    #[test]
-    fn a_frame_that_changes_nothing_allocates_less_than_the_first() {
-        let doc = Document::new().unwrap();
-        for i in 0..20 {
-            let text = doc.create_text(format!("line {i}")).unwrap();
-            doc.append_child(doc.root(), text).unwrap();
+    /// Nested boxes of text lines, the last line's box focusable.
+    fn nested_text(doc: &Document) -> NodeId {
+        let mut focusable = doc.root();
+        for _ in 0..3 {
+            let group = doc.create_box().unwrap();
+            let mut style = Style::new();
+            style.flex_direction(FlexDirection::Column);
+            doc.set_style(group, &style).unwrap();
+            for i in 0..4 {
+                let line = doc.create_text(format!("line {i}")).unwrap();
+                doc.append_child(group, line).unwrap();
+            }
+            doc.append_child(doc.root(), group).unwrap();
+            focusable = group;
         }
-        let mut runtime = HeadlessRuntime::new(doc, 20, 20);
-        runtime.render().unwrap();
-        let first = runtime.document().performance_snapshot().latest.unwrap();
-        runtime.render().unwrap();
-        let second = runtime.document().performance_snapshot().latest.unwrap();
+        doc.set_focusable(focusable, true).unwrap();
+        focusable
+    }
 
-        assert!(second.allocations.unwrap() < first.allocations.unwrap());
-        assert!(second.allocated_bytes.unwrap() < first.allocated_bytes.unwrap());
-        let averages = runtime.document().performance_snapshot().averages;
-        assert!(averages.allocations.is_some());
+    /// What the frame after a first, warming one allocated.
+    fn second_frame_allocations(
+        runtime: &mut HeadlessRuntime,
+        between: impl FnOnce(&mut HeadlessRuntime),
+    ) -> u64 {
+        runtime.render().unwrap();
+        between(runtime);
+        runtime.render().unwrap();
+        let frame = runtime.document().performance_snapshot().latest.unwrap();
+        frame.allocations.unwrap()
+    }
+
+    #[test]
+    fn an_unchanged_frame_of_boxes_and_text_allocates_nothing() {
+        let doc = Document::new().unwrap();
+        nested_text(&doc);
+        let mut runtime = HeadlessRuntime::new(doc, 20, 20);
+        assert_eq!(second_frame_allocations(&mut runtime, |_| {}), 0);
+    }
+
+    #[test]
+    fn an_unchanged_frame_with_a_node_focused_allocates_nothing() {
+        let doc = Document::new().unwrap();
+        let focusable = nested_text(&doc);
+        doc.focus(focusable).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 20, 20);
+        assert_eq!(second_frame_allocations(&mut runtime, |_| {}), 0);
+    }
+
+    #[test]
+    fn a_frames_node_moving_to_its_next_frame_allocates_nothing() {
+        let doc = Document::new().unwrap();
+        nested_text(&doc);
+        let spinner = doc
+            .create_frames(["-", "\\", "|", "/"], Duration::from_millis(100))
+            .unwrap();
+        doc.append_child(doc.root(), spinner).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 20, 20);
+        let allocations = second_frame_allocations(&mut runtime, |runtime| {
+            runtime.advance_time(Duration::from_millis(100));
+        });
+        assert_eq!(runtime.document().current_frame(spinner).unwrap(), 1);
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn an_unchanged_frame_with_a_scrollbar_shown_allocates_nothing() {
+        let doc = Document::new().unwrap();
+        let list = doc.create_box().unwrap();
+        let mut style = Style::new();
+        style.flex_direction(FlexDirection::Column);
+        style.height(Length::Cells(3));
+        style.overflow_y(Overflow::Scroll);
+        style.scrollbar_show(ScrollbarShow::Always);
+        doc.set_style(list, &style).unwrap();
+        for i in 0..10 {
+            let line = doc.create_text(format!("line {i}")).unwrap();
+            doc.append_child(list, line).unwrap();
+        }
+        doc.append_child(doc.root(), list).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 20, 5);
+        assert_eq!(second_frame_allocations(&mut runtime, |_| {}), 0);
+        assert_eq!(
+            runtime.get_cell(19, 0).map(|cell| cell.text.is_empty()),
+            Some(false)
+        );
     }
 }

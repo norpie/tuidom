@@ -16,6 +16,7 @@ use crate::document::Document;
 use crate::image::PlacedImage;
 use crate::image::kitty::{KittyShown, KittyUploads};
 use crate::lock;
+use crate::paint_order::PaintScratch;
 use crate::performance::{DiffProfile, FlushMode, PaintProfile, RenderMetrics};
 use crate::render::paint::FrameClearBase;
 use crate::render::placed::PlacedImages;
@@ -78,14 +79,16 @@ pub(crate) fn render_into_grid(
     doc: &Document,
     grid: &mut grid::Grid,
     rgb_cache: &mut RgbCache,
+    scratch: &mut PaintScratch,
 ) -> RenderGridOutput {
-    render_grid(doc, grid, rgb_cache, true)
+    render_grid(doc, grid, rgb_cache, scratch, true)
 }
 
 fn render_grid(
     doc: &Document,
     grid: &mut grid::Grid,
     rgb_cache: &mut RgbCache,
+    scratch: &mut PaintScratch,
     clear_grid: bool,
 ) -> RenderGridOutput {
     // Sits here rather than on `Renderer::paint` so the headless runtime, which
@@ -93,7 +96,7 @@ fn render_grid(
     let _span = tracing::debug_span!("render", clear_grid).entered();
 
     let instrument_paint = lock::mutex(&doc.inner.performance).detail().is_detailed();
-    let dom_output = paint::paint(doc, grid, rgb_cache, instrument_paint, clear_grid);
+    let dom_output = paint::paint(doc, grid, rgb_cache, scratch, instrument_paint, clear_grid);
 
     RenderGridOutput {
         cursor: dom_output.cursor,
@@ -126,6 +129,7 @@ pub(crate) struct Renderer {
     new_grid: grid::Grid,
     old_clear_base: FrameClearBase,
     rgb_cache: RgbCache,
+    scratch: PaintScratch,
     uploads: KittyUploads,
     /// Whether kitty commands went through tmux on the last frame, kept for the deletes sent
     /// on drop.
@@ -142,6 +146,7 @@ impl Renderer {
             new_grid: grid::Grid::new(width, height),
             old_clear_base: FrameClearBase::default(),
             rgb_cache: RgbCache::new(),
+            scratch: PaintScratch::default(),
             uploads: KittyUploads::default(),
             kitty_through_tmux: false,
             placed: PlacedImages::default(),
@@ -158,7 +163,12 @@ impl Renderer {
     /// Separate from flushing so the caller can stop excluding document changes once the
     /// frame is painted, before the terminal write.
     pub fn paint(&mut self, doc: &Document) -> RenderGridOutput {
-        render_into_grid(doc, &mut self.new_grid, &mut self.rgb_cache)
+        render_into_grid(
+            doc,
+            &mut self.new_grid,
+            &mut self.rgb_cache,
+            &mut self.scratch,
+        )
     }
 
     /// Diff the painted frame against the previous one and flush the changes.

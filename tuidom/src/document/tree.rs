@@ -235,6 +235,15 @@ impl Document {
         self.get_children_unlocked(id)
     }
 
+    /// Replace `out` with the children of a node, reusing its capacity.
+    pub(crate) fn children_into(&self, id: NodeId, out: &mut Vec<NodeId>) {
+        out.clear();
+        let _tree_guard = lock::rw_read(&self.inner.tree_mutation);
+        if let Some(node) = self.inner.nodes.get(&id) {
+            out.extend_from_slice(&node.children);
+        }
+    }
+
     pub(crate) fn get_children_unlocked(&self, id: NodeId) -> Vec<NodeId> {
         self.inner
             .nodes

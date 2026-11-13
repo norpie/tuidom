@@ -743,6 +743,7 @@ mod gate_tests {
 
     use super::*;
     use crate::canvas::{CanvasBuffer, CanvasStyle};
+    use crate::paint_order::PaintScratch;
     use crate::render::grid::Grid;
     use crate::render::render_into_grid;
     use crate::style::Style;
@@ -789,7 +790,12 @@ mod gate_tests {
         loop {
             let finished = done.load(Ordering::SeqCst);
             let painted = lay_out_and_paint(&doc, (20, 3), || {
-                render_into_grid(&doc, &mut grid, &mut rgb_cache);
+                render_into_grid(
+                    &doc,
+                    &mut grid,
+                    &mut rgb_cache,
+                    &mut PaintScratch::default(),
+                );
                 screen_text(&grid)
             })
             .await
@@ -842,7 +848,12 @@ mod gate_tests {
         let mut grid = Grid::new(6, 2);
         let mut rgb_cache = RgbCache::new();
         let painted = lay_out_and_paint(&doc, (6, 2), || {
-            render_into_grid(&doc, &mut grid, &mut rgb_cache);
+            render_into_grid(
+                &doc,
+                &mut grid,
+                &mut rgb_cache,
+                &mut PaintScratch::default(),
+            );
             screen_text(&grid)
         })
         .await
@@ -861,7 +872,12 @@ mod gate_tests {
         let mut grid = Grid::new(6, 2);
         let mut rgb_cache = RgbCache::new();
         let painted = lay_out_and_paint(&doc, (6, 2), || {
-            render_into_grid(&doc, &mut grid, &mut rgb_cache);
+            render_into_grid(
+                &doc,
+                &mut grid,
+                &mut rgb_cache,
+                &mut PaintScratch::default(),
+            );
             screen_text(&grid)
         })
         .await

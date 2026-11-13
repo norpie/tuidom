@@ -118,15 +118,48 @@ impl DrawContext {
     }
 }
 
+/// Buffers the paint-order walk keeps from one frame to the next, so a frame that changes
+/// nothing allocates nothing.
+#[derive(Debug, Default)]
+pub(crate) struct PaintScratch {
+    /// The walk's result, in paint order.
+    pub entries: Vec<PaintEntry>,
+    /// Children waiting to be walked, each container's sorted on top of its ancestors'.
+    children: Vec<ChildSlot>,
+    ids: Vec<NodeId>,
+    focus_path: NodeSet,
+    /// Room for a scrollbar strip's text while painting it.
+    pub bar_text: String,
+}
+
+/// A child in the walk's stack: its sort key, its id, and its already-resolved style.
+type ChildSlot = (i32, usize, NodeId, Arc<ResolvedStyle>);
+
 pub(crate) fn paint_order(doc: &Document) -> Vec<PaintEntry> {
-    let mut entries = Vec::new();
-    let walk = Walk {
+    let mut scratch = PaintScratch::default();
+    fill_paint_order(doc, &mut scratch);
+    scratch.entries
+}
+
+/// Walk the tree into `scratch.entries`, reusing the buffers the last walk left.
+pub(crate) fn fill_paint_order(doc: &Document, scratch: &mut PaintScratch) {
+    scratch.entries.clear();
+    scratch.children.clear();
+    fill_focused_path(doc, &mut scratch.focus_path);
+    let mut walk = Walk {
         doc,
         now: doc.now(),
-        focus_path: focused_path(doc),
+        focus_path: &scratch.focus_path,
+        children: &mut scratch.children,
+        ids: &mut scratch.ids,
     };
-    walk.collect(doc.root(), None, DrawContext::ROOT, 1.0, &mut entries);
-    entries
+    walk.collect(
+        doc.root(),
+        None,
+        DrawContext::ROOT,
+        1.0,
+        &mut scratch.entries,
+    );
 }
 
 /// The topmost paint entry at a screen coordinate, scrollbar strips included.
@@ -160,19 +193,18 @@ pub(crate) fn entry_contains(layout: &LayoutRect, x: i32, y: i32) -> bool {
     x >= layout.x && x < right && y >= layout.y && y < bottom
 }
 
-/// The focused node and its ancestors, for `ScrollbarShow::WhenFocused`.
-fn focused_path(doc: &Document) -> NodeSet {
-    let mut path = NodeSet::default();
+/// Fill `path` with the focused node and its ancestors, for `ScrollbarShow::WhenFocused`.
+fn fill_focused_path(doc: &Document, path: &mut NodeSet) {
+    path.clear();
     let Some(focused) = doc.focused() else {
-        return path;
+        return;
     };
     path.insert(focused);
     let mut node = focused;
-    while let Some(parent) = doc.get_node(node).and_then(|view| view.parent) {
+    while let Some(parent) = doc.get_parent(node) {
         path.insert(parent);
         node = parent;
     }
-    path
 }
 
 /// The paint-order walk: the tree in paint order, culled to what can reach a cell.
@@ -180,7 +212,9 @@ struct Walk<'a> {
     doc: &'a Document,
     /// One instant for the whole walk, so every Frames node shows the frame of the same moment.
     now: Instant,
-    focus_path: NodeSet,
+    focus_path: &'a NodeSet,
+    children: &'a mut Vec<ChildSlot>,
+    ids: &'a mut Vec<NodeId>,
 }
 
 impl Walk<'_> {
@@ -191,7 +225,7 @@ impl Walk<'_> {
     /// here would double the resolve count for the whole tree, and style resolution
     /// is the largest single cost in this walk.
     fn collect(
-        &self,
+        &mut self,
         node_id: NodeId,
         resolved: Option<Arc<ResolvedStyle>>,
         context: DrawContext,
@@ -223,9 +257,10 @@ impl Walk<'_> {
         // subtree can paint a cell. The kind is read only past this point, since a text
         // node's costs a copy of its content.
         let culled = clip.excludes(layout.x, layout.y, layout.width, layout.height);
-        let mut scrollbars = Vec::new();
+        let mut painted = None;
         if !culled && let Some(kind) = doc.kind_view(node_id, self.now) {
-            let entry = PaintEntry {
+            painted = Some(entries.len());
+            entries.push(PaintEntry {
                 id: node_id,
                 kind,
                 layout,
@@ -233,44 +268,50 @@ impl Walk<'_> {
                 opacity,
                 clip,
                 scrollbar: None,
-            };
-            let viewport = layout.padding_box(&resolved);
-            scrollbars = scrollbar_entries(doc, &entry, viewport, &self.focus_path);
-            entries.push(entry);
+            });
         }
 
         if !child_context.clip.is_empty() {
-            let mut children = doc
-                .get_children(node_id)
-                .into_iter()
-                .enumerate()
-                .filter_map(|(sequence, child)| {
-                    let resolved = doc.resolved_style_arc(child).ok()?;
-                    Some((resolved.z_index, sequence, child, resolved))
-                })
-                .collect::<Vec<_>>();
-            children.sort_by_key(|(z_index, sequence, _, _)| (*z_index, *sequence));
+            doc.children_into(node_id, self.ids);
+            let start = self.children.len();
+            for (sequence, &child) in self.ids.iter().enumerate() {
+                if let Ok(resolved) = doc.resolved_style_arc(child) {
+                    self.children
+                        .push((resolved.z_index, sequence, child, resolved));
+                }
+            }
+            // Unstable is safe since no two children share a sequence, and it sorts in place.
+            self.children[start..]
+                .sort_unstable_by_key(|(z_index, sequence, _, _)| (*z_index, *sequence));
 
-            for (_, _, child, resolved) in children {
+            let end = self.children.len();
+            for index in start..end {
+                let (_, _, child, resolved) = self.children[index].clone();
                 self.collect(child, Some(resolved), child_context, opacity, entries);
             }
+            self.children.truncate(start);
         }
 
-        entries.extend(scrollbars);
+        if let Some(index) = painted {
+            let entry = entries[index].clone();
+            let viewport = layout.padding_box(&resolved);
+            push_scrollbars(doc, &entry, viewport, self.focus_path, entries);
+        }
     }
 }
 
-/// The scrollbar strips a scroll container shows, if any.
-fn scrollbar_entries(
+/// Push the scrollbar strips a scroll container shows, if any.
+fn push_scrollbars(
     doc: &Document,
     entry: &PaintEntry,
     viewport: LayoutRect,
     focus_path: &NodeSet,
-) -> Vec<PaintEntry> {
+    strips: &mut Vec<PaintEntry>,
+) {
     let scrolls_x = entry.resolved.overflow_x == Overflow::Scroll;
     let scrolls_y = entry.resolved.overflow_y == Overflow::Scroll;
     if !scrolls_x && !scrolls_y {
-        return Vec::new();
+        return;
     }
     let shown = match entry.resolved.scrollbar_show {
         ScrollbarShow::Always => Some(1.0),
@@ -279,10 +320,10 @@ fn scrollbar_entries(
         ScrollbarShow::Never => None,
     };
     let Some(alpha) = shown else {
-        return Vec::new();
+        return;
     };
     if viewport.width == 0 || viewport.height == 0 {
-        return Vec::new();
+        return;
     }
 
     let (max_x, max_y) = {
@@ -296,7 +337,6 @@ fn scrollbar_entries(
     let vertical_bar = scrolls_y && max_y > 0;
     let horizontal_bar = scrolls_x && max_x > 0;
 
-    let mut strips = Vec::new();
     if vertical_bar {
         let span = viewport.height;
         let (thumb_start, thumb_len) = thumb_geometry(span, viewport.height, max_y, offset.y);
@@ -336,7 +376,6 @@ fn scrollbar_entries(
             },
         ));
     }
-    strips
 }
 
 /// The visibility of a `WhenScrolling` bar right now: opaque within the hide delay

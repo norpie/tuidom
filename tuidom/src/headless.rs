@@ -10,6 +10,7 @@ use crate::event::{
 use crate::image::PlacedImage;
 use crate::image::kitty::KittyUploads;
 use crate::lock;
+use crate::paint_order::PaintScratch;
 use crate::performance::{Allocations, FlushMode, RenderMetrics, count_allocations};
 use crate::render::diff::diff_profiled_with_hints;
 use crate::render::grid::{Cell, CellContent, Grid};
@@ -40,6 +41,7 @@ pub struct HeadlessRuntime {
     flush_output: Vec<u8>,
     cursor: Option<RenderCursor>,
     rgb_cache: RgbCache,
+    scratch: PaintScratch,
     event_state: RuntimeEventState,
     kitty_uploads: KittyUploads,
     placed: Vec<PlacedImage>,
@@ -89,6 +91,7 @@ impl HeadlessRuntime {
             placed_images: PlacedImages::default(),
             cursor: None,
             rgb_cache: RgbCache::new(),
+            scratch: PaintScratch::default(),
             event_state: RuntimeEventState::default(),
         }
     }
@@ -179,7 +182,7 @@ impl HeadlessRuntime {
         };
         let input = self.doc.take_held_input();
         let output = count_allocations(&mut allocations, || {
-            render_into_grid(&self.doc, &mut grid, &mut self.rgb_cache)
+            render_into_grid(&self.doc, &mut grid, &mut self.rgb_cache, &mut self.scratch)
         });
         self.cursor = output.cursor;
         self.placed = output.placed.clone();
@@ -233,7 +236,12 @@ impl HeadlessRuntime {
         };
         let input = self.doc.take_held_input();
         let output = count_allocations(&mut allocations, || {
-            render_into_grid(&self.doc, &mut new_grid, &mut self.rgb_cache)
+            render_into_grid(
+                &self.doc,
+                &mut new_grid,
+                &mut self.rgb_cache,
+                &mut self.scratch,
+            )
         });
         self.cursor = output.cursor;
         self.placed = output.placed.clone();

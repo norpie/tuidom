@@ -13,7 +13,7 @@ use crate::id::{NodeId, NodeMap};
 use crate::image::kitty::KittyShown;
 use crate::image::{ImageDrawing, ImageFitting, PlacedImage, fit_image, placeholder};
 use crate::node::{LayoutRect, NodeKindView, input_display_content};
-use crate::paint_order::{PaintEntry, ScrollbarPaint, paint_order};
+use crate::paint_order::{PaintEntry, PaintScratch, ScrollbarPaint, fill_paint_order};
 use crate::performance::{LargestFillProfile, PaintProfile};
 use crate::render::RenderCursor;
 use crate::render::grid::{Cell, CellAttrs, CellContent, ClipRect, Glyph, Grid, GridRect};
@@ -66,12 +66,15 @@ pub(crate) fn paint(
     doc: &Document,
     grid: &mut Grid,
     rgb_cache: &mut RgbCache,
+    scratch: &mut PaintScratch,
     instrument: bool,
     clear_grid: bool,
 ) -> DomPaintOutput {
     rgb_cache.trim();
     let collect_start = Instant::now();
-    let entries = paint_order(doc);
+    fill_paint_order(doc, scratch);
+    let entries = &scratch.entries;
+    let bar_text = &mut scratch.bar_text;
     let collect_time = collect_start.elapsed();
     let painted_nodes = entries.len();
 
@@ -94,7 +97,7 @@ pub(crate) fn paint(
     let grid_start = Instant::now();
     grid.clear_clip();
     let clear_result = if clear_grid {
-        clear_grid_for_paint(grid, &entries, rgb_cache, &mut profile)
+        clear_grid_for_paint(grid, entries, rgb_cache, &mut profile)
     } else {
         ClearGridResult::default()
     };
@@ -111,10 +114,10 @@ pub(crate) fn paint(
     let mut kitty = Vec::new();
     let mut placed = Vec::new();
     let last_row = i32::from(grid.height) - 1;
-    for entry in &entries {
+    for entry in entries {
         grid.set_clip(entry.clip);
         if let Some(bar) = &entry.scrollbar {
-            paint_scrollbar(grid, entry, bar, rgb_cache, &mut profile);
+            paint_scrollbar(grid, entry, bar, rgb_cache, &mut profile, bar_text);
             continue;
         }
         let image = match &entry.kind {
@@ -890,6 +893,7 @@ fn paint_scrollbar(
     bar: &ScrollbarPaint,
     rgb_cache: &mut RgbCache,
     profile: &mut PaintProfile,
+    text: &mut String,
 ) {
     let charset = entry.resolved.scrollbar_charset;
     let (track_char, thumb_char) = if bar.vertical {
@@ -927,13 +931,8 @@ fn paint_scrollbar(
 
     // A bar is fill, not text: attributes would distort the shapes it is drawn from.
     let attrs = CellAttrs::default();
-    grid.write_text_clipped(
-        strip,
-        &bar_text(track_char, span, bar.vertical),
-        Some(track_color),
-        alpha,
-        attrs,
-    );
+    fill_bar_text(text, track_char, span, bar.vertical);
+    grid.write_text_clipped(strip, text, Some(track_color), alpha, attrs);
 
     let thumb = if bar.vertical {
         GridRect {
@@ -950,25 +949,20 @@ fn paint_scrollbar(
             height: 1,
         }
     };
-    grid.write_text_clipped(
-        thumb,
-        &bar_text(thumb_char, bar.thumb_len, bar.vertical),
-        Some(thumb_color),
-        alpha,
-        attrs,
-    );
+    fill_bar_text(text, thumb_char, bar.thumb_len, bar.vertical);
+    grid.write_text_clipped(thumb, text, Some(thumb_color), alpha, attrs);
 }
 
-/// A strip's text: `len` copies of one character, one per row for a vertical bar.
-fn bar_text(ch: char, len: u16, vertical: bool) -> String {
-    let mut text = String::new();
+/// Replace `text` with a strip's text: `len` copies of one character, one per row for a
+/// vertical bar.
+fn fill_bar_text(text: &mut String, ch: char, len: u16, vertical: bool) {
+    text.clear();
     for index in 0..len {
         if vertical && index > 0 {
             text.push('\n');
         }
         text.push(ch);
     }
-    text
 }
 
 fn fill_background(
@@ -1191,7 +1185,14 @@ mod tests {
 
     fn paint_doc(doc: &Document, grid: &mut Grid) {
         let mut rgb_cache = RgbCache::new();
-        paint(doc, grid, &mut rgb_cache, false, false);
+        paint(
+            doc,
+            grid,
+            &mut rgb_cache,
+            &mut PaintScratch::default(),
+            false,
+            false,
+        );
     }
 
     /// Paints the way the terminal renderer does: reusing a grid, which is the only path
@@ -1199,7 +1200,14 @@ mod tests {
     /// grid, so it never exercises this.
     fn paint_doc_clearing(doc: &Document, grid: &mut Grid) {
         let mut rgb_cache = RgbCache::new();
-        paint(doc, grid, &mut rgb_cache, false, true);
+        paint(
+            doc,
+            grid,
+            &mut rgb_cache,
+            &mut PaintScratch::default(),
+            false,
+            true,
+        );
     }
 
     fn painted_bg(doc: &Document) -> Option<Rgb> {
