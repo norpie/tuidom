@@ -9871,11 +9871,11 @@ fn a_style_change_costs_exactly_one_missing_frame() {
     );
 }
 
-/// Resolution is twice per node per frame — the paint-order walk once, the visible-tree
-/// walk once. Pinning the ratio is what would catch a change that silently reintroduced a
-/// second resolve per node, which is the regression `paint_order.rs` is written to avoid.
+/// Resolution is once per node per frame, in the paint-order walk. Pinning the ratio is what
+/// would catch a change that silently reintroduced a second resolve per node, which is the
+/// regression `paint_order.rs` is written to avoid.
 #[test]
-fn style_resolution_is_twice_per_node_per_frame() {
+fn style_resolution_is_once_per_node_per_frame() {
     for extra_nodes in [0, 4, 20] {
         let doc = Document::new().unwrap();
         for _ in 0..extra_nodes {
@@ -9891,7 +9891,7 @@ fn style_resolution_is_twice_per_node_per_frame() {
         let nodes = (extra_nodes + 1) as u64;
         assert_eq!(
             doc.performance_snapshot().latest.unwrap().style_resolves,
-            nodes * 2,
+            nodes,
             "{nodes} nodes"
         );
     }

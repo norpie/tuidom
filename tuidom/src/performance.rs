@@ -51,10 +51,10 @@ pub struct FrameMetrics {
     pub render: RenderMetrics,
     /// Style resolutions requested since the previous frame.
     ///
-    /// Counted rather than traced. Style resolution runs about twice per node per frame —
-    /// the paint-order walk once and the visible-tree walk once — so a span here would
-    /// cost more than the work it measured once anything was listening, and thousands of
-    /// indistinguishable spans a frame answer no question anyone has.
+    /// Counted rather than traced. Style resolution runs about once per node per frame, in
+    /// the paint-order walk, so a span here would cost more than the work it measured once
+    /// anything was listening, and thousands of indistinguishable spans a frame answer no
+    /// question anyone has.
     ///
     /// "Since the previous frame" rather than "during it": a resolution triggered by a
     /// style change between frames is counted against the frame that follows it.

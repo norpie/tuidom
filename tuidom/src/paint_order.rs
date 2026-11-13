@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::document::Document;
 use crate::id::{NodeId, NodeSet};
@@ -119,16 +120,12 @@ impl DrawContext {
 
 pub(crate) fn paint_order(doc: &Document) -> Vec<PaintEntry> {
     let mut entries = Vec::new();
-    let focus_path = focused_path(doc);
-    collect_ordered_entries(
+    let walk = Walk {
         doc,
-        doc.root(),
-        None,
-        DrawContext::ROOT,
-        1.0,
-        &focus_path,
-        &mut entries,
-    );
+        now: doc.now(),
+        focus_path: focused_path(doc),
+    };
+    walk.collect(doc.root(), None, DrawContext::ROOT, 1.0, &mut entries);
     entries
 }
 
@@ -178,81 +175,89 @@ fn focused_path(doc: &Document) -> NodeSet {
     path
 }
 
-/// `resolved` is this node's already-resolved style when the caller has one.
-///
-/// The parent resolves each child to read its `z_index` for the sort, so the
-/// value is in hand by the time the child is walked — resolving it a second time
-/// here would double the resolve count for the whole tree, and style resolution
-/// is the largest single cost in this walk.
-fn collect_ordered_entries(
-    doc: &Document,
-    node_id: NodeId,
-    resolved: Option<Arc<ResolvedStyle>>,
-    context: DrawContext,
-    opacity: f64,
-    focus_path: &NodeSet,
-    entries: &mut Vec<PaintEntry>,
-) {
-    let Some(mut entry) = collect_entry(doc, node_id, resolved, opacity) else {
-        return;
-    };
-    entry.layout = context.place(entry.layout);
-    entry.clip = context.clip;
-    let clip = context.clip;
+/// The paint-order walk: the tree in paint order, culled to what can reach a cell.
+struct Walk<'a> {
+    doc: &'a Document,
+    /// One instant for the whole walk, so every Frames node shows the frame of the same moment.
+    now: Instant,
+    focus_path: NodeSet,
+}
 
-    // Children paint in this node's context, computed in translated space, since the node
-    // itself may sit inside another scroller.
-    let child_context =
-        context.children_of(entry.layout, &entry.resolved, || doc.scroll_offset(node_id));
-    let viewport = entry.layout.padding_box(&entry.resolved);
-
-    // Culling: a node whose rect lies entirely outside its clip paints nothing, so it is
-    // dropped from the entries — still in the DOM, never painted and never hit. Its
-    // children are visited as long as something of them could show: a non-clipping node's
-    // child may overflow into view, but once the child clip is empty nothing in the
-    // subtree can paint a cell.
-    let culled = clip.excludes(
-        entry.layout.x,
-        entry.layout.y,
-        entry.layout.width,
-        entry.layout.height,
-    );
-    let entry_opacity = entry.opacity;
-    let scrollbars = if culled {
-        Vec::new()
-    } else {
-        scrollbar_entries(doc, &entry, viewport, focus_path)
-    };
-    if !culled {
-        entries.push(entry);
-    }
-
-    if !child_context.clip.is_empty() {
-        let mut children = doc
-            .get_children(node_id)
-            .into_iter()
-            .enumerate()
-            .filter_map(|(sequence, child)| {
-                let resolved = doc.resolved_style_arc(child).ok()?;
-                Some((resolved.z_index, sequence, child, resolved))
-            })
-            .collect::<Vec<_>>();
-        children.sort_by_key(|(z_index, sequence, _, _)| (*z_index, *sequence));
-
-        for (_, _, child, resolved) in children {
-            collect_ordered_entries(
-                doc,
-                child,
-                Some(resolved),
-                child_context,
-                entry_opacity,
-                focus_path,
-                entries,
-            );
+impl Walk<'_> {
+    /// `resolved` is this node's already-resolved style when the caller has one.
+    ///
+    /// The parent resolves each child to read its `z_index` for the sort, so the
+    /// value is in hand by the time the child is walked — resolving it a second time
+    /// here would double the resolve count for the whole tree, and style resolution
+    /// is the largest single cost in this walk.
+    fn collect(
+        &self,
+        node_id: NodeId,
+        resolved: Option<Arc<ResolvedStyle>>,
+        context: DrawContext,
+        ancestor_opacity: f64,
+        entries: &mut Vec<PaintEntry>,
+    ) {
+        let doc = self.doc;
+        let Some(resolved) = resolved.or_else(|| doc.resolved_style_arc(node_id).ok()) else {
+            return;
+        };
+        let opacity = ancestor_opacity * resolved.opacity;
+        if resolved.display == Display::None || opacity <= 0.0 {
+            return;
         }
-    }
+        let Some(rect) = doc.layout_rect(node_id) else {
+            return;
+        };
+        let layout = context.place(rect);
+        let clip = context.clip;
 
-    entries.extend(scrollbars);
+        // Children paint in this node's context, computed in translated space, since the node
+        // itself may sit inside another scroller.
+        let child_context = context.children_of(layout, &resolved, || doc.scroll_offset(node_id));
+
+        // Culling: a node whose rect lies entirely outside its clip paints nothing, so it is
+        // dropped from the entries — still in the DOM, never painted and never hit. Its
+        // children are visited as long as something of them could show: a non-clipping node's
+        // child may overflow into view, but once the child clip is empty nothing in the
+        // subtree can paint a cell. The kind is read only past this point, since a text
+        // node's costs a copy of its content.
+        let culled = clip.excludes(layout.x, layout.y, layout.width, layout.height);
+        let mut scrollbars = Vec::new();
+        if !culled && let Some(kind) = doc.kind_view(node_id, self.now) {
+            let entry = PaintEntry {
+                id: node_id,
+                kind,
+                layout,
+                resolved: resolved.clone(),
+                opacity,
+                clip,
+                scrollbar: None,
+            };
+            let viewport = layout.padding_box(&resolved);
+            scrollbars = scrollbar_entries(doc, &entry, viewport, &self.focus_path);
+            entries.push(entry);
+        }
+
+        if !child_context.clip.is_empty() {
+            let mut children = doc
+                .get_children(node_id)
+                .into_iter()
+                .enumerate()
+                .filter_map(|(sequence, child)| {
+                    let resolved = doc.resolved_style_arc(child).ok()?;
+                    Some((resolved.z_index, sequence, child, resolved))
+                })
+                .collect::<Vec<_>>();
+            children.sort_by_key(|(z_index, sequence, _, _)| (*z_index, *sequence));
+
+            for (_, _, child, resolved) in children {
+                self.collect(child, Some(resolved), child_context, opacity, entries);
+            }
+        }
+
+        entries.extend(scrollbars);
+    }
 }
 
 /// The scrollbar strips a scroll container shows, if any.
@@ -419,34 +424,6 @@ pub(crate) fn offset_for_thumb(span: u16, viewport: u16, max_scroll: u16, thumb_
 
 fn rounded_div(numerator: u32, denominator: u32) -> u32 {
     (numerator + denominator / 2) / denominator
-}
-
-fn collect_entry(
-    doc: &Document,
-    node_id: NodeId,
-    resolved: Option<Arc<ResolvedStyle>>,
-    ancestor_opacity: f64,
-) -> Option<PaintEntry> {
-    let view = doc.get_node(node_id)?;
-    let resolved = match resolved {
-        Some(resolved) => resolved,
-        None => doc.resolved_style_arc(node_id).ok()?,
-    };
-    let opacity = ancestor_opacity * resolved.opacity;
-    if resolved.display == Display::None || opacity <= 0.0 {
-        return None;
-    }
-    let layout = view.layout?.rect;
-
-    Some(PaintEntry {
-        id: node_id,
-        kind: view.kind,
-        layout,
-        resolved,
-        opacity,
-        clip: ClipRect::UNBOUNDED,
-        scrollbar: None,
-    })
 }
 
 #[cfg(test)]

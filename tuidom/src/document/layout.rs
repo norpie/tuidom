@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::document::Document;
 use crate::document::scroll::scrollable_max;
@@ -7,7 +8,7 @@ use crate::event::ScrollEvent;
 use crate::id::NodeId;
 use crate::layout::compute_layout as compute_document_layout;
 use crate::lock;
-use crate::node::{LayoutRect, LayoutView, NodeLayout, NodeView};
+use crate::node::{LayoutRect, LayoutView, NodeKindView, NodeLayout, NodeView};
 use crate::paint_order::{DrawContext, entry_at};
 use crate::runtime_event::RuntimeEvent;
 use crate::style::resolution::ResolvedStyle;
@@ -239,6 +240,19 @@ impl Document {
             layout,
             attrs: r.attrs.clone(),
         })
+    }
+
+    /// A node's laid-out rect, read straight from the snapshot. Unlike [`get_node`](Self::get_node)
+    /// this resolves no style, for callers that already hold it. `None` before layout.
+    pub(crate) fn layout_rect(&self, id: NodeId) -> Option<LayoutRect> {
+        lock::rw_read(&self.inner.layout_snapshot)
+            .get(&id)
+            .map(|layout| layout.rect)
+    }
+
+    /// A node's kind alone, with a Frames node showing its frame at `now`.
+    pub(crate) fn kind_view(&self, id: NodeId, now: Instant) -> Option<NodeKindView> {
+        self.inner.nodes.get(&id).map(|node| node.kind.to_view(now))
     }
 
     /// Build the public view of one snapshot entry.
