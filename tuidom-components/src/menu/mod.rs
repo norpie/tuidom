@@ -104,7 +104,7 @@ pub fn Menu(
     }
 }
 
-fn rows(items: &[MenuItem]) -> Vec<PopupRow> {
+pub(crate) fn rows(items: &[MenuItem]) -> Vec<PopupRow> {
     items
         .iter()
         .map(|item| PopupRow {

@@ -22,12 +22,20 @@ pub(crate) struct PopupRow {
     pub(crate) separated: bool,
 }
 
+/// Which way Left or Right was pressed in a [`PopupList`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Sideways {
+    Left,
+    Right,
+}
+
 /// `rows` drawn below `anchor` over everything else, holding the keyboard while mounted.
 ///
 /// Up and Down move a highlight in `--accent` over the enabled rows, starting from the first
 /// enabled row at or after `initial`. The highlighted row holds focus, so hovering an enabled row
 /// highlights it too. Enter or Space, or a click on an enabled row, calls
-/// `on_choose` with the row's index; Escape or a press outside calls `on_close`.
+/// `on_choose` with the row's index; Escape or a press outside calls `on_close`. Left and Right
+/// call `on_sideways`.
 #[component]
 pub(crate) fn PopupList(
     rows: Vec<PopupRow>,
@@ -35,12 +43,14 @@ pub(crate) fn PopupList(
     #[prop(default)] initial: usize,
     on_choose: Callback<usize>,
     on_close: Callback<()>,
+    #[prop(default)] on_sideways: Callback<Sideways>,
 ) -> View {
     let shape = use_shape();
     let theme = use_theme();
     // Callbacks are not Copy; in signals, every row's handler can share them.
     let on_choose = state(on_choose);
     let on_close = state(on_close);
+    let on_sideways = state(on_sideways);
     let choose = move |index: usize| {
         if let Some(on_choose) = on_choose.try_get() {
             on_choose.call(index);
@@ -90,6 +100,16 @@ pub(crate) fn PopupList(
                         }
                     }
                     KeyCode::Esc => close(),
+                    KeyCode::Left | KeyCode::Right => {
+                        let side = if ev.code == KeyCode::Left {
+                            Sideways::Left
+                        } else {
+                            Sideways::Right
+                        };
+                        if let Some(on_sideways) = on_sideways.try_get() {
+                            on_sideways.call(side);
+                        }
+                    }
                     _ => return,
                 }
                 ev.prevent_default();
