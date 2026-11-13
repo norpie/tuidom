@@ -232,3 +232,70 @@ fn the_open_menus_trigger_is_drawn_in_the_accent() {
     );
     assert_eq!(doc.resolved_style(triggers[0]).unwrap().background, None);
 }
+
+fn hover_text(h: &mut Harness, needle: &str) {
+    let (x, y) = h.find_text(needle).unwrap();
+    h.hover(x, y);
+}
+
+#[test]
+fn hovering_another_trigger_while_open_switches_to_its_menu() {
+    let picks = state(Vec::new());
+    let mut h = harness(picks);
+    open(&mut h, 0);
+    hover_text(&mut h, "Edit");
+    assert!(showing(&mut h, "Undo"));
+    assert!(!showing(&mut h, "Open"));
+
+    // The switched-to menu highlights its first item.
+    h.press(KeyCode::Enter);
+    assert_eq!(picks.get(), vec![(1, 0)]);
+}
+
+#[test]
+fn hovering_a_closed_menu_its_own_trigger_or_elsewhere_keeps_the_menu() {
+    let mut h = harness(state(Vec::new()));
+    open(&mut h, 1);
+    for needle in ["Gone", "Empty", "Edit", "|", "below"] {
+        hover_text(&mut h, needle);
+        assert!(showing(&mut h, "Undo"), "{needle}");
+    }
+}
+
+#[test]
+fn pressing_another_trigger_while_open_switches_in_one_press() {
+    let mut h = harness(state(Vec::new()));
+    open(&mut h, 0);
+    h.click_text("Help");
+    assert!(showing(&mut h, "About"));
+    assert!(!showing(&mut h, "Open"));
+}
+
+#[test]
+fn pressing_the_open_trigger_or_elsewhere_closes_without_a_pick() {
+    let picks = state(Vec::new());
+    let mut h = harness(picks);
+    let triggers = triggers(&mut h);
+    open(&mut h, 1);
+    h.click_text("Edit");
+    assert!(list(&mut h).is_none());
+    assert_eq!(h.document().focused(), Some(triggers[1]));
+
+    open(&mut h, 1);
+    h.click_text("Gone");
+    assert!(list(&mut h).is_none());
+
+    open(&mut h, 1);
+    h.click_text("below");
+    assert!(list(&mut h).is_none());
+    assert!(picks.get().is_empty());
+}
+
+#[test]
+fn hovering_triggers_while_closed_only_moves_focus() {
+    let mut h = harness(state(Vec::new()));
+    let triggers = triggers(&mut h);
+    hover_text(&mut h, "Help");
+    assert_eq!(h.document().focused(), Some(triggers[4]));
+    assert!(list(&mut h).is_none());
+}

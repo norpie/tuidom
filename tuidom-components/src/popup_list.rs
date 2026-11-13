@@ -22,6 +22,13 @@ pub(crate) struct PopupRow {
     pub(crate) separated: bool,
 }
 
+/// Why a [`PopupList`] asked to close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Close {
+    Escape,
+    PressOutside { x: i32, y: i32 },
+}
+
 /// Which way Left or Right was pressed in a [`PopupList`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Sideways {
@@ -35,15 +42,17 @@ pub(crate) enum Sideways {
 /// enabled row at or after `initial`. The highlighted row holds focus, so hovering an enabled row
 /// highlights it too. Enter or Space, or a click on an enabled row, calls
 /// `on_choose` with the row's index; Escape or a press outside calls `on_close`. Left and Right
-/// call `on_sideways`.
+/// call `on_sideways`, and a pointer move outside the list calls `on_hover_outside` with its
+/// position.
 #[component]
 pub(crate) fn PopupList(
     rows: Vec<PopupRow>,
     anchor: Option<NodeId>,
     #[prop(default)] initial: usize,
     on_choose: Callback<usize>,
-    on_close: Callback<()>,
+    on_close: Callback<Close>,
     #[prop(default)] on_sideways: Callback<Sideways>,
+    #[prop(default)] on_hover_outside: Callback<(i32, i32)>,
 ) -> View {
     let shape = use_shape();
     let theme = use_theme();
@@ -51,14 +60,15 @@ pub(crate) fn PopupList(
     let on_choose = state(on_choose);
     let on_close = state(on_close);
     let on_sideways = state(on_sideways);
+    let on_hover_outside = state(on_hover_outside);
     let choose = move |index: usize| {
         if let Some(on_choose) = on_choose.try_get() {
             on_choose.call(index);
         }
     };
-    let close = move || {
+    let close = move |reason: Close| {
         if let Some(on_close) = on_close.try_get() {
-            on_close.call(());
+            on_close.call(reason);
         }
     };
 
@@ -89,7 +99,12 @@ pub(crate) fn PopupList(
             ref: list,
             trap_focus: true,
             style: frame.get(),
-            on_press_outside: move |_| close(),
+            on_press_outside: move |ev| close(Close::PressOutside { x: ev.x, y: ev.y }),
+            on_hover_outside: move |ev| {
+                if let Some(on_hover_outside) = on_hover_outside.try_get() {
+                    on_hover_outside.call((ev.x, ev.y));
+                }
+            },
             on_key_press: move |ev| {
                 match ev.code {
                     KeyCode::Up => step(false),
@@ -99,7 +114,7 @@ pub(crate) fn PopupList(
                             choose(index);
                         }
                     }
-                    KeyCode::Esc => close(),
+                    KeyCode::Esc => close(Close::Escape),
                     KeyCode::Left | KeyCode::Right => {
                         let side = if ev.code == KeyCode::Left {
                             Sideways::Left

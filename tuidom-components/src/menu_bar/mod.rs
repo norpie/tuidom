@@ -6,8 +6,8 @@ use tuidom::style::{Color, EdgeInsets, Style};
 use tuidom_ui::{Callback, View, component, derived, fragment, node_ref, state, view};
 
 use crate::menu::{MenuItem, rows};
-use crate::popup_list::{PopupList, PopupListProps, Sideways};
-use crate::roving::{focus_item, item_node};
+use crate::popup_list::{Close, PopupList, PopupListProps, Sideways};
+use crate::roving::{ITEM, focus_item, item_node};
 use crate::theme::{Density, FocusMark, Shape, use_shape};
 
 /// One menu in a [`MenuBar`].
@@ -44,7 +44,8 @@ impl MenuBarMenu {
 /// The row is a single tab stop, on the trigger focused last. Left and Right move between
 /// triggers, falling through to spatial navigation at the first and last. Down, Enter or Space,
 /// or a click, opens the focused menu. While a menu is open, Left and Right close it and open the
-/// next one, wrapping at the ends; its list otherwise works as a [`Menu`](crate::Menu)'s does.
+/// next one, wrapping at the ends, and hovering or pressing another trigger opens its menu
+/// instead. The list otherwise works as a [`Menu`](crate::Menu)'s does.
 /// Choosing an item calls `on_select` with the menu's index in `menus` and the item's in its
 /// items. Closing the list, by choosing, Escape, or a press outside, focuses its trigger.
 ///
@@ -87,6 +88,24 @@ pub fn MenuBar(
                 Sideways::Right => (from + step) % count,
             })
             .find(|&i| openable(i))
+    };
+    // The menu whose trigger is under the pointer: the hit, or the ancestor of it, that is a
+    // child of the row.
+    let trigger_at = move |x: i32, y: i32| {
+        let (doc, row) = (row.document()?, row.node()?);
+        let mut node = doc.node_at(x, y)?;
+        loop {
+            let parent = doc.get_parent(node)?;
+            if parent == row {
+                return doc
+                    .get_attr(node, ITEM)
+                    .ok()
+                    .flatten()?
+                    .parse::<usize>()
+                    .ok();
+            }
+            node = parent;
+        }
     };
     let tab_stop = derived(move || {
         let stop = last_focused.get();
@@ -162,7 +181,21 @@ pub fn MenuBar(
                                 on_select.call((menu, index));
                             }
                         },
-                        on_close: move |_| close(menu),
+                        on_close: move |reason| match reason {
+                            Close::PressOutside { x, y } => match trigger_at(x, y) {
+                                Some(other) if other != menu && openable(other) => open.set(Some(other)),
+                                _ => close(menu),
+                            },
+                            Close::Escape => close(menu),
+                        },
+                        on_hover_outside: move |(x, y)| {
+                            if let Some(other) = trigger_at(x, y)
+                                && other != menu
+                                && openable(other)
+                            {
+                                open.set(Some(other));
+                            }
+                        },
                         on_sideways: move |side| {
                             if let Some(next) = neighbour(menu, side) {
                                 open.set(Some(next));
