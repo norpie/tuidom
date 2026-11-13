@@ -129,6 +129,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] `on_press_outside` on the active context reports a press that landed outside it, for
         closing dropdowns; the press and its release are consumed, so closing the context
         does not let the release click what was underneath
+  - [x] `on_hover_outside` on the active context reports an unpressed pointer move that
+        landed outside it, so a menu bar can switch menus as the pointer crosses its triggers
   - [x] Nested modal-like contexts restore focus via a focus stack
 - [x] Focus stack for modal-like contexts:
   - [x] `push_focus_context()` — auto-focus first focusable in context, remember the interrupted focus

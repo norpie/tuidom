@@ -245,6 +245,8 @@ state. Swallowing those would hide the change from the handler that exists to ob
 
 A press swallowed by an inert node is not lost entirely: the active focus context hears it
 through `on_press_outside`. See [a press outside the context](focus-and-selection.md#a-press-outside-the-context).
+A pointer move over one is reported the same way, through `on_hover_outside`. See
+[a hover outside the context](focus-and-selection.md#a-hover-outside-the-context).
 
 ## Listener handles
 

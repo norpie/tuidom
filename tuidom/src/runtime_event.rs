@@ -6,8 +6,8 @@ use crate::animation::{AnimationHandle, TransitionProperty};
 use crate::document::Document;
 use crate::document::selection::PendingSelection;
 use crate::event::{
-    DragEvent, DragPhase, KeyEvent, KeyModifiers, MouseButton, MouseEvent, PostFrameEvent,
-    ResizeEvent, ScrollEvent, WheelEvent,
+    DragEvent, DragPhase, HoverEvent, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
+    PostFrameEvent, ResizeEvent, ScrollEvent, WheelEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -296,7 +296,11 @@ pub(crate) fn process_runtime_event(
             // A drag must not yank focus from node to node as it crosses the screen —
             // hover-to-focus applies only to unpressed movement.
             if held.is_none() {
-                focus_hover_target(doc, x, y);
+                if doc.is_inert_unlocked(mouse_target(doc, x, y)) {
+                    doc.dispatch_hover_outside(&mut HoverEvent::new(x, y));
+                } else {
+                    focus_hover_target(doc, x, y);
+                }
             } else if let Some(drag) = state.pointer_drag.as_mut() {
                 // A press that moved is a drag, not a click.
                 drag.moved = true;

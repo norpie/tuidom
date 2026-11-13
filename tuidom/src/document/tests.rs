@@ -7620,6 +7620,95 @@ fn only_the_innermost_focus_context_hears_a_press_outside() {
     assert!(modal_presses.lock().unwrap().is_empty());
 }
 
+/// Records the position and target of every hover outside `context`.
+fn record_hovers_outside(doc: &Document, context: NodeId) -> Arc<Mutex<Vec<(i32, i32, NodeId)>>> {
+    let hovers = Arc::new(Mutex::new(Vec::new()));
+    let seen = hovers.clone();
+    doc.on_hover_outside(context, move |event| {
+        seen.lock()
+            .unwrap()
+            .push((event.x, event.y, event.target()));
+    })
+    .unwrap();
+    hovers
+}
+
+#[test]
+fn a_hover_outside_the_focus_context_is_reported_on_the_context() {
+    let doc = Document::new().unwrap();
+    let (_, modal, confirm) = modal_scene(&doc);
+    let hovers = record_hovers_outside(&doc, modal);
+
+    let mut runtime = HeadlessRuntime::new(doc.clone(), 4, 2);
+    runtime.render().unwrap();
+
+    // Nothing is trapped yet, so the move only focuses what it lands on.
+    runtime.simulate_mouse_move(0, 0);
+    assert!(hovers.lock().unwrap().is_empty());
+
+    doc.push_focus_context(modal).unwrap();
+    doc.blur();
+    runtime.simulate_mouse_move(2, 0);
+    assert!(hovers.lock().unwrap().is_empty());
+    assert_eq!(doc.focused(), Some(confirm));
+
+    // On an inert node, and on empty space, which targets the inert root. Every move counts,
+    // not only the first one out.
+    runtime.simulate_mouse_move(0, 0);
+    runtime.simulate_mouse_move(1, 0);
+    runtime.simulate_mouse_move(1, 1);
+    assert_eq!(
+        *hovers.lock().unwrap(),
+        vec![(0, 0, modal), (1, 0, modal), (1, 1, modal)]
+    );
+    assert_eq!(doc.focused(), Some(confirm));
+}
+
+#[test]
+fn a_held_move_outside_the_focus_context_is_no_hover() {
+    let doc = Document::new().unwrap();
+    let (_, modal, _) = modal_scene(&doc);
+    let hovers = record_hovers_outside(&doc, modal);
+
+    let mut runtime = HeadlessRuntime::new(doc.clone(), 4, 2);
+    runtime.render().unwrap();
+    doc.push_focus_context(modal).unwrap();
+
+    runtime.simulate_mouse_down(2, 0, MouseButton::Left);
+    runtime.simulate_mouse_drag_move(0, 0, MouseButton::Left);
+    runtime.simulate_mouse_up(0, 0, MouseButton::Left);
+    assert!(hovers.lock().unwrap().is_empty());
+}
+
+#[test]
+fn only_the_innermost_focus_context_hears_a_hover_outside() {
+    let doc = Document::new().unwrap();
+    let (_, modal, _) = modal_scene(&doc);
+
+    let mut dropdown_style = Style::new();
+    dropdown_style.stacking_context(true);
+    dropdown_style.position(Position::Absolute { x: 0, y: 1 });
+    dropdown_style.width(Length::Cells(2));
+    dropdown_style.height(Length::Cells(1));
+    let dropdown = doc.create_box().unwrap();
+    doc.append_child(doc.root(), dropdown).unwrap();
+    doc.set_style(dropdown, &dropdown_style).unwrap();
+
+    let modal_hovers = record_hovers_outside(&doc, modal);
+    let dropdown_hovers = record_hovers_outside(&doc, dropdown);
+
+    let mut runtime = HeadlessRuntime::new(doc.clone(), 4, 2);
+    runtime.render().unwrap();
+    doc.push_focus_context(modal).unwrap();
+    doc.push_focus_context(dropdown).unwrap();
+
+    // A move inside the outer context is still outside the inner one.
+    runtime.simulate_mouse_move(2, 0);
+    runtime.simulate_mouse_move(0, 0);
+    assert_eq!(dropdown_hovers.lock().unwrap().len(), 2);
+    assert!(modal_hovers.lock().unwrap().is_empty());
+}
+
 #[test]
 fn key_dispatch_targets_the_active_focus_context_when_nothing_is_focused() {
     let doc = Document::new().unwrap();

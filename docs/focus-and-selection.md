@@ -186,6 +186,21 @@ click there: a press on the dropdown's own trigger would close the list and then
 press on a button behind it would close the list and press the button. So that press starts no
 selection drag or scrollbar grab, and its release delivers no mouse up or click.
 
+### A hover outside the context
+
+Hovering focuses the focusable node under the pointer, but an inert node takes no focus, so
+nothing can tell the pointer has crossed one. A menu bar needs to: while one menu is open, moving
+over another trigger should open that menu instead. The engine reports those moves on the context
+too:
+
+```rust
+doc.on_hover_outside(menu, move |event| switch_to_trigger_at(event.x, event.y))?;
+```
+
+It fires on every unpressed pointer move that lands outside the active context's subtree, not
+only on the move that leaves it, and only the innermost context hears it. A move with a button
+held is a drag and does not count. `doc.node_at(event.x, event.y)` says what the pointer is over.
+
 ## Inert versus disabled
 
 Both block interaction. They are not the same thing, and the difference is deliberate:

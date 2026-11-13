@@ -803,6 +803,34 @@ impl DragEvent {
     }
 }
 
+/// An unpressed pointer move that landed outside the active focus context.
+///
+/// Dispatched only to that context's node, and it does not bubble. Positions are screen cells,
+/// like a mouse event's.
+#[derive(Debug, Clone)]
+pub struct HoverEvent {
+    /// X coordinate of the pointer.
+    pub x: i32,
+    /// Y coordinate of the pointer.
+    pub y: i32,
+    metadata: TargetedMetadata,
+}
+
+impl HoverEvent {
+    pub(crate) fn new(x: i32, y: i32) -> Self {
+        Self {
+            x,
+            y,
+            metadata: TargetedMetadata::pending(),
+        }
+    }
+
+    /// The focus context's node.
+    pub fn target(&self) -> NodeId {
+        self.metadata.target
+    }
+}
+
 /// A document selection change.
 ///
 /// Document-level like resize: selection is document state, so the event has no
@@ -961,6 +989,18 @@ impl TargetedEvent for DragEvent {
     }
 }
 
+impl TargetedEvent for HoverEvent {
+    fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
+        self.metadata
+            .set_dispatch_state(target, current_target, phase);
+    }
+
+    // Hover events do not bubble, so propagation can never be observed mid-flight.
+    fn propagation_stopped(&self) -> bool {
+        false
+    }
+}
+
 impl TargetedEvent for InputEvent {
     fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
         self.metadata
@@ -1009,6 +1049,7 @@ pub(crate) type KeyEventHandler = Arc<dyn Fn(&mut KeyEvent) + Send + Sync + 'sta
 pub(crate) type FocusEventHandler = Arc<dyn Fn(&mut FocusEvent) + Send + Sync + 'static>;
 pub(crate) type MouseEventHandler = Arc<dyn Fn(&mut MouseEvent) + Send + Sync + 'static>;
 pub(crate) type DragEventHandler = Arc<dyn Fn(&mut DragEvent) + Send + Sync + 'static>;
+pub(crate) type HoverEventHandler = Arc<dyn Fn(&mut HoverEvent) + Send + Sync + 'static>;
 pub(crate) type WheelEventHandler = Arc<dyn Fn(&mut WheelEvent) + Send + Sync + 'static>;
 pub(crate) type ScrollEventHandler = Arc<dyn Fn(&mut ScrollEvent) + Send + Sync + 'static>;
 pub(crate) type SizeChangeEventHandler = Arc<dyn Fn(&mut SizeChangeEvent) + Send + Sync + 'static>;
@@ -1038,6 +1079,7 @@ pub(crate) enum TargetedEventKind {
     MouseUp,
     Click,
     PressOutside,
+    HoverOutside,
     Drag,
     Wheel,
     Scroll,
@@ -1065,6 +1107,8 @@ pub(crate) enum ListenerKind {
     Click(MouseEventHandler),
     /// Listener for a press outside an open focus context.
     PressOutside(MouseEventHandler),
+    /// Listener for an unpressed pointer move outside an open focus context.
+    HoverOutside(HoverEventHandler),
     /// Drag listener.
     Drag(DragEventHandler),
     /// Mouse wheel listener.

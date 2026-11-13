@@ -5,10 +5,11 @@ use crate::animation::{AnimationHandle, TransitionProperty};
 use crate::document::Document;
 use crate::error::{Result, TuidomError};
 use crate::event::{
-    AnimationEndEvent, AnimationIterationEvent, DragEvent, EventPhase, FocusEvent, InputEvent,
-    KeyEvent, Listener, ListenerHandle, ListenerKind, MouseEvent, PostFrameEvent, ResizeEvent,
-    ScrollEvent, SelectionChangeEvent, SizeChangeEvent, TargetedEvent, TargetedEventKind,
-    TerminalInfoEvent, TransitionEndEvent, WheelEvent, WindowBlurEvent, WindowFocusEvent,
+    AnimationEndEvent, AnimationIterationEvent, DragEvent, EventPhase, FocusEvent, HoverEvent,
+    InputEvent, KeyEvent, Listener, ListenerHandle, ListenerKind, MouseEvent, PostFrameEvent,
+    ResizeEvent, ScrollEvent, SelectionChangeEvent, SizeChangeEvent, TargetedEvent,
+    TargetedEventKind, TerminalInfoEvent, TransitionEndEvent, WheelEvent, WindowBlurEvent,
+    WindowFocusEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -133,6 +134,27 @@ impl Document {
             node,
             TargetedEventKind::PressOutside,
             ListenerKind::PressOutside(Arc::new(handler)),
+        )
+    }
+
+    /// Register a listener for an unpressed pointer move that lands outside this node, when the
+    /// node is the active focus context.
+    ///
+    /// The move reaches nothing outside the context, since inert nodes take no hover focus. It
+    /// is reported here instead, which is how a menu bar can switch menus as the pointer
+    /// crosses its other triggers. Only the innermost context hears it, and it does not bubble.
+    /// It fires on every such move, not only when the pointer leaves the context, and a move
+    /// with a button held does not count.
+    ///
+    /// Returns a handle that can be passed to [`remove_listener`](Self::remove_listener).
+    pub fn on_hover_outside<F>(&self, node: NodeId, handler: F) -> Result<ListenerHandle>
+    where
+        F: Fn(&mut HoverEvent) + Send + Sync + 'static,
+    {
+        self.register_targeted_listener(
+            node,
+            TargetedEventKind::HoverOutside,
+            ListenerKind::HoverOutside(Arc::new(handler)),
         )
     }
 
@@ -633,6 +655,27 @@ impl Document {
         for listener in listeners {
             let panicked = catch_handler_panic(|| {
                 if let ListenerKind::PressOutside(handler) = &listener.kind {
+                    handler(event);
+                }
+            });
+
+            if panicked {
+                tracing::error!("event listener {} panicked", listener.id);
+            }
+        }
+    }
+
+    pub(crate) fn dispatch_hover_outside(&self, event: &mut HoverEvent) {
+        let context = self.active_focus_context();
+        let listeners = lock::mutex(&self.inner.targeted_listeners)
+            .get(&(context, TargetedEventKind::HoverOutside))
+            .cloned()
+            .unwrap_or_default();
+
+        event.set_dispatch_state(context, context, EventPhase::Target);
+        for listener in listeners {
+            let panicked = catch_handler_panic(|| {
+                if let ListenerKind::HoverOutside(handler) = &listener.kind {
                     handler(event);
                 }
             });
