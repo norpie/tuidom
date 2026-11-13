@@ -170,11 +170,11 @@ pub(crate) fn flush_changes_into<W: Write>(
     // transitions. `Attribute::Reset` also resets colors, which is harmless here because
     // every cell write re-specifies its own fg and bg.
     queue!(out, Hide, SetAttribute(Attribute::Reset))?;
-    let mut attrs = CellAttrs::default();
+    let mut pen = Pen::default();
     for change in changes {
-        queue_cell(out, change.x, change.y, &change.cell, &mut attrs)?;
+        queue_cell(out, change.x, change.y, &change.cell, &mut pen)?;
     }
-    queue_images(out, images, &mut attrs)?;
+    queue_images(out, images, &mut pen)?;
     queue_cursor(out, cursor)?;
     queue!(out, EndSynchronizedUpdate)?;
     out.flush()
@@ -241,7 +241,11 @@ pub(crate) fn flush_full_into<W: Write>(
             queue!(out, Print(run_text))?;
         }
     }
-    queue_images(out, images, &mut current_attrs)?;
+    let mut pen = Pen {
+        attrs: current_attrs,
+        ..Pen::default()
+    };
+    queue_images(out, images, &mut pen)?;
     queue_cursor(out, cursor)?;
     queue!(out, EndSynchronizedUpdate)?;
     out.flush()
@@ -426,44 +430,65 @@ fn cursor_style(cursor: RenderCursor) -> SetCursorStyle {
     }
 }
 
-fn queue_images<W: Write>(
-    out: &mut W,
-    images: &[ImageDraw],
-    attrs: &mut CellAttrs,
-) -> io::Result<()> {
+fn queue_images<W: Write>(out: &mut W, images: &[ImageDraw], pen: &mut Pen) -> io::Result<()> {
     for image in images {
         queue!(out, MoveTo(image.x, image.y))?;
         out.write_all(&image.bytes)?;
+        pen.forget_position_and_colors();
         for change in &image.cover {
-            queue_cell(out, change.x, change.y, &change.cell, attrs)?;
+            queue_cell(out, change.x, change.y, &change.cell, pen)?;
         }
     }
     Ok(())
 }
 
-/// Queue a single cell to stdout (no flush).
+/// What the terminal holds after the cells written so far in a flush, so each cell sends
+/// only what differs from it: a cell right after the previous one needs no cursor move, and
+/// a color already set is not sent again. `None` means unknown, which always sends.
 ///
-/// `current` is the attribute state the terminal is already in, and is updated as
-/// transitions are emitted.
-fn queue_cell<W: Write>(
-    stdout: &mut W,
-    x: u16,
-    y: u16,
-    cell: &Cell,
-    current: &mut CellAttrs,
-) -> io::Result<()> {
+/// Attributes are tracked exactly, from the reset each flush starts with. Their transitions
+/// never send SGR 0, which would also reset the colors tracked here.
+#[derive(Default)]
+struct Pen {
+    at: Option<(u16, u16)>,
+    fg: Option<Option<Rgb>>,
+    bg: Option<Option<Rgb>>,
+    attrs: CellAttrs,
+}
+
+impl Pen {
+    /// After bytes that may move the cursor or change colors without going through here.
+    fn forget_position_and_colors(&mut self) {
+        self.at = None;
+        self.fg = None;
+        self.bg = None;
+    }
+}
+
+/// Queue a single cell (no flush), sending only what the terminal does not already hold.
+///
+/// The cursor is taken to advance by the cell's width once its text is printed, as a full
+/// redraw already assumes within a run.
+fn queue_cell<W: Write>(out: &mut W, x: u16, y: u16, cell: &Cell, pen: &mut Pen) -> io::Result<()> {
     if cell.is_wide_continuation() {
         return Ok(());
     }
 
-    queue!(
-        stdout,
-        MoveTo(x, y),
-        SetForegroundColor(to_crossterm_color(cell.fg)),
-        SetBackgroundColor(to_crossterm_color(cell.bg)),
-    )?;
-    queue_attr_transitions(stdout, current, cell.attrs)?;
-    queue!(stdout, Print(cell.terminal_text()))
+    if pen.at != Some((x, y)) {
+        queue!(out, MoveTo(x, y))?;
+    }
+    if pen.fg != Some(cell.fg) {
+        queue!(out, SetForegroundColor(to_crossterm_color(cell.fg)))?;
+        pen.fg = Some(cell.fg);
+    }
+    if pen.bg != Some(cell.bg) {
+        queue!(out, SetBackgroundColor(to_crossterm_color(cell.bg)))?;
+        pen.bg = Some(cell.bg);
+    }
+    queue_attr_transitions(out, &mut pen.attrs, cell.attrs)?;
+    queue!(out, Print(cell.terminal_text()))?;
+    pen.at = Some((x.saturating_add(u16::from(cell.content_width())), y));
+    Ok(())
 }
 
 /// Emit only the SGR changes between the terminal's current attribute state and `target`.
@@ -519,6 +544,7 @@ fn to_crossterm_color(color: Option<Rgb>) -> crossterm::style::Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::grid::{CellContent, Glyph};
 
     /// Every mode that shows up as an escape sequence. Raw mode is a syscall, so
     /// it is deliberately not part of what [`queue_restore`] emits.
@@ -608,5 +634,139 @@ mod tests {
     #[test]
     fn restoring_ends_any_synchronized_update() {
         assert!(restore_bytes(0).contains(END_SYNC));
+    }
+
+    const WHITE: Rgb = Rgb {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
+    const NAVY: Rgb = Rgb {
+        r: 0,
+        g: 0,
+        b: 128,
+        a: 255,
+    };
+    const RED: Rgb = Rgb {
+        r: 255,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+
+    fn glyph(x: u16, y: u16, text: &str, width: u8) -> CellChange {
+        CellChange {
+            x,
+            y,
+            cell: Cell {
+                content: CellContent::Glyph {
+                    text: Glyph::new(text),
+                    width,
+                },
+                fg: Some(WHITE),
+                bg: Some(NAVY),
+                attrs: CellAttrs::default(),
+            },
+        }
+    }
+
+    fn flushed(changes: &[CellChange]) -> String {
+        let mut out = Vec::new();
+        flush_changes_into(&mut out, changes, &[], &[], None, false)
+            .expect("writing to a Vec cannot fail");
+        String::from_utf8(out).expect("flush output is valid utf-8")
+    }
+
+    /// Every cursor move in `bytes`, as zero-based (x, y).
+    fn moves(bytes: &str) -> Vec<(u16, u16)> {
+        bytes
+            .split("\x1b[")
+            .filter_map(|sequence| {
+                let (row, rest) = sequence.split_once(';')?;
+                let (column, _) = rest.split_once('H')?;
+                Some((
+                    column.parse::<u16>().ok()? - 1,
+                    row.parse::<u16>().ok()? - 1,
+                ))
+            })
+            .collect()
+    }
+
+    fn foregrounds(bytes: &str) -> usize {
+        bytes.matches("\x1b[38;").count()
+    }
+
+    fn backgrounds(bytes: &str) -> usize {
+        bytes.matches("\x1b[48;").count()
+    }
+
+    #[test]
+    fn a_run_of_adjacent_changes_sends_one_move_and_one_color_pair() {
+        let bytes = flushed(&[
+            glyph(2, 1, "a", 1),
+            glyph(3, 1, "b", 1),
+            glyph(4, 1, "c", 1),
+        ]);
+        assert_eq!(moves(&bytes), [(2, 1)], "{bytes:?}");
+        assert_eq!(
+            (foregrounds(&bytes), backgrounds(&bytes)),
+            (1, 1),
+            "{bytes:?}"
+        );
+        assert!(bytes.contains("abc"), "{bytes:?}");
+    }
+
+    #[test]
+    fn a_gap_or_a_new_row_moves_the_cursor_without_resending_colors() {
+        let bytes = flushed(&[
+            glyph(0, 0, "a", 1),
+            glyph(2, 0, "b", 1),
+            glyph(3, 0, "c", 1),
+            glyph(0, 1, "d", 1),
+        ]);
+        assert_eq!(moves(&bytes), [(0, 0), (2, 0), (0, 1)], "{bytes:?}");
+        assert_eq!(
+            (foregrounds(&bytes), backgrounds(&bytes)),
+            (1, 1),
+            "{bytes:?}"
+        );
+    }
+
+    #[test]
+    fn only_the_color_that_changed_is_sent() {
+        let mut red = glyph(1, 0, "b", 1);
+        red.cell.fg = Some(RED);
+        let mut unset = glyph(2, 0, "c", 1);
+        unset.cell.fg = Some(RED);
+        unset.cell.bg = None;
+        let bytes = flushed(&[glyph(0, 0, "a", 1), red, unset]);
+        assert_eq!(moves(&bytes), [(0, 0)], "{bytes:?}");
+        assert_eq!(foregrounds(&bytes), 2, "{bytes:?}");
+        assert_eq!(backgrounds(&bytes), 1, "{bytes:?}");
+        assert!(bytes.contains("\x1b[49m"), "{bytes:?}");
+    }
+
+    #[test]
+    fn an_attribute_change_keeps_the_run() {
+        let mut bold = glyph(1, 0, "b", 1);
+        bold.cell.attrs.bold = true;
+        let bytes = flushed(&[glyph(0, 0, "a", 1), bold, glyph(2, 0, "c", 1)]);
+        assert_eq!(moves(&bytes), [(0, 0)], "{bytes:?}");
+        assert_eq!(
+            (foregrounds(&bytes), backgrounds(&bytes)),
+            (1, 1),
+            "{bytes:?}"
+        );
+        assert!(bytes.contains("a\x1b[1mb\x1b[22mc"), "{bytes:?}");
+    }
+
+    #[test]
+    fn a_wide_glyph_advances_the_cursor_past_its_continuation() {
+        let mut continuation = glyph(1, 0, "", 1);
+        continuation.cell.content = CellContent::WideContinuation;
+        let bytes = flushed(&[glyph(0, 0, "世", 2), continuation, glyph(2, 0, "a", 1)]);
+        assert_eq!(moves(&bytes), [(0, 0)], "{bytes:?}");
+        assert!(bytes.contains("世a"), "{bytes:?}");
     }
 }
