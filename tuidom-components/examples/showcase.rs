@@ -17,13 +17,13 @@ use tuidom::event::KeyCode;
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
     Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Divider, DividerProps,
-    KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, Menu, MenuItem,
-    MenuProps, Modal, ModalProps, Orientation, Panel, PanelProps, ProgressBar, ProgressBarProps,
-    RadioGroup, RadioGroupProps, Scrollable, ScrollableProps, Select, SelectProps, Shape, Side,
-    Slider, SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps,
-    Surface, Table, TableProps, Tabs, TabsProps, TextInput, TextInputProps, Theme, ThemeScope,
-    ThemeScopeProps, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode,
-    TreeProps, install_theme, use_toaster,
+    KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, Menu, MenuBar,
+    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
+    PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
+    ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
+    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput,
+    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
+    TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{App, Signal, View, component, fragment, state, text, use_document, view};
@@ -331,34 +331,23 @@ fn edit_items() -> Vec<MenuItem> {
     ]
 }
 
-/// The outer theme with flat buttons, so menu triggers sit in one row like a menu bar. With no
-/// gap between them, their padding is the only space between labels, and a highlight reaches the
-/// next trigger.
-fn menu_bar(theme: &Theme) -> Theme {
-    Theme {
-        shape: Shape {
-            button: Surface::Flat,
-            ..theme.shape.clone()
-        },
-        ..theme.clone()
-    }
-}
-
-fn navigation(theme: Signal<Theme>, chosen: Signal<String>) -> View {
+fn navigation(chosen: Signal<String>) -> View {
+    let menus = || {
+        vec![
+            MenuBarMenu::new("File", file_items()),
+            MenuBarMenu::new("Edit", edit_items()),
+        ]
+    };
     view! {
         box {
             style: section(),
-            ThemeScope {
-                theme: menu_bar(&theme.get()),
-                Menu {
-                    label: "File".to_string(),
-                    items: file_items(),
-                    on_select: move |i: usize| chosen.set(format!("File › {}", file_items()[i].label)),
-                },
-                Menu {
-                    label: "Edit".to_string(),
-                    items: edit_items(),
-                    on_select: move |i: usize| chosen.set(format!("Edit › {}", edit_items()[i].label)),
+            box {
+                MenuBar {
+                    menus: menus(),
+                    on_select: move |(menu, item): (usize, usize)| {
+                        let menu = &menus()[menu];
+                        chosen.set(format!("{} › {}", menu.label, menu.items[item].label));
+                    },
                 },
                 Menu {
                     label: "Secondary".to_string(),
@@ -566,7 +555,7 @@ async fn main() -> std::io::Result<()> {
                                 1 => { inputs(fields) },
                                 2 => { containers(ratio, modal) },
                                 3 => Feedback { progress: progress },
-                                4 => { navigation(theme, chosen) },
+                                4 => { navigation(chosen) },
                                 5 => { data(data_state) },
                                 _ => { labels() },
                             }

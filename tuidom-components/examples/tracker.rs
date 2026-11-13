@@ -16,11 +16,11 @@ use tuidom::event::KeyCode;
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Style};
 use tuidom_components::{
     Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, KeyHint, KeyHintProps,
-    Label, LabelProps, LabelTone, Menu, MenuItem, MenuProps, Modal, ModalProps, Panel, PanelProps,
-    ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Select, SelectProps, Side, Split,
-    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput,
-    TextInputProps, Theme, Toast, Toaster, ToasterHandle, ToasterProps, Tone, Tooltip,
-    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    Label, LabelProps, LabelTone, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, Modal, ModalProps,
+    Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Select,
+    SelectProps, Side, Split, SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs,
+    TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterHandle, ToasterProps, Tone,
+    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 use tuidom_ui::{
     App, Derived, Signal, View, component, derived, effect, fragment, state, use_document, view,
@@ -382,7 +382,6 @@ fn screen() -> Style {
 fn menu_bar() -> Style {
     let mut style = Style::new();
     style.flex_shrink(0.0);
-    style.gap(FlexGap::new(0, 1));
     style
 }
 
@@ -638,26 +637,19 @@ fn Screen() -> View {
             style: screen(),
             box {
                 style: menu_bar(),
-                Menu {
-                    label: "File".to_string(),
-                    items: file_items(),
-                    on_select: move |i: usize| match i {
-                        0 => app.start_new(),
-                        _ => quit.quit(),
+                MenuBar {
+                    menus: vec![
+                        MenuBarMenu::new("File", file_items()),
+                        MenuBarMenu::new("Task", task_items(app.editing.get().is_some())),
+                        MenuBarMenu::new("Help", help_items()),
+                    ],
+                    on_select: move |pick: (usize, usize)| match pick {
+                        (0, 0) => app.start_new(),
+                        (0, _) => quit.quit(),
+                        (1, 0) => app.save(),
+                        (1, _) => app.delete(),
+                        _ => app.help.set(true),
                     },
-                },
-                Menu {
-                    label: "Task".to_string(),
-                    items: task_items(app.editing.get().is_some()),
-                    on_select: move |i: usize| match i {
-                        0 => app.save(),
-                        _ => app.delete(),
-                    },
-                },
-                Menu {
-                    label: "Help".to_string(),
-                    items: help_items(),
-                    on_select: move |_: usize| app.help.set(true),
                 },
             },
             box {
