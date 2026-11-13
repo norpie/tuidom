@@ -227,6 +227,9 @@ pub(crate) struct DocumentInner {
     /// Notification signal — woken when DOM mutations require a re-render.
     pub notify: Notify,
 
+    /// Frames requested so far, so a caller can tell whether some work asked for one.
+    pub frame_requests: AtomicU64,
+
     /// Shutdown signal — triggered by [`Document::quit`].
     pub shutdown: RwLock<bool>,
 

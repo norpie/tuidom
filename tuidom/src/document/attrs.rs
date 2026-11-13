@@ -30,7 +30,7 @@ impl Document {
         data.attrs.insert(key, value.into());
         drop(data);
 
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -75,7 +75,7 @@ impl Document {
         data.attrs.remove(key);
         drop(data);
 
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 }

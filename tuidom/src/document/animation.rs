@@ -74,7 +74,7 @@ impl Document {
         );
 
         self.inner.anim_config_changed.notify_one();
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(handle)
     }
 
@@ -121,7 +121,7 @@ impl Document {
         if let Ok(resolved) = self.resolved_style(node) {
             let _ = lock::mutex(&self.inner.layout).set_style(node, &resolved);
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         true
     }
 
@@ -134,7 +134,7 @@ impl Document {
         if let Ok(resolved) = self.resolved_style(node) {
             let _ = lock::mutex(&self.inner.layout).set_style(node, &resolved);
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 }
 

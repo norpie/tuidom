@@ -46,7 +46,7 @@ impl Document {
     pub fn set_color_var(&self, name: impl Into<String>, value: Color) {
         lock::mutex(&self.inner.color_vars).insert(name.into(), value);
         self.invalidate_resolved_style(self.root());
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// Get a document-level color variable.
@@ -58,7 +58,7 @@ impl Document {
     pub fn remove_color_var(&self, name: &str) {
         lock::mutex(&self.inner.color_vars).remove(name);
         self.invalidate_resolved_style(self.root());
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// Evaluate `color` as a color property of `node` would: its variables are the node's
@@ -104,7 +104,7 @@ impl Document {
     pub fn set_terminal_background(&self, color: Color) {
         *lock::mutex(&self.inner.terminal_background) = color;
         self.invalidate_resolved_style(self.root());
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// The terminal background color the document assumes.
@@ -125,7 +125,7 @@ impl Document {
     pub fn set_default_color(&self, color: Color) {
         *lock::mutex(&self.inner.default_color) = Arc::new(color);
         self.invalidate_resolved_style(self.root());
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// The foreground of every node whose `color` is unset.
@@ -191,7 +191,7 @@ impl Document {
 
         self.invalidate_resolved_style(id);
         self.sync_layout_subtree_styles(id)?;
-        self.inner.notify.notify_one();
+        self.request_frame();
 
         self.signal_animation(id, &old_resolved)?;
         // After the change's own effects, so a blur listener sees the settled style. The
@@ -241,7 +241,7 @@ impl Document {
 
         self.invalidate_resolved_style(id);
         self.sync_layout_subtree_styles(id)?;
-        self.inner.notify.notify_one();
+        self.request_frame();
 
         self.signal_animation(id, &old_resolved)?;
         self.settle_focus_if_hidden(id);

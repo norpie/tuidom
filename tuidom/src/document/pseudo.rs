@@ -80,7 +80,7 @@ impl Document {
         if let Some(node) = node {
             self.refresh_pseudo_style_effect(node)?;
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -188,7 +188,7 @@ impl Document {
         for (id, old_resolved) in snapshots {
             self.signal_animation(id, &old_resolved)?;
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -253,7 +253,7 @@ impl Document {
         self.invalidate_resolved_style(node);
         self.sync_layout_subtree_styles(node)?;
         self.signal_animation(node, &old_resolved)?;
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 

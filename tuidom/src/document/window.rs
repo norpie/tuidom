@@ -52,7 +52,7 @@ impl Document {
     pub(crate) fn set_window_focused(&self, focused: bool) {
         lock::mutex(&self.inner.window_focus).focused = focused;
         self.restart_cursor_blink(self.focused());
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// Start the cursor blinking afresh when `focused` is an input in a focused window, and

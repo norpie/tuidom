@@ -59,7 +59,7 @@ impl Document {
         if resized {
             self.register_layout_node(node)?;
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -81,7 +81,7 @@ impl Document {
             }
             *current = fit;
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -93,7 +93,7 @@ impl Document {
         }
         *current = protocol;
         drop(current);
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// How images are drawn.

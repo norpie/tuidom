@@ -231,7 +231,7 @@ impl Document {
         )?;
         lock::mutex(&self.inner.reported_sizes).insert(node, None);
         // The first report comes from a frame, and nothing else may have asked for one.
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(handle)
     }
 
@@ -423,7 +423,7 @@ impl Document {
         let images = (self.image_drawing(), self.cell_pixels());
         *lock::mutex(&self.inner.terminal_info) = Some(info.clone());
         if (self.image_drawing(), self.cell_pixels()) != images {
-            self.inner.notify.notify_one();
+            self.request_frame();
         }
         let listeners = lock::mutex(&self.inner.terminal_info_listeners).clone();
         let mut event = TerminalInfoEvent { info };

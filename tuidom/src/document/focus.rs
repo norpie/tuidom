@@ -30,7 +30,7 @@ impl Document {
         // that never renders never fires `on_post_frame`, and an inspector polling on that
         // would report stale focusability for as long as nothing else happened to move.
         // `set_attr` makes the same trade for the same reason.
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -171,7 +171,7 @@ impl Document {
             .focus = Some(style.clone());
         if self.focused() == Some(node) {
             self.refresh_focus_style_effect(node)?;
-            self.inner.notify.notify_one();
+            self.request_frame();
         }
         Ok(())
     }
@@ -186,7 +186,7 @@ impl Document {
         self.clear_pseudo_style(node, |pseudo| pseudo.focus = None);
         if self.focused() == Some(node) {
             self.refresh_focus_style_effect(node)?;
-            self.inner.notify.notify_one();
+            self.request_frame();
         }
         Ok(())
     }
@@ -306,7 +306,7 @@ impl Document {
             self.dispatch_focus_to(next);
         }
 
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -355,7 +355,7 @@ impl Document {
             self.end_cursor_blink();
         }
         if removed_focus || removed_active {
-            self.inner.notify.notify_one();
+            self.request_frame();
         }
     }
 

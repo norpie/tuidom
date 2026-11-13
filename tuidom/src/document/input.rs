@@ -316,7 +316,7 @@ impl Document {
             if value.is_some() {
                 self.register_layout_node(node)?;
             }
-            self.inner.notify.notify_one();
+            self.request_frame();
         }
 
         if let Some(value) = value {
@@ -357,7 +357,7 @@ impl Document {
     fn refresh_input_node(&self, node: NodeId) -> Result<()> {
         self.update_input_scroll(node)?;
         self.register_layout_node(node)?;
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 

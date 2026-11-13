@@ -87,7 +87,7 @@ impl Document {
         if parent_still_exists {
             self.sync_layout_children(parent)?;
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -133,7 +133,7 @@ impl Document {
         self.sync_layout_subtree_styles(child)?;
         // A subtree moved under a hidden parent hides with it.
         self.settle_focus_if_hidden(child);
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 

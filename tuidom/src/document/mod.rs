@@ -128,6 +128,7 @@ impl Document {
                 tree_mutation: RwLock::new(()),
                 frame_gate: tokio::sync::Mutex::new(()),
                 notify: Notify::new(),
+                frame_requests: AtomicU64::new(0),
                 shutdown: RwLock::new(false),
                 event_tx,
                 event_rx: TokioMutex::new(event_rx),
@@ -225,7 +226,7 @@ impl Document {
         // A shrunk content may have orphaned selection offsets pointing past its end.
         self.clamp_selection_to_text(node);
         self.register_layout_node(node)?;
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -255,7 +256,7 @@ impl Document {
         }
         lock::mutex(&self.inner.animation).set_frames_schedule(id, interval, started, count);
         self.inner.anim_config_changed.notify_one();
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(id)
     }
 
@@ -340,7 +341,7 @@ impl Document {
         self.register_layout_node(node)?;
         lock::mutex(&self.inner.animation).set_frames_schedule(node, interval, started, count);
         self.inner.anim_config_changed.notify_one();
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -403,7 +404,7 @@ impl Document {
         if resized {
             self.register_layout_node(node)?;
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         Ok(())
     }
 
@@ -438,7 +439,7 @@ impl Document {
     /// sound, a visual flash, or nothing at all.
     pub fn bell(&self) {
         self.inner.pending_bell.store(true, Ordering::SeqCst);
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// What is known about the terminal.
@@ -449,6 +450,12 @@ impl Document {
     /// [`TerminalInfo::from_env`] is available earlier, as a guess.
     pub fn terminal(&self) -> Option<TerminalInfo> {
         lock::mutex(&self.inner.terminal_info).clone()
+    }
+
+    /// Ask the render task for a frame.
+    pub(crate) fn request_frame(&self) {
+        self.inner.frame_requests.fetch_add(1, Ordering::Relaxed);
+        self.inner.notify.notify_one();
     }
 
     /// Claim a pending bell for the frame being flushed.
@@ -464,7 +471,7 @@ impl Document {
     /// Set the amount of performance instrumentation collected while rendering.
     pub fn set_performance_detail(&self, detail: PerformanceDetail) {
         lock::mutex(&self.inner.performance).set_detail(detail);
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// Record rendering metrics for the public performance API.
@@ -498,7 +505,7 @@ impl Document {
             .filter(|fps| fps.is_finite() && *fps > 0.0)
             .and_then(|fps| Duration::try_from_secs_f64(1.0 / fps).ok());
         *lock::rw_write(&self.inner.max_frame_interval) = interval;
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// Set the rate at which active animations drive frames.

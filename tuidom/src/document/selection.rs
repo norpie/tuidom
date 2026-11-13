@@ -217,7 +217,7 @@ impl Document {
             changed
         };
         if changed {
-            self.inner.notify.notify_one();
+            self.request_frame();
             let selection = state.and_then(|state| self.ordered_selection(&state));
             self.dispatch_selection_change(SelectionChangeEvent { selection });
         }

@@ -127,7 +127,7 @@ impl Document {
         if resolved.scrollbar_show == ScrollbarShow::WhenScrolling {
             self.record_scroll_activity(node);
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
         let mut event = ScrollEvent::new(clamped.x, clamped.y);
         self.dispatch_scroll_to(node, &mut event);
         Ok(())
@@ -351,7 +351,7 @@ impl Document {
                 self.record_scroll_activity(node);
             }
         }
-        self.inner.notify.notify_one();
+        self.request_frame();
     }
 
     /// The nearest ancestor (or the target itself) the wheel can actually move.
