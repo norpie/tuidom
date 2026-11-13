@@ -6,6 +6,7 @@
 //! Arrows            — move a radio selection, a slider, a list's highlight, or a split
 //! PageUp / PageDown, Home / End — move through a list, tree, or table
 //! Left / Right      — collapse or expand a tree node while the tree is focused
+//! Left / Right      — scroll the table a column at a time while it is focused
 //! Mouse drag        — move the split's divider
 //! Click a toast     — dismiss it
 //! t                 — switch between the dark and light themes (outside a text field)
@@ -396,13 +397,18 @@ fn project() -> Vec<TreeNode> {
     ]
 }
 
+/// How many CPU samples the table shows after each process's own columns.
+const SAMPLES: usize = 200;
+
 fn processes() -> Vec<Column> {
-    vec![
+    let mut columns = vec![
         Column::new("PID", 6),
         Column::new("Name", 14),
         Column::new("CPU", 5),
         Column::new("Memory", 8),
-    ]
+    ];
+    columns.extend((1..=SAMPLES).map(|n| Column::new(format!("s{n}"), 4)));
+    columns
 }
 
 /// The selections the data views write, kept outside the tab so switching away keeps them.
@@ -451,7 +457,7 @@ fn data(data: Data) -> View {
                     },
                 },
                 Panel {
-                    title: "Table · 10 000 rows".to_string(),
+                    title: format!("Table · 10 000 rows × {} columns", 4 + SAMPLES),
                     style: data_panel(44),
                     Table {
                         columns: processes(),
@@ -460,7 +466,8 @@ fn data(data: Data) -> View {
                             0 => format!("{}", 1000 + row),
                             1 => format!("worker-{row}"),
                             2 => format!("{}.{}%", row % 100, row % 10),
-                            _ => format!("{} MB", 16 + row % 512),
+                            3 => format!("{} MB", 16 + row % 512),
+                            _ => format!("{}%", (row * 7 + column * 13) % 100),
                         },
                         selected: process,
                         on_activate: move |i: usize| activated.set(format!("process {}", 1000 + i)),
