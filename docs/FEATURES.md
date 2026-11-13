@@ -519,10 +519,14 @@ What stays true here regardless of the macro:
   - [x] Plain owned data, not serialized — no restore, since handlers cannot be serialized
 - [x] Public performance metrics API:
   - [x] FPS / frame time
-  - [ ] Node count — `layout_node_count` exists but is crate-internal, for tests
+  - [x] Node count — laid out and painted per frame, beside `node_count()` for the arena
   - [x] Render latency
   - [x] Layout latency
-  - [ ] Event latency
+  - [x] Event latency — input to screen per frame, from receiving the input to the flush that
+        shows it
+  - [x] Handler time — time spent processing events between frames, and how many
+  - [x] Heap — live and peak bytes through an opt-in `CountingAllocator`, and what each
+        frame's layout and paint allocated
   - [x] Opt-in detailed paint and diff profiling
 
 ## Testing

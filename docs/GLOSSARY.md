@@ -254,6 +254,10 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Terminal Probe** — The queries `run()` sends once raw mode is on and before any task reads input, ending with DA1, whose reply means the terminal has answered everything it will. See [what the terminal is](rendering.md#what-the-terminal-is).
 
+**Input Latency** — The time from the input task receiving the oldest input a frame shows to that frame finishing its flush. Only input whose handling asked for a frame is shown by one. See [handlers and input latency](rendering.md#handlers-and-input-latency).
+
+**Counting Allocator** — An allocator wrapper the app installs with `#[global_allocator]` to fill in the heap metrics: live and peak bytes for the process, and what each frame's layout and paint allocated. See [heap](rendering.md#heap).
+
 **Render Cursor** — Cursor metadata produced alongside a frame — position, shape, color, clipped visibility, whether the terminal draws it, and whether it is blinking — without mutating cell content. See [the cursor](rendering.md#the-cursor).
 
 ## Reactive UI

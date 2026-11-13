@@ -509,6 +509,44 @@ Or per frame, via [`on_post_frame`](events.md#post-frame). Frame time, layout ti
 render latency are always collected; paint and diff profiling is opt-in through
 `set_performance_detail`, since the instrumentation itself costs something.
 
+### Node counts
+
+`laid_out_nodes` is how many nodes the latest layout placed, and `render.painted_nodes` how
+many of those the frame painted after [culling](scrolling.md#culling). Both can sit well below
+`doc.node_count()`, which counts every node in the arena: a detached node or one inside a
+`display: none` subtree is neither laid out nor painted.
+
+### Handlers and input latency
+
+`event_time` and `events_handled` cover everything the event task processed since the previous
+frame: input, post-frame and animation listeners, and the reactive flush of a framework on top.
+
+`input_latency` is what a user feels: the time from the input task receiving the oldest key,
+mouse button, pointer move or wheel tick this frame shows to the frame finishing its flush. It
+covers the wait in the queue, the handlers, any wait for the frame, and the frame itself.
+An input counts only if handling it asked for a frame, so a key that changed nothing is never
+blamed on a later frame, and a frame showing no input reports `None`. The average is taken over
+the frames that showed input.
+
+### Heap
+
+A library cannot install a global allocator, so heap metrics are opt-in. Install
+`CountingAllocator` in your binary:
+
+```rust
+use tuidom::performance::CountingAllocator;
+
+#[global_allocator]
+static ALLOC: CountingAllocator = CountingAllocator::system();
+```
+
+`snapshot.heap` then reports live bytes, peak bytes and the allocations made so far. These are
+the whole process's, not only the document's. Each frame also reports `allocations` and
+`allocated_bytes`, what its layout and paint allocated. Those are counted on the thread doing the
+work, so other threads never add to them. A frame that changes nothing should allocate little,
+so a count that stays high from frame to frame points at waste. Without the allocator all of
+these are `None`.
+
 ## Where to go next
 
 - [Scrolling](scrolling.md) — clipping, culling, and scrollbars
