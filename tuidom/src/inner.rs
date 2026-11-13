@@ -16,7 +16,7 @@ use crate::id::{NodeId, NodeMap, NodeSet};
 use crate::image::{HalfBlockImage, ImageProtocol, NumberedImage};
 use crate::layout::LayoutEngine;
 use crate::node::{NodeData, NodeLayout, ScrollOffset};
-use crate::performance::{PerformanceState, StyleCounters};
+use crate::performance::{EventCounters, PerformanceState, StyleCounters};
 use crate::runtime_event::RuntimeEvent;
 use crate::style::{Color, Style};
 use crate::terminal::TerminalInfo;
@@ -343,6 +343,9 @@ pub(crate) struct DocumentInner {
     /// Outside [`Self::performance`]'s mutex on purpose — style resolution runs thousands
     /// of times a frame, and locking at that rate would cost more than it measures.
     pub style_counters: StyleCounters,
+
+    /// Runtime event processing totals, read and reset once per recorded frame.
+    pub event_counters: EventCounters,
 
     /// The terminal background color the document assumes.
     ///

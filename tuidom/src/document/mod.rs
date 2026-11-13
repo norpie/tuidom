@@ -22,7 +22,8 @@ use crate::layout::LayoutEngine;
 use crate::lock;
 use crate::node::{NodeData, NodeKind};
 use crate::performance::{
-    PerformanceDetail, PerformanceSnapshot, PerformanceState, RenderMetrics, StyleCounters,
+    EventCounters, PerformanceDetail, PerformanceSnapshot, PerformanceState, RenderMetrics,
+    StyleCounters,
 };
 use crate::style::Color;
 use crate::terminal::TerminalInfo;
@@ -153,6 +154,7 @@ impl Document {
                 selection_listeners: Mutex::new(Vec::new()),
                 performance: Mutex::new(PerformanceState::new()),
                 style_counters: StyleCounters::default(),
+                event_counters: EventCounters::default(),
                 targeted_listeners: Mutex::new(HashMap::new()),
                 resize_listeners: Mutex::new(Vec::new()),
                 post_frame_listeners: Mutex::new(Vec::new()),
@@ -485,8 +487,9 @@ impl Document {
         // exactly one point per frame, whichever runtime drove it — the event loop and the
         // headless harness both land here.
         let style = self.inner.style_counters.take();
+        let events = self.inner.event_counters.take();
         let laid_out = lock::rw_read(&self.inner.layout_snapshot).len();
-        lock::mutex(&self.inner.performance).record(frame, layout, laid_out, stats, style);
+        lock::mutex(&self.inner.performance).record(frame, layout, laid_out, stats, style, events);
     }
 
     /// Run the render + event loop until [`quit`](Self::quit) is called.

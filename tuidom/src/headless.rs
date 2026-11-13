@@ -759,6 +759,7 @@ fn grid_cell(grid: &Grid, x: i32, y: i32) -> Option<&Cell> {
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
+    use std::thread;
 
     use super::*;
     use crate::animation::AnimationHandle;
@@ -1757,6 +1758,27 @@ mod tests {
         let frame = doc.performance_snapshot().latest.unwrap();
         assert_eq!(frame.laid_out_nodes, 6);
         assert_eq!(doc.performance_snapshot().averages.laid_out_nodes, 6.0);
+    }
+
+    #[test]
+    fn frames_report_the_events_handled_since_the_last_one_and_their_time() {
+        let doc = Document::new().unwrap();
+        doc.on_key_press(doc.root(), |_| thread::sleep(Duration::from_millis(5)))
+            .unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 10, 1);
+        runtime.render().unwrap();
+
+        runtime.simulate_key(KeyCode::Char('a'));
+        runtime.simulate_key(KeyCode::Char('b'));
+        runtime.render().unwrap();
+        let frame = runtime.document().performance_snapshot().latest.unwrap();
+        assert_eq!(frame.events_handled, 2);
+        assert!(frame.event_time >= Duration::from_millis(10));
+
+        runtime.render().unwrap();
+        let frame = runtime.document().performance_snapshot().latest.unwrap();
+        assert_eq!(frame.events_handled, 0);
+        assert_eq!(frame.event_time, Duration::ZERO);
     }
 
     #[test]

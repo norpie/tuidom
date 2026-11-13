@@ -71,6 +71,11 @@ pub struct FrameMetrics {
     /// means something is invalidating every frame, which is the one style-resolution
     /// pathology worth catching.
     pub style_cache_misses: u64,
+    /// Time the event task spent processing events since the previous frame: input,
+    /// post-frame and animation dispatch, and the framework's reactive flush.
+    pub event_time: Duration,
+    /// Events processed since the previous frame.
+    pub events_handled: u64,
 }
 
 /// Lock-free counters for style resolution.
@@ -106,6 +111,31 @@ impl StyleCounters {
     }
 }
 
+/// Lock-free totals for runtime event processing, kept apart from [`PerformanceState`] for
+/// the same reason as [`StyleCounters`].
+#[derive(Debug, Default)]
+pub(crate) struct EventCounters {
+    nanos: AtomicU64,
+    handled: AtomicU64,
+}
+
+impl EventCounters {
+    /// Record one processed event and the time it took.
+    pub(crate) fn record(&self, time: Duration) {
+        let nanos = u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        self.nanos.fetch_add(nanos, Ordering::Relaxed);
+        self.handled.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Read and reset both totals, returning `(time, events)`.
+    pub(crate) fn take(&self) -> (Duration, u64) {
+        (
+            Duration::from_nanos(self.nanos.swap(0, Ordering::Relaxed)),
+            self.handled.swap(0, Ordering::Relaxed),
+        )
+    }
+}
+
 /// Running average performance metrics.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PerformanceAverages {
@@ -133,6 +163,10 @@ pub struct PerformanceAverages {
     pub laid_out_nodes: f64,
     /// Average number of nodes painted.
     pub painted_nodes: f64,
+    /// Average time spent processing events between frames.
+    pub event_time: Duration,
+    /// Average number of events processed between frames.
+    pub events_handled: f64,
 }
 
 /// Renderer metrics for one frame.
@@ -290,6 +324,8 @@ pub(crate) struct PerformanceState {
     total_cells_flushed: usize,
     total_laid_out_nodes: usize,
     total_painted_nodes: usize,
+    total_event_time: Duration,
+    total_events_handled: u64,
     last_fps_update: Instant,
     frames_since_fps: u64,
 }
@@ -315,6 +351,8 @@ impl PerformanceState {
             total_cells_flushed: 0,
             total_laid_out_nodes: 0,
             total_painted_nodes: 0,
+            total_event_time: Duration::ZERO,
+            total_events_handled: 0,
             last_fps_update: Instant::now(),
             frames_since_fps: 0,
         }
@@ -349,8 +387,10 @@ impl PerformanceState {
         laid_out_nodes: usize,
         render: RenderMetrics,
         style: (u64, u64),
+        events: (Duration, u64),
     ) {
         let (style_resolves, style_cache_misses) = style;
+        let (event_time, events_handled) = events;
         let frame = FrameMetrics {
             frame_time,
             layout_time,
@@ -358,6 +398,8 @@ impl PerformanceState {
             render,
             style_resolves,
             style_cache_misses,
+            event_time,
+            events_handled,
         };
         self.latest = Some(frame);
 
@@ -374,6 +416,8 @@ impl PerformanceState {
         self.total_cells_flushed += render.cells_flushed;
         self.total_laid_out_nodes += laid_out_nodes;
         self.total_painted_nodes += render.painted_nodes;
+        self.total_event_time += event_time;
+        self.total_events_handled += events_handled;
 
         let n = self.frame_count as f64;
         self.averages = PerformanceAverages {
@@ -389,6 +433,8 @@ impl PerformanceState {
             cells_flushed: self.total_cells_flushed as f64 / n,
             laid_out_nodes: self.total_laid_out_nodes as f64 / n,
             painted_nodes: self.total_painted_nodes as f64 / n,
+            event_time: avg(self.total_event_time, n),
+            events_handled: self.total_events_handled as f64 / n,
         };
 
         self.frames_since_fps += 1;

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use tokio::sync::{Notify, mpsc};
 
@@ -211,12 +212,18 @@ struct PointerDrag {
     moved: bool,
 }
 
-/// Process one queued or simulated runtime event.
+/// Process one queued or simulated runtime event, timing it for the frame metrics.
 pub(crate) fn process_runtime_event(
     doc: &Document,
     event: RuntimeEvent,
     state: &mut RuntimeEventState,
 ) {
+    let started = Instant::now();
+    handle_runtime_event(doc, event, state);
+    doc.inner.event_counters.record(started.elapsed());
+}
+
+fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut RuntimeEventState) {
     // Recorded in one place rather than at each of the four pointer-bearing arms, so a
     // new pointer event cannot quietly forget to update it. Keyboard scrolling falls back
     // to whatever the pointer is over when nothing is focused.
