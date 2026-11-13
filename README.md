@@ -142,7 +142,7 @@ different framework could be built the same way.
 - Scopes that own what is created in them, with cleanup and spawned tasks
 - `view!` templates with `if`, `match`, keyed `each`, and portals
 - `#[component]` functions with typed props, children, slots, and callbacks
-- Context, node refs, and virtual lists for large collections
+- Context, node refs, and virtual lists and grids for large collections
 - `App` to run it, and `Harness` to test it headless
 
 ### Components (`tuidom-components`)

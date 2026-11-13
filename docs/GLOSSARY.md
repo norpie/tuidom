@@ -296,6 +296,10 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **VirtualListRef** — A handle to a mounted virtual list's window math, for scrolling an item into view. See [large collections](reactive-ui.md#large-collections).
 
+**Virtual Grid** — A grid that mounts only the cells in view: a window of uniform rows and one of columns of known widths, shared by every row. See [large collections](reactive-ui.md#large-collections).
+
+**VirtualGridRef** — A handle to a mounted virtual grid, for scrolling a row or column into view and reading its column window. See [large collections](reactive-ui.md#large-collections).
+
 **App** — The entry point that owns the document, mounts the root view, wires off-task writes to the event task, and runs the engine loop. See [running an app](reactive-ui.md#running-an-app).
 
 **Harness** — A headless test driver that mounts a view through the same wiring as `App` and keeps the screen settled between steps. Behind the `testing` feature. See [testing with Harness](reactive-ui.md#testing-with-harness).

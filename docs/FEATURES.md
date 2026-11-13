@@ -581,6 +581,8 @@ What stays true here regardless of the macro:
   - [x] Portals mount content under the root while keeping the declaring scope
   - [x] Virtual lists, uniform and measured, mounting only the window in view
   - [x] `VirtualListRef::scroll_into_view`
+  - [x] Virtual grids, windowing uniform rows and columns of known widths
+  - [x] `VirtualGridRef`: scrolling a row or column into view, and the column window
 - [x] `view!` template macro
   - [x] Literal values applied once, other expressions bound reactively
   - [x] `if`, `match`, keyed and unkeyed `each`, view holes, `frames`, `portal`
@@ -624,7 +626,8 @@ What stays true here regardless of the macro:
   - [ ] A menu bar moving between menus from the keyboard
 - [x] Data: `List`, `Tree` and `Table`, virtualized
   - [x] `Table` cells update when a signal they read changes
-  - [ ] `Table` windows its columns as well as its rows
+  - [x] `Table` windows its columns as well as its rows
+  - [x] Left and Right scroll a `Table` a column at a time
 - [x] Showcase and tracker examples
 
 ## Routing (`tuidom-router`)

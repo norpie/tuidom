@@ -539,6 +539,40 @@ least distance that shows an item whole. In a measured list, an item not yet lai
 placed by its estimate, so the scroll can land a little off until the item has been seen.
 The [virtualization guide](virtualization.md) covers the window and the measurement cache.
 
+A **virtual grid** windows columns as well as rows, for a collection that is wide as well as
+long:
+
+```rust
+use tuidom_ui::{virtual_grid, virtual_grid_ref};
+
+let grid = virtual_grid_ref();
+let cells = virtual_grid(
+    frame(),
+    1,
+    2,
+    move || count.get(),
+    move || widths.get(),
+    move |row, column| view! { text(format!("{row}:{column}")) },
+)
+.row(move |i, cells| view! { box { style: row_style(i), { cells } } })
+.grid_ref(grid);
+```
+
+The arguments are as for `virtual_list`, with a width per column (read reactively) before the
+builder, which takes a row and a column. Rows are all one height. Each cell sits in a box of
+its column's width that does not shrink, so the columns line up whatever a cell holds. The
+overscan counts rows on one axis and columns on the other.
+
+Without `.row`, each row is a plain box. `.row` builds the row box itself, around the row's
+cells given as `Children`, so a row can be styled or clicked as a whole. The box has to be
+the row height, must not shrink, and must lay its children out as a row.
+
+A **VirtualGridRef** reaches a mounted grid. `scroll_row_into_view` and
+`scroll_column_into_view` each scroll one axis the least distance that shows the row or column
+whole. `column_window()` is the column window, and a binding that reads it reruns when the
+window moves, which is how a table's header shows the same columns as its body. The
+[virtualization guide](virtualization.md#grids) covers how the two windows combine.
+
 ## Running an app
 
 `App` owns the document, mounts the root view, and runs the engine loop:

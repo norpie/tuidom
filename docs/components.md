@@ -345,6 +345,11 @@ A cell is asked for again when a signal its closure read changes, so a table ove
 updates in place. Text wider than its column is cut short with `…`, and the header follows the
 rows when they scroll sideways.
 
+A table sits on a [virtual grid](reactive-ui.md#large-collections), so only the columns in
+view exist, in the header as well as the rows, and a table can be as wide as it is long. Left
+and Right scroll it a column at a time. When it cannot scroll further that way, or its columns
+all fit, the key is left to focus navigation, as Up is on the first row.
+
 ## Where to go next
 
 - [Reactive UI](reactive-ui.md) — signals, templates and the component model underneath

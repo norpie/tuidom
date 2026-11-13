@@ -109,7 +109,8 @@ let shift = cache.record(index, measured_extent);
 Invalidation is available at three granularities — `invalidate(i)`, `invalidate_range(r)`,
 `invalidate_all()` — for when content changes underneath you.
 
-Like all the virtualization math, a cache is **one axis**. A 2D grid runs one per axis.
+Like all the virtualization math, a cache is **one axis**. A 2D grid runs one per axis; see
+[grids](#grids).
 
 ### Anchoring
 
@@ -160,6 +161,40 @@ cache, `reset()` to start over, and `cache()` / `cache_mut()` for direct access 
 `Virtualizer`'s own surface is not enough.
 
 `examples/demo.rs` has a working implementation against a 10,000-row pane.
+
+## Grids
+
+A grid is two windows, one per axis: the rows in view and the columns in view. The cells to
+materialize are the rows in the one times the columns in the other, so a sideways scroll only
+adds and removes the cells at its edges.
+
+The row axis is a `Virtualizer` like any list's. The column axis usually has widths you know
+up front but that differ from column to column. A `MeasurementCache` handles that once every
+width is recorded:
+
+```rust
+let mut columns = Virtualizer::measured(widths.len(), 1, overscan);
+if let Some(cache) = columns.cache_mut() {
+    for (index, &width) in widths.iter().enumerate() {
+        cache.record(index, width);
+    }
+}
+```
+
+Nothing is left at its estimate, so the estimate never matters.
+
+The column spacers do not have to be in every row. Put the row window in one box, offset by
+the column window's leading extent and as wide as the window, inside a content box as wide as
+every column. The rows then hold only cells, and moving the column window updates two styles
+however many rows are on screen.
+
+Keep the rows uniform. A measured row is as tall as its tallest cell, and most of its cells
+are outside the column window and never laid out, so its height would depend on how far the
+grid has scrolled sideways.
+
+tuidom-ui's [`virtual_grid`](reactive-ui.md#large-collections) is this layout, driven off the
+container's scroll and layout. On the engine alone, you build it by hand from two
+`Virtualizer`s as above.
 
 ## Trees
 

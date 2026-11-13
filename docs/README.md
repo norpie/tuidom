@@ -67,7 +67,7 @@ until a given guide exists.
   screen inspection
 
 - [**Reactive UI**](reactive-ui.md) — `tuidom-ui`: signals, scopes, the `view!` template,
-  components, reaching nodes, virtual lists, and testing with `Harness`
+  components, reaching nodes, virtual lists and grids, and testing with `Harness`
 - [**Components**](components.md) — `tuidom-components`: themes, the conventions the
   components share, and a tour of the catalogue
 - [**Routing**](routing.md) — `tuidom-router`: the route enum, layout chains, what
