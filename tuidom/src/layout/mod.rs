@@ -18,6 +18,7 @@ use crate::image::{ASSUMED_CELL_PIXELS, intrinsic_cells};
 use crate::lock;
 use crate::node::{LayoutRect, NodeKind, NodeLayout, ScrollOffset};
 use crate::style::resolution::ResolvedStyle;
+use crate::text::lines;
 use anchor::Anchoring;
 // `Position` shadows `taffy::prelude::Position`; taffy's own positioning types are
 // referenced through `taffy::style::` below.
@@ -597,11 +598,10 @@ fn measure_natural(
 }
 
 fn natural_text_size(content: &str) -> Size<f32> {
-    let width = content
-        .lines()
-        .map(|line| UnicodeWidthStr::width(line) as f32)
+    let width = lines(content)
+        .map(|(_, line)| UnicodeWidthStr::width(line) as f32)
         .fold(0.0_f32, f32::max);
-    let height = content.lines().count() as f32;
+    let height = lines(content).count() as f32;
     Size { width, height }
 }
 

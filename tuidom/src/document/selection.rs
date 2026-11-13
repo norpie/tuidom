@@ -13,6 +13,7 @@ use crate::id::NodeId;
 use crate::lock;
 use crate::node::{NodeKind, NodeKindView};
 use crate::paint_order::{PaintEntry, paint_order};
+use crate::text::{VisualLine, lines};
 
 /// A position in a document selection: a Text node plus a byte offset into its content.
 ///
@@ -693,7 +694,7 @@ impl Document {
         else {
             return end;
         };
-        if grapheme == "\n" {
+        if grapheme == "\n" || grapheme == "\r\n" {
             return end;
         }
         SelectionPoint {
@@ -743,42 +744,15 @@ fn text_candidate(
     }
 
     let mut best: Option<((u32, u32), usize)> = None;
-    let mut line_start = 0usize;
     // Mirror painting: one line per row, truncated to the content rect's height.
-    for (index, line) in content.split('\n').take(rect.height as usize).enumerate() {
+    for (index, (line_start, line)) in lines(content).take(rect.height as usize).enumerate() {
         let row = rect.y + index as i32;
         let dy = y.abs_diff(row);
-        let (dx, offset_in_line) = line_candidate(line, rect.x, x);
-        let candidate = ((dy, dx), line_start + offset_in_line);
+        let hit = VisualLine::new(line).offset_at(x - rect.x);
+        let candidate = ((dy, hit.distance), line_start + hit.offset);
         if best.is_none_or(|(distance, _)| candidate.0 < distance) {
             best = Some(candidate);
         }
-        line_start += line.len() + 1;
     }
     best
-}
-
-/// The best position on one painted line: the glyph under `x`, or the nearer of the
-/// line's two ends. Only a glyph directly under the pointer scores a zero column
-/// distance, so real hits always beat snapped ones.
-fn line_candidate(line: &str, start_x: i32, x: i32) -> (u32, usize) {
-    if x < start_x {
-        return (start_x.abs_diff(x), 0);
-    }
-
-    let mut col = start_x;
-    for (offset, grapheme) in line.grapheme_indices(true) {
-        let width = unicode_width::UnicodeWidthStr::width(grapheme).min(2) as i32;
-        if width == 0 {
-            continue;
-        }
-        if x < col + width {
-            return (0, offset);
-        }
-        col += width;
-    }
-
-    // Past the last glyph: snap to the line's end offset, one column of distance per
-    // cell beyond the first empty one.
-    (x.abs_diff(col) + 1, line.len())
 }

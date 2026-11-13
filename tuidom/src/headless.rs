@@ -2138,6 +2138,37 @@ mod tests {
     }
 
     #[test]
+    fn a_crlf_line_selects_and_highlights_only_its_painted_text() {
+        let doc = Document::new().unwrap();
+        let text = doc.create_text("ab\r\ncd").unwrap();
+        let mut style = Style::new();
+        style.width(Length::Cells(10));
+        style.color(Color::white());
+        style.background(Color::black());
+        doc.set_style(text, &style).unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+
+        let mut runtime = HeadlessRuntime::new(doc, 20, 3);
+        runtime.render().unwrap();
+        runtime.simulate_mouse_drag((0, 0), (5, 0));
+        runtime.render().unwrap();
+
+        let (_, end) = runtime.document().selection().unwrap();
+        assert_eq!(
+            end,
+            SelectionPoint {
+                node: text,
+                offset: 2
+            }
+        );
+        assert_eq!(runtime.document().get_selection().as_deref(), Some("ab"));
+        let selected = runtime.get_cell(1, 0).unwrap();
+        assert_eq!(selected.bg, Some(ScreenColor::from_rgb(255, 255, 255)));
+        let past_the_text = runtime.get_cell(2, 0).unwrap();
+        assert_eq!(past_the_text.bg, Some(ScreenColor::from_rgb(0, 0, 0)));
+    }
+
+    #[test]
     fn wide_glyph_selection_highlights_both_cells() {
         let doc = Document::new().unwrap();
         let text = doc.create_text("日本").unwrap();

@@ -23,6 +23,7 @@ use crate::render::RenderCursor;
 use crate::render::grid::{Cell, CellAttrs, CellContent, ClipRect, Glyph, Grid, GridRect};
 use crate::style::color::{Rgb, RgbCache};
 use crate::style::{CursorShape, ResolvedColor};
+use crate::text::{VisualLine, lines};
 
 /// Base cell state used to clear a frame before painting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -694,14 +695,13 @@ fn paint_text_selection(
         .selection_bg
         .map(|c| resolve_rgb(rgb_cache, c, profile));
 
-    let mut line_start = 0usize;
-    for (index, line) in content.split('\n').take(rect.height as usize).enumerate() {
-        let line_end = line_start + line.len();
-        let from = range.start.max(line_start);
-        let to = range.end.min(line_end);
-        if from < to
-            && let Some((col_start, col_end)) = selected_cell_span(line, line_start, from, to)
-        {
+    for (index, (line_start, line)) in lines(content).take(rect.height as usize).enumerate() {
+        let from = range.start.saturating_sub(line_start);
+        let to = range.end.saturating_sub(line_start).min(line.len());
+        if from >= to {
+            continue;
+        }
+        for (col_start, col_end) in VisualLine::new(line).selected_runs(from, to) {
             // The glyph write already clipped to the content rect; clip the run the
             // same way so a long line's selection cannot spill past the node's box.
             let col_end = col_end.min(i32::from(rect.width));
@@ -716,7 +716,6 @@ fn paint_text_selection(
                 );
             }
         }
-        line_start = line_end + 1;
     }
 }
 

@@ -6,6 +6,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::node::LayoutRect;
 use crate::style::color::Rgb;
 use crate::style::{Border, Sides};
+use crate::text::{VisualLine, lines};
 
 /// One side of a cell's edge treatment, used to pick a half-block glyph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -794,7 +795,7 @@ impl Grid {
         }
 
         let mut glyphs = 0;
-        for (line_index, line) in text.lines().take(rect.height as usize).enumerate() {
+        for (line_index, (_, line)) in lines(text).take(rect.height as usize).enumerate() {
             let y = i64::from(rect.y) + line_index as i64;
             if y < bound_top {
                 continue;
@@ -803,7 +804,14 @@ impl Grid {
                 break;
             }
             glyphs += self.write_text_line_clipped(
-                rect.x, y as usize, clip_left, clip_right, line, fg, alpha, attrs,
+                rect.x,
+                y as usize,
+                clip_left,
+                clip_right,
+                VisualLine::new(line).text(),
+                fg,
+                alpha,
+                attrs,
             );
         }
         glyphs
