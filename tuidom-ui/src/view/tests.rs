@@ -9,7 +9,7 @@ use tuidom::animation::{
     AnimatableProperty, Easing, KeyframeAnimation, TransitionConfig, TransitionProperty,
 };
 use tuidom::canvas::{CanvasBuffer, CanvasStyle};
-use tuidom::event::{KeyCode, MouseButton};
+use tuidom::event::{HoverEvent, KeyCode, MouseButton};
 use tuidom::headless::{HeadlessRuntime, ScreenColor};
 use tuidom::image::{ImageData, ImageFit};
 use tuidom::style::{
@@ -2714,6 +2714,7 @@ fn every_element_event_is_accepted_and_freed_on_unmount() {
         p12,
         p13,
         p14,
+        p15,
     ] = std::array::from_fn(|_| probe.clone());
     let view = crate::view! {
         box {
@@ -2732,11 +2733,12 @@ fn every_element_event_is_accepted_and_freed_on_unmount() {
             on_press_outside: move || { let _ = &p12; },
             on_drag: move || { let _ = &p13; },
             on_size_change: move || { let _ = &p14; },
+            on_hover_outside: move || { let _ = &p15; },
         }
     };
     let doc = Document::new().unwrap();
     let mounted = mount(&doc, doc.root(), view).unwrap();
-    assert_eq!(Arc::strong_count(&probe), 16);
+    assert_eq!(Arc::strong_count(&probe), 17);
 
     mounted.unmount();
     assert_eq!(Arc::strong_count(&probe), 1);
@@ -4102,6 +4104,32 @@ fn a_press_outside_a_trap_can_close_it() {
     assert!(!shown.get());
     assert_eq!(opened.get(), 0);
     assert_eq!(h.document().focus_context_depth(), 1);
+}
+
+#[test]
+fn a_hover_outside_a_trap_reports_where_the_pointer_is() {
+    let hovers = state(Vec::new());
+    let mut h = Harness::new(8, 3, move || {
+        crate::view! {
+            box {
+                style: column(),
+                box { test_id: "open", focusable: true, text("open") },
+                box {
+                    style: modal_style(),
+                    trap_focus: true,
+                    on_hover_outside: move |ev: &mut HoverEvent| hovers.update(|seen| seen.push((ev.x, ev.y))),
+                    { focusable("ok") },
+                },
+            }
+        }
+    });
+    let ok = h.find_text("ok").unwrap();
+    h.hover(ok.0, ok.1);
+    assert!(hovers.get().is_empty());
+
+    let open = h.find_text("open").unwrap();
+    h.hover(open.0, open.1);
+    assert_eq!(hovers.get(), vec![open]);
 }
 
 #[test]

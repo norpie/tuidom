@@ -62,8 +62,9 @@ use std::time::Duration;
 use tuidom::animation::TransitionConfig;
 use tuidom::canvas::CanvasBuffer;
 use tuidom::event::{
-    AnimationEndEvent, AnimationIterationEvent, DragEvent, FocusEvent, InputEvent, KeyEvent,
-    ListenerHandle, MouseEvent, ScrollEvent, SizeChangeEvent, TransitionEndEvent, WheelEvent,
+    AnimationEndEvent, AnimationIterationEvent, DragEvent, FocusEvent, HoverEvent, InputEvent,
+    KeyEvent, ListenerHandle, MouseEvent, ScrollEvent, SizeChangeEvent, TransitionEndEvent,
+    WheelEvent,
 };
 use tuidom::image::{ImageData, ImageFit};
 use tuidom::style::{FlexDirection, Length, Overflow, Position, Style};
@@ -1179,6 +1180,9 @@ element_events! {
     /// trap. It does not bubble, and the press is consumed, so closing the trap here does not
     /// let the release click what was underneath.
     on_press_outside: MouseEvent;
+    /// Register a listener for an unpressed pointer move outside this element while it is the
+    /// innermost focus trap. It fires on every such move and does not bubble.
+    on_hover_outside: HoverEvent;
     /// Register a drag listener: the element takes presses on itself and its descendants and
     /// receives every held pointer move and the release, wherever the pointer goes. It does not
     /// bubble.

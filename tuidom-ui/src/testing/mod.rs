@@ -119,6 +119,11 @@ impl Harness {
         self.act(|rt| rt.simulate_click(x, y));
     }
 
+    /// Move the pointer to `(x, y)` with no button held.
+    pub fn hover(&mut self, x: i32, y: i32) {
+        self.act(|rt| rt.simulate_mouse_move(x, y));
+    }
+
     /// Press the left button at `from`, move to each of `through` in turn with it held, and
     /// release at the last point, settling after every step so each move sees the layout the
     /// previous one produced.
