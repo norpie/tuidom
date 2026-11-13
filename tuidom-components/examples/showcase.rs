@@ -341,14 +341,14 @@ fn navigation(chosen: Signal<String>) -> View {
     view! {
         box {
             style: section(),
-            box {
-                MenuBar {
-                    menus: menus(),
-                    on_select: move |(menu, item): (usize, usize)| {
-                        let menu = &menus()[menu];
-                        chosen.set(format!("{} › {}", menu.label, menu.items[item].label));
-                    },
+            MenuBar {
+                menus: menus(),
+                on_select: move |(menu, item): (usize, usize)| {
+                    let menu = &menus()[menu];
+                    chosen.set(format!("{} › {}", menu.label, menu.items[item].label));
                 },
+            },
+            box {
                 Menu {
                     label: "Secondary".to_string(),
                     items: file_items(),
