@@ -20,6 +20,13 @@ pub(crate) fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
     })
 }
 
+/// As [`lines`], plus the empty line after a trailing newline, or the one line of empty
+/// text, since an Input's cursor can sit there.
+pub(crate) fn input_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let last = (text.is_empty() || text.ends_with('\n')).then_some((text.len(), ""));
+    lines(text).chain(last)
+}
+
 /// One line of text as it is laid out in cells.
 ///
 /// Offsets are bytes into the line as stored; columns count cells from the line's left edge.
@@ -70,6 +77,17 @@ impl<'a> VisualLine<'a> {
                 Some(placement)
             })
             .filter(|placement| placement.width > 0)
+    }
+
+    /// The column a cursor at `offset` is drawn in: the start of the glyph there, or the
+    /// cell after the line's last glyph.
+    pub(crate) fn column_of(&self, offset: usize) -> i32 {
+        self.placements()
+            .take_while(|placement| placement.offset < offset)
+            .last()
+            .map_or(0, |placement| {
+                placement.column.saturating_add(placement.width)
+            })
     }
 
     /// The offset under `column`. A column inside a wide glyph maps to that glyph. A column
@@ -145,6 +163,16 @@ mod tests {
     }
 
     #[test]
+    fn a_cursor_column_is_the_width_before_it() {
+        let line = VisualLine::new("a中b");
+        assert_eq!(line.column_of(0), 0);
+        assert_eq!(line.column_of(1), 1);
+        assert_eq!(line.column_of(4), 3);
+        assert_eq!(line.column_of(5), 4);
+        assert_eq!(VisualLine::new("").column_of(0), 0);
+    }
+
+    #[test]
     fn a_column_inside_a_wide_glyph_maps_to_that_glyph() {
         let line = VisualLine::new("a中b");
         assert_eq!(line.offset_at(1), hit(1, 0));
@@ -191,5 +219,15 @@ mod tests {
             let std: Vec<_> = text.lines().collect();
             assert_eq!(ours, std, "{text:?}");
         }
+    }
+
+    #[test]
+    fn input_lines_keep_the_line_after_a_trailing_newline() {
+        assert_eq!(input_lines("").collect::<Vec<_>>(), vec![(0, "")]);
+        assert_eq!(
+            input_lines("a\n").collect::<Vec<_>>(),
+            vec![(0, "a"), (2, "")]
+        );
+        assert_eq!(input_lines("a").collect::<Vec<_>>(), vec![(0, "a")]);
     }
 }

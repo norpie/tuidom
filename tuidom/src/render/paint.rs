@@ -4,26 +4,22 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
-
 use crate::canvas::CanvasBuffer;
 use crate::document::Document;
+use crate::document::input::input_cursor_position;
 use crate::document::selection::value_to_display_offset;
 use crate::document::window::CursorBlink;
 use crate::id::{NodeId, NodeMap};
 use crate::image::kitty::KittyShown;
 use crate::image::{ImageDrawing, ImageFitting, PlacedImage, fit_image, placeholder};
-use crate::node::{
-    LayoutRect, NodeKindView, input_display_content, input_scrolled_display_content,
-};
+use crate::node::{LayoutRect, NodeKindView, input_display_content};
 use crate::paint_order::{PaintEntry, ScrollbarPaint, paint_order};
 use crate::performance::{LargestFillProfile, PaintProfile};
 use crate::render::RenderCursor;
 use crate::render::grid::{Cell, CellAttrs, CellContent, ClipRect, Glyph, Grid, GridRect};
 use crate::style::color::{Rgb, RgbCache};
 use crate::style::{CursorShape, ResolvedColor};
-use crate::text::{VisualLine, lines};
+use crate::text::{VisualLine, input_lines, lines};
 
 /// Base cell state used to clear a frame before painting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -295,7 +291,7 @@ fn paint_entry(
         }
 
         NodeKindView::Text { content } => {
-            paint_text(grid, node, fg_rgb, alpha, content, profile);
+            paint_text(grid, node, fg_rgb, alpha, content, (0, 0), profile);
             if let Some(range) = selected {
                 paint_text_selection(grid, node, content, range, rgb_cache, profile);
             }
@@ -306,7 +302,7 @@ fn paint_entry(
             frames, current, ..
         } => {
             if let Some(content) = frames.get(*current) {
-                paint_text(grid, node, fg_rgb, alpha, content, profile);
+                paint_text(grid, node, fg_rgb, alpha, content, (0, 0), profile);
             }
             None
         }
@@ -322,11 +318,11 @@ fn paint_entry(
         } => {
             let input_format_start = profile.enabled.then(Instant::now);
             let content = input_display_content(value, *multiline, *mask);
-            let visible_content = input_scrolled_display_content(&content, *scroll_x, *scroll_y);
             if let Some(start) = input_format_start {
                 profile.input_format_time += start.elapsed();
             }
-            paint_text(grid, node, fg_rgb, alpha, &visible_content, profile);
+            let scroll = (*scroll_x, *scroll_y);
+            paint_text(grid, node, fg_rgb, alpha, &content, scroll, profile);
             // The selection highlight is gated on focus like the cursor: an input's
             // selection is editing state, meaningful while the input is being edited.
             if focus.node == Some(node.id)
@@ -455,17 +451,19 @@ fn paint_text(
     fg_rgb: Rgb,
     alpha: f64,
     content: &str,
+    scroll: (u16, u16),
     profile: &mut PaintProfile,
 ) {
     let content_rect = node.layout.content_rect(&node.resolved);
     let text_start = profile.enabled.then(Instant::now);
-    let glyphs = grid.write_text_clipped(
+    let glyphs = grid.write_text_scrolled(
         GridRect {
             x: content_rect.x,
             y: content_rect.y,
             width: content_rect.width,
             height: content_rect.height,
         },
+        scroll,
         content,
         Some(fg_rgb),
         alpha,
@@ -761,19 +759,17 @@ fn paint_input_selection(
         _ => (0, 0),
     };
 
-    let mut line_start = 0usize;
-    for (index, line) in display.split('\n').enumerate() {
+    for (index, (line_start, line)) in input_lines(display).enumerate() {
         let row = index as i32 - scroll_y;
         if row >= i32::from(rect.height) {
             break;
         }
-        let line_end = line_start + line.len();
-        if row >= 0
-            && let (line_from, line_to) = (from.max(line_start), to.min(line_end))
-            && line_from < line_to
-            && let Some((col_start, col_end)) =
-                selected_cell_span(line, line_start, line_from, line_to)
-        {
+        let line_from = from.saturating_sub(line_start);
+        let line_to = to.saturating_sub(line_start).min(line.len());
+        if row < 0 || line_from >= line_to {
+            continue;
+        }
+        for (col_start, col_end) in VisualLine::new(line).selected_runs(line_from, line_to) {
             let col_start = (col_start - scroll_x).max(0);
             let col_end = (col_end - scroll_x).min(i32::from(rect.width));
             if col_start < col_end {
@@ -787,28 +783,7 @@ fn paint_input_selection(
                 );
             }
         }
-        line_start = line_end + 1;
     }
-}
-
-/// The cell columns a selected byte range covers on one line, relative to the line's
-/// first cell. `None` when the range covers no visible glyph.
-fn selected_cell_span(line: &str, line_start: usize, from: usize, to: usize) -> Option<(i32, i32)> {
-    let mut col = 0i32;
-    let mut span: Option<(i32, i32)> = None;
-    for (offset, grapheme) in line.grapheme_indices(true) {
-        let width = UnicodeWidthStr::width(grapheme).min(2) as i32;
-        if width == 0 {
-            continue;
-        }
-        let absolute = line_start + offset;
-        if absolute >= from && absolute < to {
-            let start = span.map_or(col, |(start, _)| start);
-            span = Some((start, col + width));
-        }
-        col += width;
-    }
-    span
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -1095,10 +1070,9 @@ fn input_cursor_metadata(
         return None;
     }
 
-    let cursor = clamp_to_grapheme_boundary(input.value, input.cursor);
-    let position = input_cursor_position(input.value, cursor, input.multiline, input.mask);
-    let x = position.x - i32::from(input.scroll_x);
-    let y = position.y - i32::from(input.scroll_y);
+    let position = input_cursor_position(input.value, input.cursor, input.multiline, input.mask);
+    let x = i32::from(position.x) - i32::from(input.scroll_x);
+    let y = i32::from(position.y) - i32::from(input.scroll_y);
     let input_clipped =
         x < 0 || y < 0 || y >= i32::from(content_rect.height) || x >= i32::from(content_rect.width);
 
@@ -1140,41 +1114,6 @@ fn invert_cursor_cell(grid: &mut Grid, x: i32, y: i32, cursor_color: Rgb) {
     let bg = cell.bg;
     cell.fg = bg;
     cell.bg = fg.or(Some(cursor_color));
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct CursorPosition {
-    x: i32,
-    y: i32,
-}
-
-fn input_cursor_position(
-    value: &str,
-    cursor: usize,
-    multiline: bool,
-    mask: Option<char>,
-) -> CursorPosition {
-    let prefix = input_display_content(&value[..cursor], multiline, mask);
-    let y = if prefix.is_empty() {
-        0
-    } else {
-        prefix.matches('\n').count() as i32
-    };
-    let x = UnicodeWidthStr::width(prefix.rsplit('\n').next().unwrap_or("")) as i32;
-    CursorPosition { x, y }
-}
-
-fn clamp_to_grapheme_boundary(content: &str, offset: usize) -> usize {
-    if offset >= content.len() {
-        return content.len();
-    }
-
-    content
-        .grapheme_indices(true)
-        .map(|(index, _)| index)
-        .take_while(|index| *index <= offset)
-        .last()
-        .unwrap_or(0)
 }
 
 #[cfg(test)]

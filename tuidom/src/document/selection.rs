@@ -11,9 +11,9 @@ use crate::document::input::clamp_to_grapheme_boundary;
 use crate::event::{KeyCode, KeyModifiers, SelectionChangeEvent};
 use crate::id::NodeId;
 use crate::lock;
-use crate::node::{NodeKind, NodeKindView};
+use crate::node::{NodeKind, NodeKindView, input_display_content};
 use crate::paint_order::{PaintEntry, paint_order};
-use crate::text::{VisualLine, lines};
+use crate::text::{VisualLine, input_lines, lines};
 
 /// A position in a document selection: a Text node plus a byte offset into its content.
 ///
@@ -518,27 +518,14 @@ impl Document {
             .map(|layout| layout.rect)?
             .content_rect(&self.resolved_style(node).ok()?);
 
-        let display = crate::node::input_display_content(&value, multiline, mask);
-        let lines: Vec<&str> = display.split('\n').collect();
+        let display = input_display_content(&value, multiline, mask);
+        let lines: Vec<(usize, &str)> = input_lines(&display).collect();
         let line_index =
             ((y - rect.y).max(0) as usize + scroll_y as usize).min(lines.len().saturating_sub(1));
-        let line = lines[line_index];
-        let line_start: usize = lines[..line_index].iter().map(|line| line.len() + 1).sum();
+        let (line_start, line) = *lines.get(line_index)?;
 
         let target_col = i32::from(scroll_x) + (x - rect.x).max(0);
-        let mut col = 0i32;
-        let mut offset_in_line = line.len();
-        for (offset, grapheme) in line.grapheme_indices(true) {
-            let width = unicode_width::UnicodeWidthStr::width(grapheme).min(2) as i32;
-            if width == 0 {
-                continue;
-            }
-            if target_col < col + width {
-                offset_in_line = offset;
-                break;
-            }
-            col += width;
-        }
+        let offset_in_line = VisualLine::new(line).offset_at(target_col).offset;
 
         Some(display_to_value_offset(
             &value,

@@ -4,11 +4,12 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::document::Document;
-use crate::document::selection::display_to_value_offset;
+use crate::document::selection::{display_to_value_offset, value_to_display_offset};
 use crate::error::{Result, TuidomError};
 use crate::event::{InputEvent, KeyCode, KeyModifiers};
 use crate::id::NodeId;
-use crate::node::{InputState, NodeKind};
+use crate::node::{InputState, NodeKind, input_display_content};
+use crate::text::{VisualLine, input_lines};
 
 impl Document {
     /// Return an input node's stored value.
@@ -569,9 +570,9 @@ fn vertical_target(state: &mut InputState, rows: i64) -> Option<usize> {
         return None;
     }
 
-    let display = crate::node::input_display_content(&state.content, true, state.mask);
-    let lines: Vec<&str> = display.split('\n').collect();
-    let position = input_cursor_position(state);
+    let display = input_display_content(&state.content, true, state.mask);
+    let lines: Vec<(usize, &str)> = input_lines(&display).collect();
+    let position = input_cursor_position(&state.content, state.cursor, true, state.mask);
 
     let target_line = i64::from(position.y).saturating_add(rows);
     let target_line = target_line.clamp(0, (lines.len() as i64).saturating_sub(1)) as usize;
@@ -584,31 +585,13 @@ fn vertical_target(state: &mut InputState, rows: i64) -> Option<usize> {
     let column = state.goal_column.unwrap_or(position.x);
     state.goal_column = Some(column);
 
-    let line = lines.get(target_line)?;
-    let line_start: usize = lines.get(..target_line)?.iter().map(|l| l.len() + 1).sum();
+    let (line_start, line) = *lines.get(target_line)?;
+    let offset = VisualLine::new(line).offset_at(i32::from(column)).offset;
     Some(display_to_value_offset(
         &state.content,
         &display,
-        line_start + column_offset_in_line(line, column),
+        line_start + offset,
     ))
-}
-
-/// The byte offset into a display line at `column` cells, clamped to the line's end.
-fn column_offset_in_line(line: &str, column: u16) -> usize {
-    let mut col = 0u16;
-    for (offset, grapheme) in line.grapheme_indices(true) {
-        let width = UnicodeWidthStr::width(grapheme).min(2) as u16;
-        if width == 0 {
-            continue;
-        }
-        // A wide glyph straddling the goal column counts as containing it, so a run of
-        // vertical motion cannot land between a glyph's two cells.
-        if column < col + width {
-            return offset;
-        }
-        col += width;
-    }
-    line.len()
 }
 
 struct InputEdit {
@@ -733,7 +716,7 @@ fn delete_selection_or_next_grapheme(state: &mut InputState) -> bool {
 }
 
 fn keep_cursor_visible(state: &mut InputState, width: u16, height: u16) {
-    let position = input_cursor_position(state);
+    let position = input_cursor_position(&state.content, state.cursor, state.multiline, state.mask);
 
     if position.x < state.scroll_x {
         state.scroll_x = position.x;
@@ -760,22 +743,36 @@ fn keep_cursor_visible(state: &mut InputState, width: u16, height: u16) {
     }
 }
 
+/// Where an Input's cursor is drawn in its display content, before the input scrolls: the
+/// display row and column, and how many cells the glyph under it takes.
 #[derive(Debug, Clone, Copy)]
-struct InputCursorPosition {
-    x: u16,
-    y: u16,
-    width: u8,
+pub(crate) struct InputCursorPosition {
+    pub(crate) x: u16,
+    pub(crate) y: u16,
+    pub(crate) width: u8,
 }
 
-fn input_cursor_position(state: &InputState) -> InputCursorPosition {
-    let cursor = clamp_to_grapheme_boundary(&state.content, state.cursor);
-    let prefix =
-        crate::node::input_display_content(&state.content[..cursor], state.multiline, state.mask);
-    let y = prefix.matches('\n').count().min(u16::MAX as usize) as u16;
-    let x = UnicodeWidthStr::width(prefix.rsplit('\n').next().unwrap_or("")).min(u16::MAX as usize)
-        as u16;
-    let width = cursor_grapheme_width(&state.content[cursor..], state.multiline, state.mask);
-    InputCursorPosition { x, y, width }
+pub(crate) fn input_cursor_position(
+    value: &str,
+    cursor: usize,
+    multiline: bool,
+    mask: Option<char>,
+) -> InputCursorPosition {
+    let cursor = clamp_to_grapheme_boundary(value, cursor);
+    let display = input_display_content(value, multiline, mask);
+    let offset = value_to_display_offset(value, &display, cursor);
+    let (y, (line_start, line)) = input_lines(&display)
+        .enumerate()
+        .take_while(|(_, (start, _))| *start <= offset)
+        .last()
+        .unwrap_or((0, (0, "")));
+    let x = VisualLine::new(line).column_of(offset - line_start);
+    let width = cursor_grapheme_width(&value[cursor..], multiline, mask);
+    InputCursorPosition {
+        x: u16::try_from(x.max(0)).unwrap_or(u16::MAX),
+        y: u16::try_from(y).unwrap_or(u16::MAX),
+        width,
+    }
 }
 
 fn cursor_grapheme_width(suffix: &str, multiline: bool, mask: Option<char>) -> u8 {

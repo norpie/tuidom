@@ -2668,6 +2668,35 @@ fn single_line_input_scroll_keeps_cursor_visible() {
 }
 
 #[test]
+fn a_wide_glyph_cut_by_input_scroll_leaves_the_rest_in_place() {
+    let doc = Document::new().unwrap();
+    let input = doc.create_input("a中b").unwrap();
+    doc.append_child(doc.root(), input).unwrap();
+    let mut style = Style::new();
+    style.width(Length::Cells(3));
+    doc.set_style(input, &style).unwrap();
+    doc.focus(input).unwrap();
+
+    let mut runtime = HeadlessRuntime::new(doc, 8, 2);
+    runtime.render().unwrap();
+    runtime
+        .document()
+        .set_input_cursor(input, "a中b".len())
+        .unwrap();
+    runtime.render().unwrap();
+
+    // Scrolled two cells, so 中 is cut in half: its visible half stays blank, and b keeps
+    // its own column.
+    assert_eq!(runtime.get_cell(0, 0).unwrap().text, " ");
+    assert_eq!(runtime.get_cell(1, 0).unwrap().text, "b");
+    let cursor = runtime.cursor().unwrap();
+    assert_eq!((cursor.x, cursor.y), (2, 0));
+
+    runtime.simulate_click(1, 0);
+    assert_eq!(runtime.document().input_cursor(input).unwrap(), "a中".len());
+}
+
+#[test]
 fn multiline_input_scroll_keeps_cursor_visible() {
     let doc = Document::new().unwrap();
     let input = doc.create_input("a\nb\nc\nd").unwrap();

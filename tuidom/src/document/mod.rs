@@ -33,7 +33,7 @@ mod events;
 mod focus;
 mod focus_context;
 mod image;
-mod input;
+pub(crate) mod input;
 mod layout;
 mod pseudo;
 mod runtime;

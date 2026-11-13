@@ -776,6 +776,21 @@ impl Grid {
         alpha: f64,
         attrs: CellAttrs,
     ) -> usize {
+        self.write_text_scrolled(rect, (0, 0), text, fg, alpha, attrs)
+    }
+
+    /// As [`Grid::write_text_clipped`], with the text scrolled by `scroll` cells: lines
+    /// above `scroll.1` are skipped, and each line starts `scroll.0` columns left of the
+    /// region, cut at its edge.
+    pub fn write_text_scrolled(
+        &mut self,
+        rect: GridRect,
+        scroll: (u16, u16),
+        text: &str,
+        fg: Option<Rgb>,
+        alpha: f64,
+        attrs: CellAttrs,
+    ) -> usize {
         if rect.width == 0 || rect.height == 0 {
             return 0;
         }
@@ -795,7 +810,11 @@ impl Grid {
         }
 
         let mut glyphs = 0;
-        for (line_index, (_, line)) in lines(text).take(rect.height as usize).enumerate() {
+        let x = rect.x.saturating_sub(i32::from(scroll.0));
+        let visible = lines(text)
+            .skip(usize::from(scroll.1))
+            .take(rect.height as usize);
+        for (line_index, (_, line)) in visible.enumerate() {
             let y = i64::from(rect.y) + line_index as i64;
             if y < bound_top {
                 continue;
@@ -804,7 +823,7 @@ impl Grid {
                 break;
             }
             glyphs += self.write_text_line_clipped(
-                rect.x,
+                x,
                 y as usize,
                 clip_left,
                 clip_right,
