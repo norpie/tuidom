@@ -624,8 +624,9 @@ What stays true here regardless of the macro:
 - [x] Inputs: `TextInput`, `Checkbox`, `RadioGroup`, `Select`, `Slider`
 - [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `Scrollable`
 - [x] Feedback: `Spinner`, `ProgressBar`, `Toaster` and toasts, `Tooltip`
-- [x] Navigation: `Menu` with hints, disabled items and separators; `StatusBar` and `KeyHint`
-  - [ ] A menu bar moving between menus from the keyboard
+- [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `StatusBar` and
+      `KeyHint`
+  - [x] A menu bar moving between menus from the keyboard and pointer
 - [x] Data: `List`, `Tree` and `Table`, virtualized
   - [x] `Table` cells update when a signal they read changes
   - [x] `Table` windows its columns as well as its rows

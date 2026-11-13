@@ -299,9 +299,27 @@ fn file_items() -> Vec<MenuItem> {
 view! { Menu { label: "File".to_string(), items: file_items(), on_select: move |i: usize| run(i) } }
 ```
 
-A row of menus is a menu bar. `StatusBar` is a bar in `--muted` with a `left` and a `right`
-slot, and `KeyHint` draws a key and what it does. The bar does not pin itself, so make it the
-last child of a full-height column.
+`MenuBar` puts several menus in a row and moves between them. Each `MenuBarMenu` is a label and
+its items, and one `on_select` reports the menu's index and the item's:
+
+```rust
+let menus = vec![
+    MenuBarMenu::new("File", file_items()),
+    MenuBarMenu::new("Help", vec![MenuItem::new("Keys")]).disabled(),
+];
+
+view! { MenuBar { menus: menus, on_select: move |(menu, item): (usize, usize)| run(menu, item) } }
+```
+
+The bar is one tab stop. Left and Right move between its triggers, and Down, Enter or Space opens
+one. While a menu is open, Left and Right open its neighbour instead, and so does hovering or
+pressing another trigger, as in a desktop menu bar. A disabled menu, or one with no items, is
+skipped. The pointer half rests on the engine's
+[hover outside](focus-and-selection.md#a-hover-outside-the-context): the open list traps focus, so
+the other triggers are inert and only hear the pointer through it.
+
+`StatusBar` is a bar in `--muted` with a `left` and a `right` slot, and `KeyHint` draws a key
+and what it does. The bar does not pin itself, so make it the last child of a full-height column.
 
 ### Data
 
