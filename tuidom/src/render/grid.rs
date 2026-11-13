@@ -58,6 +58,16 @@ impl Glyph {
         }
     }
 
+    /// A single ASCII byte, built whole rather than copied in. Copying a cluster of
+    /// unknown length into the inline array compiles to a `memcpy` call, and reading
+    /// the glyph back right after stalls on it; text is mostly ASCII, so this is the
+    /// path nearly every glyph takes.
+    pub fn ascii(byte: u8) -> Self {
+        let mut bytes = [0u8; GLYPH_INLINE_BYTES];
+        bytes[0] = byte;
+        Self::Inline { len: 1, bytes }
+    }
+
     /// The cluster's text.
     pub fn as_str(&self) -> &str {
         match self {
@@ -317,6 +327,8 @@ fn blend_fg(
     match (dst, src) {
         (None, None) => None,
         (_, Some(s)) if effective_alpha(s, opacity) <= 0.0 => dst,
+        // What the blend below lands on at full alpha, without the float math per glyph.
+        (_, Some(s)) if effective_alpha(s, opacity) >= 1.0 => Some(s),
         (None, Some(s)) => Some(lerp_rgb(
             cell_bg.unwrap_or(default_bg),
             s,
@@ -380,6 +392,13 @@ fn clamp_alpha(alpha: f64) -> f64 {
     } else {
         alpha.clamp(0.0, 1.0)
     }
+}
+
+/// Whether the byte at `at` is printable ASCII standing as a grapheme of its own: one cell
+/// wide, and followed by nothing a grapheme can extend with, since every combining mark,
+/// joiner and spacing mark lies outside ASCII.
+fn is_lone_printable_ascii(bytes: &[u8], at: usize) -> bool {
+    (0x20..=0x7E).contains(&bytes[at]) && bytes.get(at + 1).is_none_or(u8::is_ascii)
 }
 
 /// Horizontal cell span touched in one grid row.
@@ -807,14 +826,29 @@ impl Grid {
             return 0;
         }
 
+        let bytes = text.as_bytes();
         let mut col = i64::from(x);
         let mut glyphs = 0;
+        let mut at = 0;
 
-        for grapheme in text.graphemes(true) {
-            let width = UnicodeWidthStr::width(grapheme).min(2) as i64;
-            if width == 0 {
-                continue;
-            }
+        while at < bytes.len() {
+            let start = at;
+            let (glyph, width) = if is_lone_printable_ascii(bytes, at) {
+                at += 1;
+                (Glyph::ascii(bytes[start]), 1)
+            } else {
+                // Each step here takes a whole grapheme, so segmentation always restarts
+                // at a boundary of the full line.
+                let Some(grapheme) = text[start..].graphemes(true).next() else {
+                    break;
+                };
+                at += grapheme.len();
+                let width = UnicodeWidthStr::width(grapheme).min(2) as i64;
+                if width == 0 {
+                    continue;
+                }
+                (Glyph::new(grapheme), width)
+            };
 
             let next_col = col + width;
             if next_col <= clip_left {
@@ -829,7 +863,7 @@ impl Grid {
                 break;
             }
 
-            self.write_glyph(row, col as usize, grapheme, width as u8, fg, alpha, attrs);
+            self.write_glyph(row, col as usize, glyph, width as u8, fg, alpha, attrs);
             self.touch_span(row, col as usize, next_col as usize);
             glyphs += 1;
             col = next_col;
@@ -884,7 +918,7 @@ impl Grid {
         if clamp_alpha(alpha) <= 0.0 {
             return false;
         }
-        self.write_glyph(row, col, text.as_str(), *width, fg, alpha, attrs);
+        self.write_glyph(row, col, text.clone(), *width, fg, alpha, attrs);
         self.touch_span(row, col, col + usize::from(*width));
         true
     }
@@ -1066,7 +1100,8 @@ impl Grid {
 
         let (row, col) = (row as usize, col as usize);
         let mut text = [0u8; 4];
-        self.write_glyph(row, col, glyph.encode_utf8(&mut text), 1, fg, alpha, attrs);
+        let glyph = Glyph::new(glyph.encode_utf8(&mut text));
+        self.write_glyph(row, col, glyph, 1, fg, alpha, attrs);
         self.touch_span(row, col, col + 1);
         1
     }
@@ -1231,25 +1266,24 @@ impl Grid {
         &mut self,
         row: usize,
         col: usize,
-        text: &str,
+        text: Glyph,
         width: u8,
         fg: Option<Rgb>,
         alpha: f64,
         attrs: CellAttrs,
     ) {
+        // Read before clearing, since a load overlapping the clear's stores to this cell
+        // stalls. The clear leaves the background alone and the foreground unset.
+        let bg = self.cells[row][col].bg;
         self.clear_text_span_at(row, col);
         if width == 2 {
             self.clear_text_span_at(row, col + 1);
         }
 
-        let dst = &self.cells[row][col];
         let glyph_cell = Cell {
-            content: CellContent::Glyph {
-                text: Glyph::new(text),
-                width,
-            },
-            fg: blend_fg(dst.fg, fg, alpha, dst.bg, self.default_bg),
-            bg: dst.bg,
+            content: CellContent::Glyph { text, width },
+            fg: blend_fg(None, fg, alpha, bg, self.default_bg),
+            bg,
             attrs,
         };
         self.cells[row][col] = glyph_cell;
@@ -1266,7 +1300,7 @@ impl Grid {
             return;
         }
 
-        match self.cells[row][col].content.clone() {
+        match self.cells[row][col].content {
             CellContent::Glyph { width: 2, .. } => {
                 self.clear_one_cell_text(row, col);
                 if col + 1 < self.width as usize {
@@ -1657,6 +1691,87 @@ mod tests {
             CellAttrs::default(),
         );
         assert_eq!(row_text(&grid, 0), "ab   ");
+    }
+
+    fn glyphs(grid: &Grid, row: usize) -> Vec<(String, u8)> {
+        grid.cells[row]
+            .iter()
+            .filter_map(|cell| match &cell.content {
+                CellContent::Glyph { text, width } => Some((text.as_str().to_string(), *width)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn write_line(grid: &mut Grid, x: i32, width: u16, text: &str) {
+        let rect = GridRect {
+            x,
+            y: 0,
+            width,
+            height: 1,
+        };
+        let white = Some(rgb(255, 255, 255));
+        grid.write_text_clipped(rect, text, white, 1.0, CellAttrs::default());
+    }
+
+    /// The ASCII fast path skips segmentation, so every line must come out as segmenting
+    /// the whole line would have placed it: one cell per grapheme, by its width, with
+    /// zero-width graphemes dropped.
+    #[test]
+    fn text_is_placed_as_whole_line_segmentation_places_it() {
+        for text in [
+            "plain ascii text",
+            "x世y and 👍 between",
+            "ae\u{301}b",
+            "e\u{301}\u{302}z",
+            "ascii then é",
+            "👨\u{200d}👩\u{200d}👧 family",
+            "🇸🇪🇫🇮 flags",
+            "tab\there",
+            "bell\x07!",
+            "del\x7fend",
+            "a\rb",
+            "ﾊﾝｶｸ half width",
+        ] {
+            let mut grid = Grid::new(60, 1);
+            write_line(&mut grid, 0, 60, text);
+            let expected: Vec<(String, u8)> = text
+                .graphemes(true)
+                .filter_map(|grapheme| {
+                    let width = UnicodeWidthStr::width(grapheme).min(2) as u8;
+                    (width > 0).then(|| (grapheme.to_string(), width))
+                })
+                .collect();
+            assert_eq!(glyphs(&grid, 0), expected, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn an_ascii_letter_keeps_the_combining_mark_after_it() {
+        let mut grid = Grid::new(4, 1);
+        write_line(&mut grid, 0, 4, "ae\u{301}b");
+        assert_eq!(
+            glyphs(&grid, 0),
+            [("a", 1), ("e\u{301}", 1), ("b", 1)].map(|(text, width)| (text.to_string(), width))
+        );
+        assert_eq!(row_text(&grid, 0), "ae\u{301}b ");
+    }
+
+    #[test]
+    fn ascii_runs_sit_beside_wide_glyphs() {
+        let mut grid = Grid::new(8, 1);
+        write_line(&mut grid, 0, 8, "a世b👍c");
+        assert_eq!(row_text(&grid, 0), "a世b👍c ");
+        assert!(grid.cells[0][2].is_wide_continuation());
+        assert!(grid.cells[0][5].is_wide_continuation());
+    }
+
+    #[test]
+    fn an_ascii_run_is_clipped_at_both_edges() {
+        let mut grid = Grid::new(6, 1);
+        grid.set_clip(ClipRect::UNBOUNDED.bound_x(1, 5));
+        write_line(&mut grid, -2, 10, "abcdefghij");
+        assert_eq!(row_text(&grid, 0), " defg ");
     }
 
     #[test]
