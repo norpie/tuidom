@@ -144,6 +144,7 @@ impl Document {
                 animation_frame_interval: RwLock::new(Some(DEFAULT_ANIMATION_FRAME_INTERVAL)),
                 manual_now: Mutex::new(None),
                 layout: Mutex::new(LayoutEngine::new()),
+                layout_scratch: Mutex::default(),
                 layout_snapshot: RwLock::new(NodeMap::default()),
                 reported_sizes: Mutex::new(NodeMap::default()),
                 half_block_images: Mutex::new(NodeMap::default()),

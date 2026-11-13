@@ -15,7 +15,7 @@ use crate::document::window::WindowFocus;
 use crate::event::{FocusKeys, Listener, ScrollKeys, TargetedEventKind};
 use crate::id::{NodeId, NodeMap, NodeSet};
 use crate::image::{HalfBlockImage, ImageProtocol, NumberedImage};
-use crate::layout::LayoutEngine;
+use crate::layout::{LayoutEngine, LayoutScratch};
 use crate::node::{NodeData, NodeLayout, ScrollOffset};
 use crate::performance::{EventCounters, PerformanceState, StyleCounters};
 use crate::runtime_event::Queued;
@@ -278,6 +278,10 @@ pub(crate) struct DocumentInner {
 
     /// Persistent taffy layout engine and DOM-to-layout-node mapping.
     pub layout: Mutex<LayoutEngine>,
+
+    /// What a layout pass builds, kept for the next pass to reuse. Locked before
+    /// [`Self::layout`].
+    pub layout_scratch: Mutex<LayoutScratch>,
 
     /// Latest published layout snapshot, updated atomically after layout computation.
     pub layout_snapshot: RwLock<NodeMap<NodeLayout>>,

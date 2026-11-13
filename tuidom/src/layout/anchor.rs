@@ -5,13 +5,14 @@
 //! scrolling added back, so paint's usual translation lands the node beside the anchor, and
 //! every reader of the snapshot sees it there without knowing about anchoring.
 
+use std::collections::HashSet;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::document::Document;
 use crate::error::Result;
 use crate::id::{NodeId, NodeMap};
+use crate::layout::VisibleTree;
 use crate::node::{LayoutRect, NodeLayout, ScrollOffset};
 use crate::paint_order::DrawContext;
 use crate::style::resolution::ResolvedStyle;
@@ -80,7 +81,7 @@ impl Anchoring {
     pub(super) fn place(
         &self,
         layouts: &mut NodeMap<NodeLayout>,
-        children: &HashMap<NodeId, Vec<NodeId>>,
+        tree: &VisibleTree,
         offsets: &NodeMap<ScrollOffset>,
         screen: (u16, u16),
     ) {
@@ -94,7 +95,7 @@ impl Anchoring {
                 .collect(),
             states: vec![State::Pending; self.nodes.len()],
             layouts,
-            children,
+            tree,
             offsets,
             screen,
         };
@@ -127,7 +128,7 @@ struct Placement<'a> {
     index: NodeMap<usize>,
     states: Vec<State>,
     layouts: &'a mut NodeMap<NodeLayout>,
-    children: &'a HashMap<NodeId, Vec<NodeId>>,
+    tree: &'a VisibleTree,
     offsets: &'a NodeMap<ScrollOffset>,
     screen: (u16, u16),
 }
@@ -229,7 +230,7 @@ impl Placement<'_> {
                     ..layout.rect
                 };
             }
-            stack.extend(self.children.get(&id).into_iter().flatten());
+            stack.extend(self.tree.children(id));
         }
     }
 
@@ -237,7 +238,7 @@ impl Placement<'_> {
         let mut stack = vec![node];
         while let Some(id) = stack.pop() {
             self.layouts.remove(&id);
-            stack.extend(self.children.get(&id).into_iter().flatten());
+            stack.extend(self.tree.children(id));
         }
     }
 }

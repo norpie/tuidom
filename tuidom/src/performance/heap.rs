@@ -189,6 +189,7 @@ mod tests {
 
     use super::*;
     use crate::headless::HeadlessRuntime;
+    use crate::lock;
     use crate::style::{FlexDirection, Length, Overflow, ScrollbarShow, Style};
     use crate::{Document, NodeId};
 
@@ -256,6 +257,45 @@ mod tests {
         runtime.render().unwrap();
         let frame = runtime.document().performance_snapshot().latest.unwrap();
         frame.allocations.unwrap()
+    }
+
+    /// What a relayout after one text change allocates, in three groups of `lines` lines, and
+    /// how much of that taffy allocated.
+    fn relayout_allocations(lines: usize) -> (u64, u64) {
+        let doc = Document::new().unwrap();
+        let mut changed = doc.root();
+        for _ in 0..3 {
+            let group = doc.create_box().unwrap();
+            let mut style = Style::new();
+            style.flex_direction(FlexDirection::Column);
+            doc.set_style(group, &style).unwrap();
+            for i in 0..lines {
+                changed = doc.create_text(format!("line {i}")).unwrap();
+                doc.append_child(group, changed).unwrap();
+            }
+            doc.append_child(doc.root(), group).unwrap();
+        }
+        let mut runtime = HeadlessRuntime::new(doc, 20, 20);
+        let total = second_frame_allocations(&mut runtime, |runtime| {
+            runtime.render().unwrap();
+            runtime
+                .document()
+                .set_text_content(changed, "changed")
+                .unwrap();
+        });
+        let taffy = lock::mutex(&runtime.document().inner.layout)
+            .taffy_allocations()
+            .unwrap();
+        (total, taffy.count)
+    }
+
+    #[test]
+    fn a_relayout_allocates_nothing_beyond_what_taffy_does() {
+        for lines in [4, 40] {
+            let (total, taffy) = relayout_allocations(lines);
+            assert!(taffy > 0, "{lines} lines: the frame relaid out");
+            assert_eq!(total, taffy, "{lines} lines");
+        }
     }
 
     #[test]

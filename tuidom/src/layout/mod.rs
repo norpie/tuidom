@@ -7,6 +7,7 @@
 mod anchor;
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use taffy::prelude::*;
@@ -18,6 +19,9 @@ use crate::id::NodeId;
 use crate::image::{ASSUMED_CELL_PIXELS, intrinsic_cells};
 use crate::lock;
 use crate::node::{LayoutRect, NodeKind, NodeLayout, ScrollOffset};
+#[cfg(test)]
+use crate::performance::Allocations;
+use crate::performance::count_allocations;
 use crate::style::resolution::ResolvedStyle;
 use crate::text::lines;
 use anchor::Anchoring;
@@ -53,6 +57,11 @@ pub(crate) struct LayoutEngine {
     has_anchored: bool,
     /// One cell's size in pixels, which images are measured by.
     cell_pixels: (u16, u16),
+    /// What taffy allocated during the last compute. Taffy builds its flexbox working vectors
+    /// fresh on every pass, so tests use this to separate its share of a relayout's
+    /// allocations from the engine's own.
+    #[cfg(test)]
+    taffy_allocations: Option<Allocations>,
 }
 
 // Taffy stores compact length values in tagged raw pointers, which prevents
@@ -79,7 +88,15 @@ impl LayoutEngine {
             last_dimensions: None,
             has_anchored: false,
             cell_pixels: ASSUMED_CELL_PIXELS,
+            #[cfg(test)]
+            taffy_allocations: None,
         }
+    }
+
+    /// What taffy allocated during the last compute.
+    #[cfg(test)]
+    pub(crate) fn taffy_allocations(&self) -> Option<Allocations> {
+        self.taffy_allocations
     }
 
     /// Whether a layout pass would produce anything the snapshot does not
@@ -221,10 +238,10 @@ impl LayoutEngine {
     fn compute(
         &mut self,
         root: NodeId,
-        visible_children: &HashMap<NodeId, Vec<NodeId>>,
-        screen_width: u16,
-        screen_height: u16,
-    ) -> Result<Vec<(NodeId, NodeLayout)>> {
+        tree: &VisibleTree,
+        (screen_width, screen_height): (u16, u16),
+        layouts: &mut Vec<(NodeId, NodeLayout)>,
+    ) -> Result<()> {
         let Some(&taffy_root) = self.mapping.get(&root) else {
             return Err(TuidomError::LayoutMappingMissing { id: root });
         };
@@ -235,28 +252,36 @@ impl LayoutEngine {
         };
 
         let cell = self.cell_pixels;
-        self.taffy.compute_layout_with_measure(
-            taffy_root,
-            available,
-            |known, available, _, context, style| {
-                measure_fn(known, available, context, style, cell)
-            },
-        )?;
+        // Counted for the tests alone; outside them the count costs an atomic load, and two
+        // thread-local reads when the counting allocator is installed.
+        let mut taffy_allocations = None;
+        count_allocations(&mut taffy_allocations, || {
+            self.taffy.compute_layout_with_measure(
+                taffy_root,
+                available,
+                |known, available, _, context, style| {
+                    measure_fn(known, available, context, style, cell)
+                },
+            )
+        })?;
+        #[cfg(test)]
+        {
+            self.taffy_allocations = taffy_allocations;
+        }
 
-        let mut layouts = Vec::new();
-        self.collect_absolute_layouts(root, visible_children, 0.0, 0.0, &mut layouts)?;
+        self.collect_absolute_layouts(root, tree, 0.0, 0.0, layouts)?;
 
         // Cleared only here: an error above leaves the engine dirty, so the next
         // frame retries rather than trusting a snapshot that was never produced.
         self.dirty = false;
         self.last_dimensions = Some((screen_width, screen_height));
-        Ok(layouts)
+        Ok(())
     }
 
     fn collect_absolute_layouts(
         &self,
         node_id: NodeId,
-        visible_children: &HashMap<NodeId, Vec<NodeId>>,
+        tree: &VisibleTree,
         parent_x: f32,
         parent_y: f32,
         out: &mut Vec<(NodeId, NodeLayout)>,
@@ -285,16 +310,8 @@ impl LayoutEngine {
             },
         ));
 
-        if let Some(children) = visible_children.get(&node_id) {
-            for child in children {
-                self.collect_absolute_layouts(
-                    *child,
-                    visible_children,
-                    absolute_x,
-                    absolute_y,
-                    out,
-                )?;
-            }
+        for &child in tree.children(node_id) {
+            self.collect_absolute_layouts(child, tree, absolute_x, absolute_y, out)?;
         }
 
         Ok(())
@@ -418,29 +435,27 @@ pub fn compute_layout(
         let _tree_guard = lock::rw_read(&doc.inner.tree_mutation);
         let root = doc.root();
 
-        let mut visible = HashSet::new();
-        let mut visible_children = HashMap::new();
-        let mut anchored = Vec::new();
-        collect_visible_tree(
-            doc,
-            root,
-            &mut visible,
-            &mut visible_children,
-            &mut anchored,
-        )?;
+        let mut scratch = lock::mutex(&doc.inner.layout_scratch);
+        scratch.clear();
+        let LayoutScratch {
+            visible,
+            tree,
+            anchored,
+            ids,
+            layouts,
+        } = &mut *scratch;
+        collect_visible_tree(doc, root, visible, tree, anchored, ids)?;
         span.record("nodes", visible.len());
-        let anchoring = Anchoring::collect(doc, &anchored, &visible)?;
+        let anchoring = Anchoring::collect(doc, anchored, visible)?;
 
         let mut engine = lock::mutex(&doc.inner.layout);
-        let layouts = if visible.contains(&root) {
-            engine.compute(root, &visible_children, screen_width, screen_height)?
-        } else {
-            Vec::new()
-        };
+        if visible.contains(&root) {
+            engine.compute(root, tree, (screen_width, screen_height), layouts)?;
+        }
 
         let mut layout_snapshot = lock::rw_write(&doc.inner.layout_snapshot);
         layout_snapshot.clear();
-        layout_snapshot.extend(layouts);
+        layout_snapshot.extend(layouts.drain(..));
 
         // A relayout can shrink content, so stored offsets are re-clamped here — otherwise a
         // stale offset would keep a container scrolled past content that no longer exists.
@@ -463,7 +478,7 @@ pub fn compute_layout(
         // After the re-clamp, so anchored nodes are placed with the offsets this frame draws.
         anchoring.place(
             &mut layout_snapshot,
-            &visible_children,
+            tree,
             &scroll_offsets,
             (screen_width, screen_height),
         );
@@ -473,12 +488,52 @@ pub fn compute_layout(
     Ok(reclamped)
 }
 
+/// The collections a layout pass builds, kept between passes so a relayout reuses their
+/// storage.
+#[derive(Debug, Default)]
+pub(crate) struct LayoutScratch {
+    visible: HashSet<NodeId>,
+    tree: VisibleTree,
+    anchored: Vec<NodeId>,
+    ids: Vec<NodeId>,
+    layouts: Vec<(NodeId, NodeLayout)>,
+}
+
+impl LayoutScratch {
+    fn clear(&mut self) {
+        self.visible.clear();
+        self.tree.ranges.clear();
+        self.tree.child_ids.clear();
+        self.anchored.clear();
+        self.layouts.clear();
+    }
+}
+
+/// Each visible node's visible children, held flat: one list of every child, and each node's
+/// range in it.
+#[derive(Debug, Default)]
+pub(crate) struct VisibleTree {
+    ranges: HashMap<NodeId, Range<usize>>,
+    child_ids: Vec<NodeId>,
+}
+
+impl VisibleTree {
+    /// The visible children of `node`, empty when it is not visible.
+    pub(crate) fn children(&self, node: NodeId) -> &[NodeId] {
+        self.ranges
+            .get(&node)
+            .and_then(|range| self.child_ids.get(range.clone()))
+            .unwrap_or(&[])
+    }
+}
+
 fn collect_visible_tree(
     doc: &Document,
     node_id: NodeId,
     visible: &mut HashSet<NodeId>,
-    visible_children: &mut HashMap<NodeId, Vec<NodeId>>,
+    tree: &mut VisibleTree,
     anchored: &mut Vec<NodeId>,
+    ids: &mut Vec<NodeId>,
 ) -> Result<()> {
     let resolved = doc.resolved_style_unlocked(node_id)?;
     if resolved.display == Display::None {
@@ -490,18 +545,21 @@ fn collect_visible_tree(
         anchored.push(node_id);
     }
 
-    let mut children = Vec::new();
-    for child in doc.get_children_unlocked(node_id) {
+    doc.children_into_unlocked(node_id, ids);
+    let start = tree.child_ids.len();
+    for &child in ids.iter() {
         let resolved = doc.resolved_style_unlocked(child)?;
         if resolved.display != Display::None {
-            children.push(child);
+            tree.child_ids.push(child);
         }
     }
+    let end = tree.child_ids.len();
+    tree.ranges.insert(node_id, start..end);
 
-    visible_children.insert(node_id, children.clone());
-
-    for child in children {
-        collect_visible_tree(doc, child, visible, visible_children, anchored)?;
+    // Walked by index, since each child pushes its own children after this range.
+    for index in start..end {
+        let child = tree.child_ids[index];
+        collect_visible_tree(doc, child, visible, tree, anchored, ids)?;
     }
 
     Ok(())
