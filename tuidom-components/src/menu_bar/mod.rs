@@ -2,7 +2,7 @@
 mod tests;
 
 use tuidom::event::KeyCode;
-use tuidom::style::{Color, EdgeInsets, Style};
+use tuidom::style::{AlignItems, Color, EdgeInsets, Style};
 use tuidom_ui::{Callback, View, component, derived, fragment, node_ref, state, view};
 
 use crate::menu::{MenuItem, rows};
@@ -118,6 +118,9 @@ pub fn MenuBar(
     let frame = derived(move || {
         let mut frame = Style::new();
         frame.selectable(false);
+        // A taller row would otherwise stretch the triggers, and the list anchors to a trigger's
+        // bottom edge.
+        frame.align_items(AlignItems::FlexStart);
         frame.merge(&style.get());
         frame
     });

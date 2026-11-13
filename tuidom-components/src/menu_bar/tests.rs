@@ -1,6 +1,6 @@
 use tuidom::NodeId;
 use tuidom::event::KeyCode;
-use tuidom::style::{FlexDirection, Style};
+use tuidom::style::{FlexDirection, Length, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
@@ -298,4 +298,26 @@ fn hovering_triggers_while_closed_only_moves_focus() {
     hover_text(&mut h, "Help");
     assert_eq!(h.document().focused(), Some(triggers[4]));
     assert!(list(&mut h).is_none());
+}
+
+#[test]
+fn a_bar_stretched_taller_keeps_its_triggers_one_row_and_opens_right_below_them() {
+    let mut h = Harness::new(30, 8, || {
+        install_theme(Theme::dark());
+        let mut tall = Style::new();
+        tall.height(Length::Cells(3));
+        view! {
+            box {
+                MenuBar { menus: menus() },
+                box { style: tall.clone(), text("|") },
+            }
+        }
+    });
+    let (x, y) = h.find_text("File").unwrap();
+    let doc = h.document();
+    let trigger = doc.get_parent(doc.node_at(x, y).unwrap()).unwrap();
+    assert_eq!(doc.screen_rect(trigger).unwrap().height, 1);
+    h.focus(trigger);
+    h.press(KeyCode::Down);
+    assert_eq!(h.find_text("Open").map(|(_, y)| y), Some(1));
 }
