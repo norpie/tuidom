@@ -22,8 +22,8 @@ use crate::layout::LayoutEngine;
 use crate::lock;
 use crate::node::{NodeData, NodeKind};
 use crate::performance::{
-    EventCounters, FrameMetrics, PerformanceDetail, PerformanceSnapshot, PerformanceState,
-    RenderMetrics, StyleCounters,
+    Allocations, EventCounters, FrameMetrics, PerformanceDetail, PerformanceSnapshot,
+    PerformanceState, RenderMetrics, StyleCounters,
 };
 use crate::style::Color;
 use crate::terminal::TerminalInfo;
@@ -489,13 +489,15 @@ impl Document {
     }
 
     /// Record rendering metrics for the public performance API. `input` is when the input the
-    /// frame shows was received, as claimed at paint.
+    /// frame shows was received, as claimed at paint, and `allocations` what its layout and
+    /// paint allocated.
     pub(crate) fn record_frame_metrics(
         &self,
         frame_time: Duration,
         layout_time: Duration,
         render: RenderMetrics,
         input: Option<Instant>,
+        allocations: Option<Allocations>,
     ) {
         // Taken here rather than inside the lock so the counters are read and reset at
         // exactly one point per frame, whichever runtime drove it — the event loop and the
@@ -512,6 +514,8 @@ impl Document {
             event_time,
             events_handled,
             input_latency: input.map(|received| received.elapsed()),
+            allocations: allocations.map(|counted| counted.count),
+            allocated_bytes: allocations.map(|counted| counted.bytes),
         };
         lock::mutex(&self.inner.performance).record(frame);
     }

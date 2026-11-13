@@ -1626,6 +1626,7 @@ fn performance_snapshot_exposes_recorded_metrics_and_detail() {
             ..Default::default()
         },
         None,
+        None,
     );
 
     let snapshot = doc.performance_snapshot();

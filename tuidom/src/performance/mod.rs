@@ -8,6 +8,11 @@ use std::time::{Duration, Instant};
 
 use crate::id::NodeId;
 
+mod heap;
+
+pub(crate) use heap::{Allocations, count_allocations, heap_metrics};
+pub use heap::{CountingAllocator, HeapMetrics};
+
 /// Amount of detailed instrumentation collected while rendering.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum PerformanceDetail {
@@ -38,6 +43,9 @@ pub struct PerformanceSnapshot {
     pub latest: Option<FrameMetrics>,
     /// Running averages across all recorded frames.
     pub averages: PerformanceAverages,
+    /// What the process holds on the heap now, or `None` when [`CountingAllocator`] is not
+    /// installed.
+    pub heap: Option<HeapMetrics>,
 }
 
 /// Metrics for one completed terminal frame.
@@ -82,6 +90,14 @@ pub struct FrameMetrics {
     /// asked for a frame is shown by one, so `None` when the frame shows no input. Covers the
     /// wait in the queue, the handlers, any wait for the frame, and the frame itself.
     pub input_latency: Option<Duration>,
+    /// Allocations made while laying out and painting this frame, or `None` when
+    /// [`CountingAllocator`] is not installed.
+    ///
+    /// Counted on the thread doing the work, so other threads never add to it. A frame that
+    /// changes nothing should allocate little, so a count that stays high points at waste.
+    pub allocations: Option<u64>,
+    /// Bytes requested by those allocations.
+    pub allocated_bytes: Option<u64>,
 }
 
 /// Lock-free counters for style resolution.
@@ -175,6 +191,10 @@ pub struct PerformanceAverages {
     pub events_handled: f64,
     /// Average input latency over the frames that showed input, `None` until one has.
     pub input_latency: Option<Duration>,
+    /// Average allocations per frame, `None` when [`CountingAllocator`] is not installed.
+    pub allocations: Option<f64>,
+    /// Average bytes allocated per frame, `None` when [`CountingAllocator`] is not installed.
+    pub allocated_bytes: Option<f64>,
 }
 
 /// Renderer metrics for one frame.
@@ -336,6 +356,9 @@ pub(crate) struct PerformanceState {
     total_events_handled: u64,
     total_input_latency: Duration,
     input_frames: u64,
+    total_allocations: u64,
+    total_allocated_bytes: u64,
+    counted_frames: u64,
     last_fps_update: Instant,
     frames_since_fps: u64,
 }
@@ -365,6 +388,9 @@ impl PerformanceState {
             total_events_handled: 0,
             total_input_latency: Duration::ZERO,
             input_frames: 0,
+            total_allocations: 0,
+            total_allocated_bytes: 0,
+            counted_frames: 0,
             last_fps_update: Instant::now(),
             frames_since_fps: 0,
         }
@@ -388,6 +414,7 @@ impl PerformanceState {
             frame_count: self.frame_count,
             latest: self.latest,
             averages: self.averages,
+            heap: heap_metrics(),
         }
     }
 
@@ -415,6 +442,11 @@ impl PerformanceState {
             self.total_input_latency += latency;
             self.input_frames += 1;
         }
+        if let (Some(count), Some(bytes)) = (frame.allocations, frame.allocated_bytes) {
+            self.total_allocations += count;
+            self.total_allocated_bytes += bytes;
+            self.counted_frames += 1;
+        }
 
         let n = self.frame_count as f64;
         self.averages = PerformanceAverages {
@@ -434,6 +466,10 @@ impl PerformanceState {
             events_handled: self.total_events_handled as f64 / n,
             input_latency: (self.input_frames > 0)
                 .then(|| avg(self.total_input_latency, self.input_frames as f64)),
+            allocations: (self.counted_frames > 0)
+                .then(|| self.total_allocations as f64 / self.counted_frames as f64),
+            allocated_bytes: (self.counted_frames > 0)
+                .then(|| self.total_allocated_bytes as f64 / self.counted_frames as f64),
         };
 
         self.frames_since_fps += 1;

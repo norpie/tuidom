@@ -21,6 +21,7 @@ use crate::event::{
     convert_key_event,
 };
 use crate::lock;
+use crate::performance::{Allocations, count_allocations};
 use crate::render::{Renderer, Terminal};
 use crate::runtime_event::{
     Queued, RuntimeEvent, RuntimeEventState, SIZE_CHANGE_ROUNDS, drain_and_coalesce,
@@ -318,6 +319,8 @@ struct Painted<T> {
     events: Vec<RuntimeEvent>,
     /// When the input the frame shows was received.
     input: Option<Instant>,
+    /// What layout and paint allocated, counted only while the gate was held.
+    allocations: Option<Allocations>,
 }
 
 /// Lay out and paint one frame while holding the frame gate, so it shows the document as it
@@ -334,13 +337,15 @@ async fn lay_out_and_paint<T>(
     let started = Instant::now();
     let mut layout_time = Duration::ZERO;
     let mut deferred = Vec::new();
+    let mut allocations = None;
     let mut rounds = 0;
     loop {
         let gate = doc.inner.frame_gate.lock().await;
         let layout_started = Instant::now();
-        let mut events = doc
-            .compute_layout_for_frame(width, height)
-            .map_err(io::Error::other)?;
+        let mut events = count_allocations(&mut allocations, || {
+            doc.compute_layout_for_frame(width, height)
+        })
+        .map_err(io::Error::other)?;
         layout_time += layout_started.elapsed();
         let size_changes = take_size_changes(&mut events);
         deferred.extend(events);
@@ -348,7 +353,7 @@ async fn lay_out_and_paint<T>(
         if size_changes.is_empty() || rounds == SIZE_CHANGE_ROUNDS {
             deferred.extend(size_changes);
             let input = doc.take_held_input();
-            let output = paint();
+            let output = count_allocations(&mut allocations, paint);
             drop(gate);
             return Ok(Painted {
                 output,
@@ -356,6 +361,7 @@ async fn lay_out_and_paint<T>(
                 layout_time,
                 events: deferred,
                 input,
+                allocations,
             });
         }
         rounds += 1;
@@ -403,6 +409,7 @@ async fn render_frame_timed(
             painted.layout_time,
             stats,
             painted.input,
+            painted.allocations,
         );
         queue_post_frame(doc);
         Ok(())

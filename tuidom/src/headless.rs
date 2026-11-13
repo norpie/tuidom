@@ -10,7 +10,7 @@ use crate::event::{
 use crate::image::PlacedImage;
 use crate::image::kitty::KittyUploads;
 use crate::lock;
-use crate::performance::{FlushMode, RenderMetrics};
+use crate::performance::{Allocations, FlushMode, RenderMetrics, count_allocations};
 use crate::render::diff::diff_profiled_with_hints;
 use crate::render::grid::{Cell, CellContent, Grid};
 use crate::render::paint::FrameClearBase;
@@ -164,8 +164,9 @@ impl HeadlessRuntime {
     pub fn render(&mut self) -> Result<()> {
         let frame_start = Instant::now();
 
+        let mut allocations = None;
         let layout_start = Instant::now();
-        let events = self.lay_out()?;
+        let events = self.lay_out(&mut allocations)?;
         let layout_time = layout_start.elapsed();
 
         // Painted into the frame the last render left behind, which the paint pass
@@ -177,7 +178,9 @@ impl HeadlessRuntime {
             _ => Grid::new(self.width, self.height),
         };
         let input = self.doc.take_held_input();
-        let output = render_into_grid(&self.doc, &mut grid, &mut self.rgb_cache);
+        let output = count_allocations(&mut allocations, || {
+            render_into_grid(&self.doc, &mut grid, &mut self.rgb_cache)
+        });
         self.cursor = output.cursor;
         self.placed = output.placed.clone();
         self.grid = Some(grid);
@@ -190,8 +193,13 @@ impl HeadlessRuntime {
             paint_profile: output.stats.paint_profile,
             ..RenderMetrics::default()
         };
-        self.doc
-            .record_frame_metrics(frame_start.elapsed(), layout_time, stats, input);
+        self.doc.record_frame_metrics(
+            frame_start.elapsed(),
+            layout_time,
+            stats,
+            input,
+            allocations,
+        );
         self.dispatch_after_frame(events);
         Ok(())
     }
@@ -212,8 +220,9 @@ impl HeadlessRuntime {
     pub fn render_flushed(&mut self) -> io::Result<()> {
         let frame_start = Instant::now();
 
+        let mut allocations = None;
         let layout_start = Instant::now();
-        let events = self.lay_out().map_err(io::Error::other)?;
+        let events = self.lay_out(&mut allocations).map_err(io::Error::other)?;
         let layout_time = layout_start.elapsed();
 
         // Two grids alternating, like the renderer's: the frame being painted
@@ -223,7 +232,9 @@ impl HeadlessRuntime {
             _ => Grid::new(self.width, self.height),
         };
         let input = self.doc.take_held_input();
-        let output = render_into_grid(&self.doc, &mut new_grid, &mut self.rgb_cache);
+        let output = count_allocations(&mut allocations, || {
+            render_into_grid(&self.doc, &mut new_grid, &mut self.rgb_cache)
+        });
         self.cursor = output.cursor;
         self.placed = output.placed.clone();
 
@@ -320,8 +331,13 @@ impl HeadlessRuntime {
         self.grid = Some(new_grid);
         self.flush_clear_base = Some(output.clear_base);
 
-        self.doc
-            .record_frame_metrics(frame_start.elapsed(), layout_time, metrics, input);
+        self.doc.record_frame_metrics(
+            frame_start.elapsed(),
+            layout_time,
+            metrics,
+            input,
+            allocations,
+        );
         self.dispatch_after_frame(events);
         Ok(())
     }
@@ -330,11 +346,14 @@ impl HeadlessRuntime {
     /// layout's re-clamps owe, then post-frame.
     /// Lay out for a frame as the terminal runtime does: size changes reach their listeners and
     /// layout runs again before the frame paints, up to the same number of rounds. Returns the
-    /// events left for after the frame.
-    fn lay_out(&mut self) -> Result<Vec<RuntimeEvent>> {
+    /// events left for after the frame. What layout allocates goes to `allocations`; the size
+    /// change listeners run between rounds are left out, as the live loop leaves them out.
+    fn lay_out(&mut self, allocations: &mut Option<Allocations>) -> Result<Vec<RuntimeEvent>> {
         let mut deferred = Vec::new();
         for round in 0..=SIZE_CHANGE_ROUNDS {
-            let mut events = self.doc.compute_layout_for_frame(self.width, self.height)?;
+            let mut events = count_allocations(allocations, || {
+                self.doc.compute_layout_for_frame(self.width, self.height)
+            })?;
             let size_changes = take_size_changes(&mut events);
             deferred.extend(events);
             if size_changes.is_empty() || round == SIZE_CHANGE_ROUNDS {

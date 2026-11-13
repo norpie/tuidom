@@ -12,6 +12,11 @@
 // name this crate from inside itself. The engine's own tests use the macro, so it has to be.
 extern crate self as tuidom;
 
+// Counts the test binary's allocations, so the heap metrics can be tested.
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: performance::CountingAllocator = performance::CountingAllocator::system();
+
 /// Animation driver and types.
 pub mod animation;
 pub mod canvas;
