@@ -543,9 +543,13 @@ static ALLOC: CountingAllocator = CountingAllocator::system();
 `snapshot.heap` then reports live bytes, peak bytes and the allocations made so far. These are
 the whole process's, not only the document's. Each frame also reports `allocations` and
 `allocated_bytes`, what its layout and paint allocated. Those are counted on the thread doing the
-work, so other threads never add to them. A frame that changes nothing should allocate little,
-so a count that stays high from frame to frame points at waste. Without the allocator all of
-these are `None`.
+work, so other threads never add to them. Without the allocator all of these are `None`.
+
+Once the first frame has sized its buffers, a frame that changes nothing allocates nothing: the
+paint walk and layout keep their working storage from one frame to the next, and text and
+frames content is shared rather than copied. A nonzero count on unchanged frames is a
+regression. A frame that lays out again allocates only inside taffy, which builds a few working
+vectors per flex container on every pass, growing slowly with the number of children.
 
 ## Where to go next
 

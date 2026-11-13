@@ -527,6 +527,8 @@ What stays true here regardless of the macro:
   - [x] Handler time — time spent processing events between frames, and how many
   - [x] Heap — live and peak bytes through an opt-in `CountingAllocator`, and what each
         frame's layout and paint allocated
+  - [x] Unchanged frames allocate nothing after the first, and a relayout allocates only
+        taffy's own working vectors
   - [x] Opt-in detailed paint and diff profiling
 
 ## Testing
