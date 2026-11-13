@@ -3,9 +3,10 @@ mod tests;
 
 use tuidom::event::KeyCode;
 use tuidom::style::{Border, Color, FlexDirection, Length, Overflow, ScrollbarShow, Sides, Style};
+use tuidom::virtualize::Window;
 use tuidom_ui::{
-    Callback, Children, Signal, View, component, derived, node_ref, on_cleanup, on_mount, state,
-    use_document, view, virtual_list, virtual_list_ref,
+    Callback, Children, Signal, View, component, derived, dyn_text, fragment, node_ref, on_cleanup,
+    on_mount, state, use_document, view, virtual_grid, virtual_grid_ref,
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -35,12 +36,12 @@ impl Column {
 /// A scrolling table of `count` rows under a header naming its `columns`, with one row
 /// selected: `selected` is that index, read and written.
 ///
-/// `cell` gives the text at a row and column index. Only the rows in view exist, so `count` can
-/// be large; a cell's text is asked for when its row scrolls into view, and again when a signal
-/// it read changes. Columns are separated by a line in `--border`, and a line under the bold
-/// header divides it from the rows. The header stays put while the rows scroll, and follows them
-/// sideways when the columns are wider than the table. Selecting, scrolling and activating work
-/// as in a [`List`](crate::List).
+/// `cell` gives the text at a row and column index. Only the cells in view exist, so `count` and
+/// the number of columns can be large; a cell's text is asked for when it scrolls into view, and
+/// again when a signal it read changes. Columns are separated by a line in `--border`, and a line
+/// under the bold header divides it from the rows. The header stays put while the rows scroll,
+/// and follows them sideways when the columns are wider than the table. Selecting, scrolling and
+/// activating work as in a [`List`](crate::List), and Left and Right scroll a column at a time.
 ///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
@@ -56,7 +57,7 @@ pub fn Table(
     let focused = state(false);
     let frame_ref = node_ref();
     let header = node_ref();
-    let list = virtual_list_ref();
+    let grid = virtual_grid_ref();
     // Callbacks are not Copy; in a signal, every cell's binding can share it.
     let cell = state(cell);
     let text_at = move |row: usize, column: usize| {
@@ -64,7 +65,18 @@ pub fn Table(
             .map(|cell| cell.call((row, column)))
             .unwrap_or_default()
     };
-    let width = derived(move || total_width(&columns.get()));
+    let width_of =
+        move |column: usize| columns.with(|columns| columns.get(column).map_or(0, |c| c.width));
+    let title_of = move |column: usize| {
+        columns.with(|columns| {
+            columns
+                .get(column)
+                .map(|c| c.title.clone())
+                .unwrap_or_default()
+        })
+    };
+    let widths = derived(move || grid_widths(&columns.get()));
+    let width = derived(move || widths.with(|widths| total_width(widths)));
     let frame = derived(move || {
         let mut frame = Style::new();
         frame.flex_direction(FlexDirection::Column);
@@ -76,20 +88,34 @@ pub fn Table(
 
     let select = move |index: usize| {
         selected.set(index);
-        list.scroll_into_view(index);
+        grid.scroll_row_into_view(index);
     };
     let page = move || {
         let body = frame_ref
             .document()
-            .zip(list.node())
+            .zip(grid.node())
             .and_then(|(doc, body)| doc.get_node(body)?.layout);
         usize::from(body.map_or(1, |layout| layout.scrollport.height).max(1))
+    };
+    // Whether the rows moved, so a key that cannot scroll further is left to focus navigation.
+    let scroll_sideways = move |code: KeyCode| {
+        let Some((doc, body)) = frame_ref.document().zip(grid.node()) else {
+            return false;
+        };
+        let offset = doc.scroll_offset(body);
+        let Some(x) = widths.with(|widths| stepped(widths, offset.x, code)) else {
+            return false;
+        };
+        if let Err(err) = doc.scroll_to(body, x, offset.y) {
+            tracing::warn!(?body, "table cannot scroll sideways: {err}");
+        }
+        doc.scroll_offset(body).x != offset.x
     };
 
     // Scroll events do not bubble, so the header follows the body through a listener on the
     // body's own scroll container.
     on_mount(move || {
-        let (Some(doc), Some(body)) = (use_document(), list.node()) else {
+        let (Some(doc), Some(body)) = (use_document(), grid.node()) else {
             return;
         };
         match doc.on_scroll(body, move |ev| header.scroll_to(ev.x, 0)) {
@@ -101,34 +127,34 @@ pub fn Table(
     });
 
     let body = Children::new(move || {
-        virtual_list(
+        virtual_grid(
             body_style(),
             1,
             2,
             move || count.get(),
-            move |i| {
-                view! {
-                    box {
-                        style: {
-                            let mut row = row_style(selected.get() == i, focused.get(), 1);
-                            row.width(Length::Cells(width.get()));
-                            row
-                        },
-                        on_click: move |_| {
-                            select(i);
-                            frame_ref.focus();
-                        },
-                        each c, column in columns.get() key = (c, column.clone()) {
-                            if c > 0 {
-                                text(separator(&shape.get())) { style: border_text() }
-                            },
-                            text(fit(&text_at(i, c), column.width)),
-                        },
-                    }
+            move || widths.get(),
+            move |row, column| {
+                let content = dyn_text(move || fit(&text_at(row, column), width_of(column)));
+                if column == 0 {
+                    return content.into();
                 }
+                let line = dyn_text(move || separator(&shape.get())).style(border_text());
+                fragment([line.into(), content.into()])
             },
         )
-        .list_ref(list)
+        .row(move |i, cells| {
+            view! {
+                box {
+                    style: row_style(selected.get() == i, focused.get(), 1),
+                    on_click: move |_| {
+                        select(i);
+                        frame_ref.focus();
+                    },
+                    { cells }
+                }
+            }
+        })
+        .grid_ref(grid)
         .into()
     });
 
@@ -140,6 +166,13 @@ pub fn Table(
             on_focus: move |_| focused.set(true),
             on_blur: move |_| focused.set(false),
             on_key_press: move |ev| {
+                if matches!(ev.code, KeyCode::Left | KeyCode::Right) {
+                    if scroll_sideways(ev.code) {
+                        ev.prevent_default();
+                        ev.stop_propagation();
+                    }
+                    return;
+                }
                 let count = count.get();
                 if count == 0 {
                     return;
@@ -159,7 +192,7 @@ pub fn Table(
                 style: header_style(&shape.get()),
                 on_scroll: move |ev| {
                     // Scrolled on its own, by a wheel over it: take the body along.
-                    if let (Some(doc), Some(body)) = (frame_ref.document(), list.node()) {
+                    if let (Some(doc), Some(body)) = (frame_ref.document(), grid.node()) {
                         let _ = doc.scroll_to(body, ev.x, doc.scroll_offset(body).y);
                     }
                 },
@@ -170,11 +203,12 @@ pub fn Table(
                         row.flex_shrink(0.0);
                         row
                     },
-                    each c, column in columns.get() key = (c, column.clone()) {
+                    box { style: header_lead(grid.column_window()) },
+                    each _, c in grid.column_window().map_or(0..0, |window| window.items) key = c {
                         if c > 0 {
                             text(separator(&shape.get())) { style: border_text() }
                         },
-                        text(fit(&column.title, column.width)) { style: title() },
+                        text(fit(&title_of(c), width_of(c))) { style: title() },
                     },
                 },
             },
@@ -185,11 +219,38 @@ pub fn Table(
 
 const SEPARATOR_WIDTH: u16 = 3;
 
-/// Every column's width plus the separators between them.
-fn total_width(columns: &[Column]) -> u16 {
-    let cells: u16 = columns.iter().fold(0, |sum, c| sum.saturating_add(c.width));
-    let gaps = u16::try_from(columns.len().saturating_sub(1)).unwrap_or(u16::MAX);
-    cells.saturating_add(gaps.saturating_mul(SEPARATOR_WIDTH))
+/// Each column's width in the grid: its own, plus the separator before it after the first.
+fn grid_widths(columns: &[Column]) -> Vec<u16> {
+    columns
+        .iter()
+        .enumerate()
+        .map(|(c, column)| {
+            let separator = if c > 0 { SEPARATOR_WIDTH } else { 0 };
+            column.width.saturating_add(separator)
+        })
+        .collect()
+}
+
+fn total_width(widths: &[u16]) -> u16 {
+    widths.iter().fold(0, |sum, &w| sum.saturating_add(w))
+}
+
+/// Where Left or Right scrolls the rows from `x`: to the start of the column after the one at
+/// the left edge, or back to the start of that column when it is cut, else the one before.
+fn stepped(widths: &[u16], x: u16, code: KeyCode) -> Option<u16> {
+    let mut starts = Vec::with_capacity(widths.len());
+    let mut start: u16 = 0;
+    for &width in widths {
+        starts.push(start);
+        start = start.saturating_add(width);
+    }
+    let first = starts.iter().rposition(|&start| start <= x)?;
+    match code {
+        KeyCode::Right => starts.get(first + 1).copied(),
+        KeyCode::Left if starts[first] < x => Some(starts[first]),
+        KeyCode::Left => first.checked_sub(1).map(|previous| starts[previous]),
+        _ => None,
+    }
 }
 
 /// `text` in exactly `width` columns: padded, or cut short with `…`.
@@ -228,6 +289,15 @@ fn border_text() -> Style {
 fn title() -> Style {
     let mut style = Style::new();
     style.bold(true);
+    style
+}
+
+/// The space of the header's columns before the grid's column window.
+fn header_lead(window: Option<Window>) -> Style {
+    let lead = window.map_or(0, |window| window.lead);
+    let mut style = Style::new();
+    style.width(Length::Cells(u16::try_from(lead).unwrap_or(u16::MAX)));
+    style.flex_shrink(0.0);
     style
 }
 

@@ -1,6 +1,6 @@
-use tuidom::NodeId;
 use tuidom::event::KeyCode;
 use tuidom::style::{Length, Style};
+use tuidom::{NodeId, NodeKindView};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
@@ -157,4 +157,134 @@ fn growing_in_a_bounded_column_stays_inside_it() {
     });
     assert!(h.row(5).contains("file_3"), "{:?}", h.row(5));
     assert_eq!(h.row(6), "");
+}
+
+/// A table 24 cells wide and six tall with `n` columns four cells wide, titled `c0`, `c1`, …,
+/// each cell reading `row.column`. Key presses the table leaves alone reach `keys`.
+fn many(n: usize, keys: Signal<Vec<KeyCode>>) -> Harness {
+    Harness::new(24, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(24));
+        style.height(Length::Cells(6));
+        let columns: Vec<Column> = (0..n).map(|c| Column::new(format!("c{c}"), 4)).collect();
+        view! {
+            box {
+                test_id: "host",
+                on_key_press: move |ev| keys.update(|keys| keys.push(ev.code)),
+                Table {
+                    columns: columns.clone(),
+                    count: 50,
+                    cell: move |(row, column): (usize, usize)| format!("{row}.{column}"),
+                    selected: state(0),
+                    style: style.clone(),
+                },
+            }
+        }
+    })
+}
+
+/// The trimmed content of every text node under `node`, in tree order.
+fn texts(h: &mut Harness, node: NodeId) -> Vec<String> {
+    let doc = h.document().clone();
+    let mut found = Vec::new();
+    let mut stack = vec![node];
+    while let Some(node) = stack.pop() {
+        let Some(view) = doc.get_node(node) else {
+            continue;
+        };
+        if let NodeKindView::Text { content } = view.kind {
+            found.push(content.trim().to_string());
+        }
+        stack.extend(view.children.into_iter().rev());
+    }
+    found
+}
+
+fn titles(h: &mut Harness) -> Vec<String> {
+    let (header, _) = parts(h);
+    texts(h, header)
+        .into_iter()
+        .filter(|text| text.starts_with('c'))
+        .collect()
+}
+
+fn first_row_cells(h: &mut Harness) -> usize {
+    let (_, body) = parts(h);
+    texts(h, body)
+        .iter()
+        .filter(|text| text.starts_with("0."))
+        .count()
+}
+
+#[test]
+fn only_the_columns_in_view_are_materialized() {
+    let mut h = many(40, state(Vec::new()));
+    assert!(h.row(0).starts_with("c0   │ c1"));
+    assert!(h.row(2).starts_with("0.0  │ 0.1"));
+    // Four columns in view and two past the right edge.
+    let expected: Vec<String> = (0..6).map(|c| format!("c{c}")).collect();
+    assert_eq!(titles(&mut h), expected);
+    assert_eq!(first_row_cells(&mut h), 6);
+}
+
+#[test]
+fn the_header_shows_the_columns_the_rows_scrolled_to() {
+    let mut h = many(40, state(Vec::new()));
+    let (_, body) = parts(&mut h);
+    // Column 20 starts after the first column and nineteen more, each with its separator.
+    h.document().scroll_to(body, 4 + 19 * 7, 0).unwrap();
+    assert!(h.row(0).starts_with(" │ c20"), "{:?}", h.row(0));
+    assert!(h.row(2).starts_with(" │ 0.20"), "{:?}", h.row(2));
+    let expected: Vec<String> = (18..26).map(|c| format!("c{c}")).collect();
+    assert_eq!(titles(&mut h), expected);
+    assert_eq!(first_row_cells(&mut h), 8);
+}
+
+#[test]
+fn left_and_right_scroll_a_column_at_a_time() {
+    let keys = state(Vec::new());
+    let mut h = many(40, keys);
+    let (node, body) = (table(&mut h), parts(&mut h).1);
+    h.focus(node);
+
+    h.press(KeyCode::Right);
+    assert_eq!(h.document().scroll_offset(body).x, 4);
+    h.press(KeyCode::Right);
+    assert_eq!(h.document().scroll_offset(body).x, 11);
+    assert!(h.row(0).starts_with(" │ c2"), "{:?}", h.row(0));
+    h.press(KeyCode::Left);
+    assert_eq!(h.document().scroll_offset(body).x, 4);
+
+    // A column cut at the left edge is brought back whole first.
+    h.document().scroll_to(body, 6, 0).unwrap();
+    h.press(KeyCode::Left);
+    assert_eq!(h.document().scroll_offset(body).x, 4);
+    h.press(KeyCode::Left);
+    assert_eq!(h.document().scroll_offset(body).x, 0);
+    assert_eq!(keys.get(), Vec::new());
+}
+
+#[test]
+fn left_and_right_pass_on_when_the_rows_cannot_move() {
+    let keys = state(Vec::new());
+    let mut h = many(40, keys);
+    let (node, body) = (table(&mut h), parts(&mut h).1);
+    h.focus(node);
+    h.press(KeyCode::Left);
+    assert_eq!(keys.get(), vec![KeyCode::Left]);
+
+    h.document().scroll_to(body, u16::MAX, 0).unwrap();
+    let end = h.document().scroll_offset(body).x;
+    h.press(KeyCode::Right);
+    assert_eq!(h.document().scroll_offset(body).x, end);
+    assert_eq!(keys.get(), vec![KeyCode::Left, KeyCode::Right]);
+
+    let keys = state(Vec::new());
+    let mut h = many(2, keys);
+    let fitting = table(&mut h);
+    h.focus(fitting);
+    h.press(KeyCode::Right);
+    h.press(KeyCode::Left);
+    assert_eq!(keys.get(), vec![KeyCode::Right, KeyCode::Left]);
 }
