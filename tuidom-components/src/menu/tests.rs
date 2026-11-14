@@ -1,6 +1,6 @@
 use tuidom::NodeId;
 use tuidom::event::KeyCode;
-use tuidom::style::{AlignItems, Color, Style};
+use tuidom::style::{AlignItems, Color, Length, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
@@ -76,12 +76,18 @@ fn open(h: &mut Harness) {
 }
 
 #[test]
-fn the_list_opens_below_the_button_with_hints_and_separators() {
+fn the_list_opens_over_the_buttons_bottom_edge_with_hints_and_separators() {
     let mut h = harness(state(Vec::new()), state(0));
-    assert_eq!(h.row(1).trim_end(), "  File ▾");
+    // As wide as the list, with the label centered.
+    assert_eq!(h.row(1).trim_end(), "   File ▾");
     open(&mut h);
-    assert!(list(&mut h).is_some());
+    let list = list(&mut h).unwrap();
+    let button = trigger(&mut h);
+    let button = h.document().screen_rect(button).unwrap();
+    let list = h.document().screen_rect(list).unwrap();
+    assert_eq!(list.y, button.y + i32::from(button.height) - 1);
     for (y, expected) in [
+        (2, ""),
         (3, " Open    o"),
         (4, " Export  e"),
         (5, " Save    s"),
@@ -238,4 +244,27 @@ fn the_style_prop_merges_over_the_buttons_own() {
         h.document().resolved_style(trigger).unwrap().background,
         Some(literal(&Palette::dark().destructive))
     );
+}
+
+#[test]
+fn the_list_is_at_least_as_wide_as_the_button() {
+    let mut h = Harness::new(30, 12, || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        let mut wide = Style::new();
+        wide.width(Length::Cells(20));
+        view! {
+            box {
+                test_id: "host",
+                style: host.clone(),
+                Menu { label: "File".to_string(), items: items(), style: wide.clone() },
+            }
+        }
+    });
+    open(&mut h);
+    let list = list(&mut h).unwrap();
+    assert_eq!(h.document().screen_rect(list).unwrap().width, 20);
+    let (_, y) = h.find_text("Open").unwrap();
+    assert_eq!(h.row(y as u16).trim_end(), " Open             o");
 }

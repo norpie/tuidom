@@ -2,11 +2,12 @@
 mod tests;
 
 use tuidom::event::KeyCode;
-use tuidom::style::{AlignItems, Color, EdgeInsets, Style};
+use tuidom::style::{AlignItems, Color, EdgeInsets, Length, Style};
 use tuidom_ui::{Callback, View, component, derived, fragment, node_ref, state, view};
+use unicode_width::UnicodeWidthStr;
 
 use crate::menu::{MenuItem, rows};
-use crate::popup_list::{Close, PopupList, PopupListProps, Sideways};
+use crate::popup_list::{Close, PopupList, PopupListProps, Sideways, list_width};
 use crate::roving::{ITEM, focus_item, item_node};
 use crate::theme::{Density, FocusMark, Shape, use_shape};
 
@@ -39,7 +40,8 @@ impl MenuBarMenu {
 }
 
 /// A row of `menus`, each a trigger that opens its items in a list below it, drawn over
-/// everything else in `--popover`.
+/// everything else in `--popover`. Each trigger is at least as wide as its list, so the list lines
+/// up with it and never covers the next trigger.
 ///
 /// The row is a single tab stop, on the trigger focused last. Left and Right move between
 /// triggers, falling through to spatial navigation at the first and last. Down, Enter or Space,
@@ -124,11 +126,16 @@ pub fn MenuBar(
         frame.merge(&style.get());
         frame
     });
-    let trigger = move |i: usize, disabled: bool| TriggerLook {
-        open: open.get() == Some(i),
-        focused: focused.get() == Some(i),
-        disabled,
-        shape: shape.get(),
+    let trigger = move |i: usize, disabled: bool| {
+        let menu = menus.get().get(i).cloned().unwrap_or_default();
+        TriggerLook {
+            open: open.get() == Some(i),
+            focused: focused.get() == Some(i),
+            disabled,
+            label_width: u16::try_from(menu.label.width()).unwrap_or(u16::MAX),
+            list_width: list_width(&rows(&menu.items), &shape.get()),
+            shape: shape.get(),
+        }
     };
 
     view! {
@@ -217,6 +224,10 @@ struct TriggerLook {
     open: bool,
     focused: bool,
     disabled: bool,
+    label_width: u16,
+    /// The width of the trigger's list, which the trigger stretches to so the two line up and the
+    /// next trigger starts past the list.
+    list_width: u16,
     shape: Shape,
 }
 
@@ -232,10 +243,13 @@ impl TriggerLook {
             Density::Comfortable => 2,
         };
         style.padding(EdgeInsets::symmetric(padding, 0));
-        if self.open {
-            style.background(Color::var("--accent"));
-        } else if self.mark() == Some(FocusMark::Reverse) {
-            style.background(Color::var("--foreground"));
+        let own = self.label_width.saturating_add(2 * padding);
+        style.width(Length::Cells(own.max(self.list_width)));
+        match self.mark() {
+            _ if self.open => style.background(Color::var("--accent")),
+            Some(FocusMark::Ring) => style.background(Color::var("--accent")),
+            Some(FocusMark::Reverse) => style.background(Color::var("--foreground")),
+            _ => {}
         }
         style
     }
@@ -244,11 +258,10 @@ impl TriggerLook {
         let mut style = Style::new();
         let color = if self.disabled {
             "--muted-foreground"
-        } else if self.open {
-            "--accent-foreground"
         } else {
             match self.mark() {
-                Some(FocusMark::Ring) => "--ring",
+                _ if self.open => "--accent-foreground",
+                Some(FocusMark::Ring) => "--accent-foreground",
                 Some(FocusMark::Reverse) => "--background",
                 _ => "--foreground",
             }

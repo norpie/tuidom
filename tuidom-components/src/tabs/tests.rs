@@ -74,17 +74,20 @@ fn the_strip_shows_every_tab_and_the_pane_follows_the_selection() {
     assert_eq!(h.row(1).trim_end(), "pane three");
 }
 
+/// How light the strip is drawn under `needle`: the red channel, since the palette is gray.
+fn shade(h: &mut Harness, needle: &str) -> u8 {
+    let (x, y) = h.find_text(needle).unwrap();
+    h.cell(x, y).unwrap().bg.unwrap().r
+}
+
 #[test]
-fn the_active_tab_takes_the_background_and_the_rest_are_muted() {
+fn the_active_tab_is_raised_from_the_strip_and_the_rest_are_muted() {
     let mut h = harness(state(1));
     let (strip, tabs) = strip(&mut h);
     let dark = Palette::dark();
     assert_eq!(resolved(&h, strip).background, Some(literal(&dark.muted)));
-    assert_eq!(
-        resolved(&h, tabs[1]).background,
-        Some(literal(&dark.background))
-    );
     assert_eq!(resolved(&h, tabs[0]).background, None);
+    assert!(shade(&mut h, "Two") > shade(&mut h, "One"));
     assert_eq!(label(&h, tabs[1]).color, literal(&dark.foreground));
     assert_eq!(label(&h, tabs[0]).color, literal(&dark.muted_foreground));
 }
@@ -130,18 +133,20 @@ fn clicking_a_tab_activates_it() {
 }
 
 #[test]
-fn hovering_a_tab_focuses_and_rings_it_and_enter_activates_it() {
+fn hovering_a_tab_focuses_and_lightens_it_and_enter_activates_it() {
     let selected = state(0);
     let mut h = harness(selected);
     let (_, tabs) = strip(&mut h);
+    let (strip_shade, active_shade) = (shade(&mut h, "Three"), shade(&mut h, "One"));
     let (x, y) = h.find_text("Two").unwrap();
     h.runtime().simulate_mouse_move(x, y);
     assert_eq!(h.document().focused(), Some(tabs[1]));
-    assert_eq!(label(&h, tabs[1]).color, literal(&Palette::dark().ring));
     assert_eq!(
-        label(&h, tabs[0]).color,
+        label(&h, tabs[1]).color,
         literal(&Palette::dark().foreground)
     );
+    let focused_shade = shade(&mut h, "Two");
+    assert!(strip_shade < focused_shade && focused_shade < active_shade);
     assert_eq!(selected.get(), 0);
 
     h.press(KeyCode::Enter);

@@ -71,9 +71,10 @@ fn opening_draws_the_list_below_the_field_over_what_is_there() {
     let mut h = harness(state(1), state(0));
     open(&mut h);
     assert!(list(&mut h).is_some());
-    assert_eq!(h.row(1).trim_end(), " Small");
-    assert_eq!(h.row(2).trim_end(), " Medium ✓");
-    assert_eq!(h.row(3).trim_end(), " Large");
+    assert_eq!(h.row(1).trim_end(), "");
+    assert_eq!(h.row(2).trim_end(), " Small");
+    assert_eq!(h.row(3).trim_end(), " Medium ✓");
+    assert_eq!(h.row(4).trim_end(), " Large");
 }
 
 #[test]
@@ -238,7 +239,7 @@ fn the_list_covers_content_that_comes_after_the_field() {
         }
     });
     open(&mut h);
-    assert_eq!(h.row(1), " Small  ✓ xxxxxx");
+    assert_eq!(h.row(1), "          xxxxxx");
 }
 
 #[test]

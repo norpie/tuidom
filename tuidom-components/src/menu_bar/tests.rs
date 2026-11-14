@@ -301,7 +301,7 @@ fn hovering_triggers_while_closed_only_moves_focus() {
 }
 
 #[test]
-fn a_bar_stretched_taller_keeps_its_triggers_one_row_and_opens_right_below_them() {
+fn a_bar_stretched_taller_keeps_its_triggers_one_row_and_opens_below_them() {
     let mut h = Harness::new(30, 8, || {
         install_theme(Theme::dark());
         let mut tall = Style::new();
@@ -319,5 +319,34 @@ fn a_bar_stretched_taller_keeps_its_triggers_one_row_and_opens_right_below_them(
     assert_eq!(doc.screen_rect(trigger).unwrap().height, 1);
     h.focus(trigger);
     h.press(KeyCode::Down);
-    assert_eq!(h.find_text("Open").map(|(_, y)| y), Some(1));
+    // The list's top padding row sits right under the trigger.
+    assert_eq!(h.find_text("Open").map(|(_, y)| y), Some(2));
+}
+
+#[test]
+fn a_trigger_is_as_wide_as_its_list_so_the_next_starts_past_it() {
+    let mut h = Harness::new(40, 8, || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                MenuBar {
+                    menus: vec![
+                        MenuBarMenu::new("File", vec![MenuItem::new("Save everything")]),
+                        MenuBarMenu::new("Edit", vec![MenuItem::new("Undo")]),
+                    ],
+                },
+            }
+        }
+    });
+    let (x, y) = h.find_text("File").unwrap();
+    let doc = h.document().clone();
+    let file = doc.get_parent(doc.node_at(x, y).unwrap()).unwrap();
+    let file_rect = doc.screen_rect(file).unwrap();
+    assert_eq!(file_rect.width, 17);
+    assert_eq!(h.find_text("Edit").map(|(x, _)| x), Some(19));
+
+    h.focus(file);
+    h.press(KeyCode::Down);
+    let list = doc.screen_rect(list(&mut h).unwrap()).unwrap();
+    assert_eq!((list.x, list.width), (file_rect.x, file_rect.width));
 }

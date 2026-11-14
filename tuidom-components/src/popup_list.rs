@@ -3,7 +3,7 @@ use tuidom::event::KeyCode;
 use tuidom::style::{
     AnchorAxis, AnchorEdge, Border, Color, EdgeInsets, FlexDirection, Position, Sides, Style,
 };
-use tuidom_ui::{Callback, Signal, View, component, derived, node_ref, state, view};
+use tuidom_ui::{Callback, Signal, View, component, derived, node_ref, state, use_document, view};
 use unicode_width::UnicodeWidthStr;
 
 use crate::roving::focus_item;
@@ -36,7 +36,8 @@ pub(crate) enum Sideways {
     Right,
 }
 
-/// `rows` drawn below `anchor` over everything else, holding the keyboard while mounted.
+/// `rows` drawn below `anchor` over everything else, holding the keyboard while mounted. It is at
+/// least as wide as `anchor`, and `lift` moves it up over that many of the anchor's bottom rows.
 ///
 /// Up and Down move a highlight in `--accent` over the enabled rows, starting from the first
 /// enabled row at or after `initial`. The highlighted row holds focus, so hovering an enabled row
@@ -48,6 +49,7 @@ pub(crate) enum Sideways {
 pub(crate) fn PopupList(
     rows: Vec<PopupRow>,
     anchor: Option<NodeId>,
+    #[prop(default)] lift: u16,
     #[prop(default)] initial: usize,
     on_choose: Callback<usize>,
     on_close: Callback<Close>,
@@ -90,9 +92,28 @@ pub(crate) fn PopupList(
             focus_item(list, next);
         }
     };
-    let widest = derived(move || rows.get().iter().map(|r| r.label.width()).max());
     let widest_detail = derived(move || rows.get().iter().map(|r| r.detail.width()).max());
-    let frame = derived(move || list_style(anchor.get(), &shape.get(), theme));
+    let doc = use_document();
+    let anchor_width = move || {
+        let rect = anchor
+            .get()
+            .and_then(|anchor| doc.as_ref()?.screen_rect(anchor));
+        rect.map_or(0, |rect| usize::from(rect.width))
+    };
+    // The engine has no minimum width, so the labels are padded out to the anchor's.
+    let widest = derived(move || {
+        let shape = shape.get();
+        let border = if shape.field == Surface::Bordered {
+            2
+        } else {
+            0
+        };
+        let around = 2 * usize::from(row_padding(&shape)) + border;
+        let fill = anchor_width().saturating_sub(around + widest_detail.get().unwrap_or(0));
+        let widest = rows.get().iter().map(|r| r.label.width()).max();
+        widest.map(|widest| widest.max(fill))
+    });
+    let frame = derived(move || list_style(anchor.get(), lift.get(), &shape.get(), theme));
 
     view! {
         box {
@@ -176,9 +197,15 @@ fn aligned_right(text: &str, width: usize) -> String {
 }
 
 /// The list's frame: below the anchor, in the popover colors, with the theme's field surface.
-/// The palette is declared on it because a portal mounts it outside any `ThemeScope` its anchor
-/// sits in.
-fn list_style(anchor: Option<NodeId>, shape: &Shape, theme: Option<Signal<Theme>>) -> Style {
+/// Without a border, a row of padding above and below keeps the highlighted row from touching the
+/// trigger. The palette is declared on it because a portal mounts it outside any `ThemeScope` its
+/// anchor sits in.
+fn list_style(
+    anchor: Option<NodeId>,
+    lift: u16,
+    shape: &Shape,
+    theme: Option<Signal<Theme>>,
+) -> Style {
     let mut style = Style::new();
     if let Some(theme) = theme {
         theme.get().palette.declare_on(&mut style);
@@ -191,7 +218,7 @@ fn list_style(anchor: Option<NodeId>, shape: &Shape, theme: Option<Signal<Theme>
         style.position(Position::Anchored {
             anchor,
             x: AnchorAxis::new(AnchorEdge::Start, AnchorEdge::Start),
-            y: AnchorAxis::new(AnchorEdge::End, AnchorEdge::Start),
+            y: AnchorAxis::new(AnchorEdge::End, AnchorEdge::Start).offset(-i32::from(lift)),
         });
     }
     match shape.field {
@@ -199,8 +226,11 @@ fn list_style(anchor: Option<NodeId>, shape: &Shape, theme: Option<Signal<Theme>
             style.border(Border::new(shape.border));
             style.border_color(Color::var("--border"));
         }
-        Surface::HalfBlock => style.half_block_edges(Sides::new(false, true, false, true)),
-        Surface::Flat => {}
+        Surface::HalfBlock => {
+            style.half_block_edges(Sides::new(false, true, false, true));
+            style.padding(EdgeInsets::symmetric(0, 1));
+        }
+        Surface::Flat => style.padding(EdgeInsets::symmetric(0, 1)),
     }
     style
 }
@@ -208,15 +238,37 @@ fn list_style(anchor: Option<NodeId>, shape: &Shape, theme: Option<Signal<Theme>
 /// A row, padded like a field so a select's options line up with it.
 fn row_style(highlighted: bool, shape: &Shape) -> Style {
     let mut style = Style::new();
-    let padding = match shape.density {
-        Density::Compact => 0,
-        Density::Comfortable => 1,
-    };
-    style.padding(EdgeInsets::symmetric(padding, 0));
+    style.padding(EdgeInsets::symmetric(row_padding(shape), 0));
     if highlighted {
         style.background(Color::var("--accent"));
     }
     style
+}
+
+/// How wide a list of `rows` draws when its anchor is narrower, so a trigger can match it.
+pub(crate) fn list_width(rows: &[PopupRow], shape: &Shape) -> u16 {
+    let label = rows.iter().map(|r| r.label.width()).max().unwrap_or(0);
+    let detail = rows.iter().map(|r| r.detail.width()).max().unwrap_or(0);
+    u16::try_from(label + detail)
+        .unwrap_or(u16::MAX)
+        .saturating_add(frame_width(shape))
+}
+
+/// The columns a list takes around a row's text: the row's padding and any border.
+fn frame_width(shape: &Shape) -> u16 {
+    let border = if shape.field == Surface::Bordered {
+        2
+    } else {
+        0
+    };
+    2 * row_padding(shape) + border
+}
+
+fn row_padding(shape: &Shape) -> u16 {
+    match shape.density {
+        Density::Compact => 0,
+        Density::Comfortable => 1,
+    }
 }
 
 /// A line across the list, drawn as a top border so it takes the theme's charset.

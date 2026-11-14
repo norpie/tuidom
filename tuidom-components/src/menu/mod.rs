@@ -1,11 +1,12 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::style::Style;
-use tuidom_ui::{Callback, View, component, node_ref, state, view};
+use tuidom::style::{Length, Style};
+use tuidom_ui::{Callback, View, component, derived, node_ref, state, view};
 
-use crate::button::{Button, ButtonProps, ButtonVariant};
-use crate::popup_list::{PopupList, PopupListProps, PopupRow};
+use crate::button::{Button, ButtonProps, ButtonVariant, natural_width};
+use crate::popup_list::{PopupList, PopupListProps, PopupRow, list_width};
+use crate::theme::{Surface, use_shape};
 
 /// One entry in a [`Menu`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -50,7 +51,8 @@ impl MenuItem {
 }
 
 /// A [`Button`] showing `label ▾`, which opens a list of `items` below it, drawn over
-/// everything else in `--popover`.
+/// everything else in `--popover`. The button and the list are as wide as the wider of the two,
+/// and over a half-block button the list covers the bottom edge row, meeting the label.
 ///
 /// Pressing the button opens the list. While it is open it holds the keyboard: Up and Down, or
 /// hovering, move a highlight in `--accent` over the enabled items, and Enter or Space, or a click on an item,
@@ -67,18 +69,31 @@ pub fn Menu(
     #[prop(default)] disabled: bool,
     #[prop(default)] style: Style,
 ) -> View {
+    let shape = use_shape();
     let open = state(false);
     let trigger = node_ref();
     let on_select = state(on_select);
+    // A half-block button's bottom row is half empty; the list covers it to meet the label.
+    let lift = move || u16::from(shape.get().button == Surface::HalfBlock);
+    let text = move || format!("{} ▾", label.get());
+    // The button is as wide as its list, so the two line up.
+    let button_style = derived(move || {
+        let shape = shape.get();
+        let width = natural_width(&text(), &shape).max(list_width(&rows(&items.get()), &shape));
+        let mut button = Style::new();
+        button.width(Length::Cells(width));
+        button.merge(&style.get());
+        button
+    });
 
     view! {
         box {
             ref: trigger,
             Button {
-                label: format!("{} ▾", label.get()),
+                label: text(),
                 variant: variant.get(),
                 disabled: disabled.get(),
-                style: style.get(),
+                style: button_style.get(),
                 on_press: move |_| {
                     if !items.get().is_empty() {
                         open.set(true);
@@ -90,6 +105,7 @@ pub fn Menu(
                     PopupList {
                         rows: rows(&items.get()),
                         anchor: trigger.node(),
+                        lift: lift(),
                         on_choose: move |index| {
                             open.set(false);
                             if let Some(on_select) = on_select.try_get() {

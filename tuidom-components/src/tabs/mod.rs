@@ -11,7 +11,7 @@ use crate::theme::{Density, FocusMark, Shape, use_shape};
 /// A strip of `tabs` above `children`, with `selected` the index of the active tab, read and
 /// written.
 ///
-/// The strip is drawn in `--muted` with the active tab in `--background`. It is a single tab stop,
+/// The strip is drawn in `--muted`, with the active tab tinted toward `--foreground`. It is a single tab stop,
 /// on the active tab, but each tab takes focus on its own, so hovering one focuses it and the
 /// theme's focus mark is drawn on it. Left and Right move focus and switch tabs together, falling
 /// through to spatial navigation at the first and last tab. Enter, Space, or a click activates a
@@ -92,6 +92,11 @@ fn strip() -> Style {
     style
 }
 
+/// How far the active tab's fill moves from the strip toward `--foreground`.
+const ACTIVE_TINT: f64 = 0.15;
+/// How much further a ring focus moves it.
+const FOCUS_TINT: f64 = 0.1;
+
 #[derive(Clone, Default)]
 struct TabLook {
     active: bool,
@@ -111,10 +116,17 @@ impl TabLook {
             Density::Comfortable => 2,
         };
         style.padding(EdgeInsets::symmetric(padding, 0));
-        match self.mark() {
-            Some(FocusMark::Reverse) => style.background(Color::var("--foreground")),
-            _ if self.active => style.background(Color::var("--background")),
-            _ => {}
+        let mut tint = 0.0;
+        if self.active {
+            tint += ACTIVE_TINT;
+        }
+        if self.mark() == Some(FocusMark::Ring) {
+            tint += FOCUS_TINT;
+        }
+        if self.mark() == Some(FocusMark::Reverse) {
+            style.background(Color::var("--foreground"));
+        } else if tint > 0.0 {
+            style.background(Color::var("--muted").mix(Color::var("--foreground"), tint));
         }
         style
     }
@@ -122,8 +134,8 @@ impl TabLook {
     fn label(&self) -> Style {
         let mut style = Style::new();
         let color = match self.mark() {
-            Some(FocusMark::Ring) => "--ring",
             Some(FocusMark::Reverse) => "--background",
+            Some(FocusMark::Ring) => "--foreground",
             _ if self.active => "--foreground",
             _ => "--muted-foreground",
         };

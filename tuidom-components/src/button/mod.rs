@@ -6,6 +6,7 @@ use tuidom::style::{
     AlignItems, AlignSelf, Border, Color, EdgeInsets, FlexGap, JustifyContent, Length, Sides, Style,
 };
 use tuidom_ui::{Callback, View, component, derived, state, view};
+use unicode_width::UnicodeWidthStr;
 
 use crate::theme::{Density, FocusMark, Shape, Surface, use_shape};
 
@@ -98,6 +99,23 @@ pub fn Button(
     }
 }
 
+/// How wide a button showing `label` draws when nothing sizes it, so a menu can match its list
+/// to it.
+pub(crate) fn natural_width(label: &str, shape: &Shape) -> u16 {
+    let padding: u16 = match shape.density {
+        Density::Compact => 1,
+        Density::Comfortable => 2,
+    };
+    let border = if shape.button == Surface::Bordered {
+        2
+    } else {
+        0
+    };
+    u16::try_from(label.width())
+        .unwrap_or(u16::MAX)
+        .saturating_add(2 * padding + border)
+}
+
 #[derive(Clone, Default)]
 struct Appearance {
     variant: ButtonVariant,
@@ -106,7 +124,7 @@ struct Appearance {
     shape: Shape,
 }
 
-/// How far a focused half-block button's fill moves toward its text color.
+/// How far a focused half-block button's fill moves toward `--foreground`.
 const FOCUS_TINT: f64 = 0.2;
 
 /// The colors a button draws with, as variable names.
@@ -148,7 +166,8 @@ impl Appearance {
     }
 
     /// Background and foreground, after the focus mark changes them. Half-block edges take the
-    /// fill's color, so a ring there shifts the fill toward the text instead.
+    /// fill's color, so a ring there shifts the fill toward `--foreground` instead, away from the
+    /// page whatever the variant's text color.
     fn fill_and_text(&self) -> (Option<Color>, Color) {
         let Colors { fill, text } = self.colors();
         let filled = matches!(
@@ -161,7 +180,7 @@ impl Appearance {
                 if filled && self.shape.button == Surface::HalfBlock =>
             {
                 (
-                    Some(Color::var(fill).mix(Color::var(text), FOCUS_TINT)),
+                    Some(Color::var(fill).mix(Color::var("--foreground"), FOCUS_TINT)),
                     Color::var(text),
                 )
             }

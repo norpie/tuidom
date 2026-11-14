@@ -115,10 +115,9 @@ fn the_parts_take_their_colors_and_a_ring_marks_the_thumb() {
     );
 
     h.focus(track);
-    assert_eq!(
-        doc.resolved_style(thumb).unwrap().color,
-        literal(&dark.ring)
-    );
+    let thumb = doc.resolved_style(thumb).unwrap();
+    assert_eq!(thumb.color, literal(&dark.primary));
+    assert_eq!(thumb.background, Some(literal(&dark.ring)));
 }
 
 #[test]

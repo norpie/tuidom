@@ -258,23 +258,19 @@ fn a_ring_recolors_the_border_while_focused() {
 }
 
 #[test]
-fn a_ring_shifts_a_half_block_buttons_fill_toward_its_text_edges_and_all() {
+fn a_ring_shifts_a_half_block_buttons_fill_toward_the_foreground_edges_and_all() {
     let cases = [
-        (ButtonVariant::Primary, "--primary", "--primary-foreground"),
-        (
-            ButtonVariant::Secondary,
-            "--secondary",
-            "--secondary-foreground",
-        ),
-        (ButtonVariant::Destructive, "--destructive", "--foreground"),
+        (ButtonVariant::Primary, "--primary"),
+        (ButtonVariant::Secondary, "--secondary"),
+        (ButtonVariant::Destructive, "--destructive"),
     ];
-    for (variant, fill, text) in cases {
+    for (variant, fill) in cases {
         let mut h = Harness::new(20, 6, move || {
             install_theme(Theme::dark());
             let mut host = Style::new();
             host.align_items(AlignItems::FlexStart);
             let mut shifted = Style::new();
-            shifted.background(Color::var(fill).mix(Color::var(text), 0.2));
+            shifted.background(Color::var(fill).mix(Color::var("--foreground"), 0.2));
             view! {
                 box {
                     box {
