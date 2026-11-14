@@ -91,12 +91,6 @@ fn sized(width: u16) -> Style {
     style
 }
 
-fn tall(height: u16) -> Style {
-    let mut style = Style::new();
-    style.height(Length::Cells(height));
-    style
-}
-
 fn grow() -> Style {
     let mut style = Style::new();
     style.flex_grow(1.0);
@@ -313,7 +307,7 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>) -> View {
             style: section(),
             Split {
                 ratio: ratio,
-                style: tall(14),
+                style: fill(),
                 first: view! {
                     Panel {
                         title: "Files".to_string(),
