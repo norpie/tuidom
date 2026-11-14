@@ -1216,6 +1216,7 @@ const KNOWN_EVENTS: &[&str] = &[
     "on_press_outside",
     "on_hover_outside",
     "on_drag",
+    "on_selection_press",
     "on_wheel",
     "on_scroll",
     "on_size_change",

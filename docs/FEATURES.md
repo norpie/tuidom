@@ -618,6 +618,8 @@ What stays true here regardless of the macro:
     - [x] `derived!` shorthand, and `signal!` to pass a handle
 - [x] `NodeRef` for focus, scrolling, animation, cursor and selection, and reactive layout reads
 - [x] `on_mount` and `use_document`
+- [x] `use_selection()`, the document selection as a `Derived`; `on_selection_end` for the
+      calling scope; `on_selection_press` on elements
 - [x] `App` with `on_quit`, and `mount_on` / `AppSession` for wiring without a terminal
 - [x] `Harness` for headless component tests, behind the `testing` feature
   - [x] Settles before and after every action and before every read

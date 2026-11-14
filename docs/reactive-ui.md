@@ -494,6 +494,31 @@ the same frame.
 before any of it exists. `use_document` gives a body the document for document-wide calls:
 quitting, a root key handler, color variables.
 
+The document's text selection is engine state too. `use_selection()` gives a body the
+selection as a `Derived`, which follows every change, and `on_selection_end` runs a handler
+each time a drag is released with text selected. Both stop listening when the scope is
+disposed. A press on the selected text inside an element reaches its `on_selection_press`:
+
+```rust
+use tuidom_ui::{on_selection_end, use_selection};
+
+let selection = use_selection();
+on_selection_end(move |_| copied.set(true));
+view! {
+    box {
+        on_selection_press: move |event: &mut SelectionPressEvent| {
+            if event.button == MouseButton::Right {
+                menu_at.set(Some((event.x, event.y)));
+            }
+        },
+        text(log.get()),
+    }
+}
+```
+
+See [text selection](focus-and-selection.md#acting-on-a-finished-selection) for when each
+fires.
+
 `trap_focus: true` on an element traps focus inside it while it is mounted and returns focus to
 where it was when it unmounts. The element's style has to make it a
 [stacking context](rendering.md#stacking-contexts).

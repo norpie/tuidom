@@ -2814,6 +2814,7 @@ fn every_element_event_is_accepted_and_freed_on_unmount() {
         p13,
         p14,
         p15,
+        p16,
     ] = std::array::from_fn(|_| probe.clone());
     let view = crate::view! {
         box {
@@ -2833,11 +2834,12 @@ fn every_element_event_is_accepted_and_freed_on_unmount() {
             on_drag: move || { let _ = &p13; },
             on_size_change: move || { let _ = &p14; },
             on_hover_outside: move || { let _ = &p15; },
+            on_selection_press: move || { let _ = &p16; },
         }
     };
     let doc = Document::new().unwrap();
     let mounted = mount(&doc, doc.root(), view).unwrap();
-    assert_eq!(Arc::strong_count(&probe), 17);
+    assert_eq!(Arc::strong_count(&probe), 18);
 
     mounted.unmount();
     assert_eq!(Arc::strong_count(&probe), 1);

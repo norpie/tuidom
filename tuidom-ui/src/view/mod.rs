@@ -63,8 +63,8 @@ use tuidom::animation::TransitionConfig;
 use tuidom::canvas::CanvasBuffer;
 use tuidom::event::{
     AnimationEndEvent, AnimationIterationEvent, DragEvent, FocusEvent, HoverEvent, InputEvent,
-    KeyEvent, ListenerHandle, MouseEvent, ScrollEvent, SizeChangeEvent, TransitionEndEvent,
-    WheelEvent,
+    KeyEvent, ListenerHandle, MouseEvent, ScrollEvent, SelectionPressEvent, SizeChangeEvent,
+    TransitionEndEvent, WheelEvent,
 };
 use tuidom::image::{ImageData, ImageFit};
 use tuidom::style::{FlexDirection, Length, Overflow, Position, Style};
@@ -75,12 +75,14 @@ use crate::runtime::{Scope, ScopeId, Signal, effect, state, untracked, with_inli
 
 mod layout_watch;
 mod node_ref;
+mod selection;
 mod virtual_grid;
 mod virtual_grid_ref;
 mod virtual_ref;
 
 pub(crate) use node_ref::provide_document;
 pub use node_ref::{NodeRef, node_ref, use_document};
+pub use selection::{on_selection_end, use_selection};
 pub use virtual_grid::{VirtualGrid, virtual_grid};
 use virtual_grid::{VirtualGridView, mount_virtual_grid};
 pub use virtual_grid_ref::{VirtualGridRef, virtual_grid_ref};
@@ -1191,6 +1193,10 @@ element_events! {
     /// receives every held pointer move and the release, wherever the pointer goes. It does not
     /// bubble.
     on_drag: DragEvent;
+    /// Register a listener for a press on selected text in this element's subtree. It bubbles
+    /// from the Text node under the pointer, and on a left press `prevent_default` keeps the
+    /// selection instead of clearing it.
+    on_selection_press: SelectionPressEvent;
     /// Register a mouse-wheel listener.
     on_wheel: WheelEvent;
     /// Register a listener for this element's scroll offset changing.
@@ -2042,6 +2048,8 @@ fn register_remove(doc: &Document, parent: NodeId, node: NodeId, scope: &Scope) 
 mod props_tests;
 #[cfg(test)]
 mod reactive_tests;
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
