@@ -336,6 +336,8 @@ impl MouseEvent {
     ///
     /// The only mouse default action is starting a text selection on left mouse
     /// down; preventing it also keeps the existing selection instead of clearing it.
+    /// A prevented mouse down claims the press, so it sends no
+    /// [`SelectionPressEvent`] either.
     /// This does not stop propagation. Use [`stop_propagation`](Self::stop_propagation)
     /// when ancestor listeners should not receive the event.
     pub fn prevent_default(&mut self) {
@@ -842,6 +844,82 @@ pub struct SelectionChangeEvent {
     pub selection: Option<(SelectionPoint, SelectionPoint)>,
 }
 
+/// A mouse press on selected text.
+///
+/// Targets the Text node under the pointer and bubbles, so a listener on a container sees
+/// presses on the selected text inside it, and one on the root sees every one. It fires on
+/// a press of any button whose cell shows a selected glyph, after the press's mouse down
+/// and only when nothing claimed the press first: a prevented mouse down, a scrollbar, a
+/// drag listener, or a focus context the press landed outside of.
+#[derive(Debug, Clone)]
+pub struct SelectionPressEvent {
+    /// X coordinate in terminal cells.
+    pub x: i32,
+    /// Y coordinate in terminal cells.
+    pub y: i32,
+    /// Mouse button pressed.
+    pub button: MouseButton,
+    /// Modifier keys held during the press.
+    pub modifiers: KeyModifiers,
+    /// The document-ordered selection the press landed on.
+    pub selection: (SelectionPoint, SelectionPoint),
+    metadata: TargetedMetadata,
+    default_prevented: bool,
+}
+
+impl SelectionPressEvent {
+    pub(crate) fn new(press: &MouseEvent, selection: (SelectionPoint, SelectionPoint)) -> Self {
+        Self {
+            x: press.x,
+            y: press.y,
+            button: press.button,
+            modifiers: press.modifiers,
+            selection,
+            metadata: TargetedMetadata::pending(),
+            default_prevented: false,
+        }
+    }
+
+    /// Prevent the press's selection default action.
+    ///
+    /// On a left press this keeps the selection instead of clearing it and starting a new
+    /// drag. A right or middle press leaves the selection alone either way. The release
+    /// still clicks.
+    pub fn prevent_default(&mut self) {
+        self.default_prevented = true;
+    }
+
+    /// Whether the selection default action has been prevented.
+    pub fn default_prevented(&self) -> bool {
+        self.default_prevented
+    }
+
+    /// The Text node the press landed on.
+    pub fn target(&self) -> NodeId {
+        self.metadata.target
+    }
+
+    /// The node whose listeners are currently being invoked.
+    pub fn current_target(&self) -> NodeId {
+        self.metadata.current_target
+    }
+
+    /// The current dispatch phase.
+    pub fn phase(&self) -> EventPhase {
+        self.metadata.phase
+    }
+
+    /// Stop this event from bubbling to ancestor nodes.
+    pub fn stop_propagation(&mut self) {
+        self.metadata.propagation_stopped = true;
+    }
+
+    /// Whether propagation to ancestor nodes has been stopped.
+    pub fn propagation_stopped(&self) -> bool {
+        self.metadata.propagation_stopped
+    }
+}
+
 /// A selection drag finished with text selected.
 ///
 /// Document-level like the selection change: it has no target node and does not bubble. It
@@ -951,6 +1029,17 @@ impl TargetedEvent for FocusEvent {
 }
 
 impl TargetedEvent for MouseEvent {
+    fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
+        self.metadata
+            .set_dispatch_state(target, current_target, phase);
+    }
+
+    fn propagation_stopped(&self) -> bool {
+        self.propagation_stopped()
+    }
+}
+
+impl TargetedEvent for SelectionPressEvent {
     fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
         self.metadata
             .set_dispatch_state(target, current_target, phase);
@@ -1080,6 +1169,8 @@ pub(crate) type AnimationIterationEventHandler =
     Arc<dyn Fn(&mut AnimationIterationEvent) + Send + Sync + 'static>;
 pub(crate) type SelectionChangeEventHandler =
     Arc<dyn Fn(&mut SelectionChangeEvent) + Send + Sync + 'static>;
+pub(crate) type SelectionPressEventHandler =
+    Arc<dyn Fn(&mut SelectionPressEvent) + Send + Sync + 'static>;
 pub(crate) type SelectionEndEventHandler =
     Arc<dyn Fn(&mut SelectionEndEvent) + Send + Sync + 'static>;
 pub(crate) type ResizeEventHandler = Arc<dyn Fn(&mut ResizeEvent) + Send + Sync + 'static>;
@@ -1108,6 +1199,7 @@ pub(crate) enum TargetedEventKind {
     TransitionEnd,
     AnimationEnd,
     AnimationIteration,
+    SelectionPress,
 }
 
 /// Registered event listener callback.
@@ -1147,6 +1239,8 @@ pub(crate) enum ListenerKind {
     AnimationIteration(AnimationIterationEventHandler),
     /// Selection change listener.
     SelectionChange(SelectionChangeEventHandler),
+    /// Selection press listener.
+    SelectionPress(SelectionPressEventHandler),
     /// Selection end listener.
     SelectionEnd(SelectionEndEventHandler),
     /// Terminal resize listener.

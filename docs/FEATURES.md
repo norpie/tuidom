@@ -320,6 +320,9 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] Selection changed event (document-level, fires only on actual change)
   - [x] Selection end event (document-level, once per drag released with text selected,
         carrying the selection and the release cell)
+  - [x] Selection press event: targets the Text node under a press on a selected glyph and
+        bubbles; `prevent_default()` on a left press keeps the selection
+  - [x] `doc.selection_contains(x, y)` — whether a cell is painted as selected
 - [x] Rendering: selected characters use `selection_bg`/`selection_fg` colors (inherited via style system)
   - [x] Unset colors mean reverse video: selected cells swap fg/bg
   - [x] Focused inputs highlight their selection the same way; masked inputs highlight mask glyphs
@@ -416,7 +419,7 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
           otherwise, and set before the listeners run
     - [x] Terminals without focus reporting simply never send it; no capability check
 - [x] Listener registration returns handle for removal
-- [x] `prevent_default()` exists only where a document-level default action does: key presses (input edit, focus, keyboard scroll), wheel (default scroll), and mouse down (selection start)
+- [x] `prevent_default()` exists only where a document-level default action does: key presses (input edit, focus, keyboard scroll), wheel (default scroll), mouse down (selection start), and selection press (clearing the selection on a left press)
 
 ## Transitions & Animations
 

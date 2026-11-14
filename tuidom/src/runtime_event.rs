@@ -9,7 +9,7 @@ use crate::document::Document;
 use crate::document::selection::PendingSelection;
 use crate::event::{
     DragEvent, DragPhase, HoverEvent, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
-    PostFrameEvent, ResizeEvent, ScrollEvent, SelectionEndEvent, WheelEvent,
+    PostFrameEvent, ResizeEvent, ScrollEvent, SelectionEndEvent, SelectionPressEvent, WheelEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -349,10 +349,20 @@ fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut Runtime
                 return;
             }
 
+            let mut kept = false;
+            if !mouse.default_prevented()
+                && let Some(selection) = doc.selection()
+                && doc.selection_contains(mouse.x, mouse.y)
+            {
+                let mut press = SelectionPressEvent::new(&mouse, selection);
+                doc.dispatch_selection_press_to(target, &mut press);
+                kept = press.default_prevented();
+            }
+
             // The mouse default action: a left press clears the selection and arms a
             // new drag from this point. Preventing it keeps the selection too — the
             // press was claimed for something other than selecting.
-            if mouse.button == MouseButton::Left && !mouse.default_prevented() {
+            if mouse.button == MouseButton::Left && !mouse.default_prevented() && !kept {
                 doc.clear_selection();
                 state.pending_selection = doc.begin_selection_drag(mouse.x, mouse.y, target);
             }

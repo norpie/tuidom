@@ -7,9 +7,9 @@ use crate::error::{Result, TuidomError};
 use crate::event::{
     AnimationEndEvent, AnimationIterationEvent, DragEvent, EventPhase, FocusEvent, HoverEvent,
     InputEvent, KeyEvent, Listener, ListenerHandle, ListenerKind, MouseEvent, PostFrameEvent,
-    ResizeEvent, ScrollEvent, SelectionChangeEvent, SelectionEndEvent, SizeChangeEvent,
-    TargetedEvent, TargetedEventKind, TerminalInfoEvent, TransitionEndEvent, WheelEvent,
-    WindowBlurEvent, WindowFocusEvent,
+    ResizeEvent, ScrollEvent, SelectionChangeEvent, SelectionEndEvent, SelectionPressEvent,
+    SizeChangeEvent, TargetedEvent, TargetedEventKind, TerminalInfoEvent, TransitionEndEvent,
+    WheelEvent, WindowBlurEvent, WindowFocusEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -327,6 +327,24 @@ impl Document {
         )
     }
 
+    /// Register a listener for presses on selected text in a node's subtree.
+    ///
+    /// It fires on a press of any button whose cell shows a selected glyph, targeting the
+    /// Text node under the pointer and bubbling. It runs after the press's mouse down and
+    /// only when nothing claimed the press, and before the selection default action, which
+    /// [`prevent_default`](SelectionPressEvent::prevent_default) skips.
+    /// Returns a handle that can be passed to [`remove_listener`](Self::remove_listener).
+    pub fn on_selection_press<F>(&self, node: NodeId, handler: F) -> Result<ListenerHandle>
+    where
+        F: Fn(&mut SelectionPressEvent) + Send + Sync + 'static,
+    {
+        self.register_targeted_listener(
+            node,
+            TargetedEventKind::SelectionPress,
+            ListenerKind::SelectionPress(Arc::new(handler)),
+        )
+    }
+
     /// Register a selection end listener.
     ///
     /// It fires once when a selection drag over document text is released with text
@@ -638,6 +656,23 @@ impl Document {
             TargetedEventKind::MouseDown,
             |kind, event| {
                 if let ListenerKind::MouseDown(handler) = kind {
+                    handler(event);
+                }
+            },
+        );
+    }
+
+    pub(crate) fn dispatch_selection_press_to(
+        &self,
+        target: NodeId,
+        event: &mut SelectionPressEvent,
+    ) {
+        self.dispatch_targeted_event(
+            target,
+            event,
+            TargetedEventKind::SelectionPress,
+            |kind, event| {
+                if let ListenerKind::SelectionPress(handler) = kind {
                     handler(event);
                 }
             },

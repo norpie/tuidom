@@ -1,7 +1,7 @@
 # Events
 
 Events in tuidom follow the DOM's model closely enough that the differences are the
-interesting part. There is no capture phase, `prevent_default` exists on exactly three
+interesting part. There is no capture phase, `prevent_default` exists on exactly four
 events, and several events exist purely to report things the *engine* changed behind your
 back.
 
@@ -30,7 +30,7 @@ takes only the handler and returns `ListenerHandle` directly.
 |---|---|
 | `on_key_press`, `on_focus`, `on_blur` | `on_resize` |
 | `on_mouse_down`, `on_mouse_up`, `on_click`, `on_wheel` | `on_post_frame` |
-| `on_scroll`, `on_input` | `on_selection_change`, `on_selection_end` |
+| `on_scroll`, `on_input`, `on_selection_press` | `on_selection_change`, `on_selection_end` |
 | `on_transition_end`, `on_animation_end`, `on_animation_iteration` | `on_window_focus`, `on_window_blur` |
 
 ## Propagation
@@ -95,7 +95,7 @@ doc.on_wheel(slider, |event| {
 })?;
 ```
 
-**`prevent_default` exists on exactly three events**, because those are the only three with
+**`prevent_default` exists on exactly four events**, because those are the only four with
 a document-level default action to suppress:
 
 | Event | Default action suppressed |
@@ -103,6 +103,7 @@ a document-level default action to suppress:
 | key press | the Input edit, selection extension, focus movement, and keyboard scrolling |
 | wheel | scrolling the nearest scrollable ancestor |
 | mouse down | starting a text selection, or grabbing a scrollbar |
+| selection press | on a left press, clearing the selection and starting a new drag |
 
 Everywhere else, there is nothing to prevent, and an API offering it would be a lie.
 
@@ -418,6 +419,19 @@ the scrollbar instead, and a disabled or inert node takes no drag.
 
 **Hover is focus.** Mousing over a focusable node focuses it. There is no separate hover
 event or hover state — see [styling](styling.md#hover-is-focus) for why.
+
+### Presses on selected text
+
+`on_selection_press` fires when a press of any button lands on a cell showing a selected
+glyph, as [`selection_contains`](focus-and-selection.md#pressing-on-the-selection) reports
+it. It targets the Text node under the pointer and bubbles, and carries the position, button,
+modifiers and selection. It runs after the press's mouse down, and only when nothing claimed
+the press: a prevented mouse down, a scrollbar, a drag listener or a press outside the focus
+context sends none.
+
+Its default action is the left press's: clearing the selection and starting a new drag.
+`prevent_default()` keeps the selection. A right or middle press leaves the selection alone
+anyway. The release still clicks as usual.
 
 ## Post-frame
 

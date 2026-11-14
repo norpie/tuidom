@@ -404,6 +404,30 @@ nothing. A press that only clears the selection fires nothing, and neither does 
 an Input, which selects in the input's own value. Extending from the keyboard fires nothing
 either: each shift+arrow is already a finished change, which `on_selection_change` reports.
 
+### Pressing on the selection
+
+`on_selection_press` fires when a press lands on selected text, so a right-click menu over
+the selection is one listener on the root:
+
+```rust
+doc.on_selection_press(doc.root(), move |event| {
+    if event.button == MouseButton::Right {
+        open_menu_at(event.x, event.y);
+    }
+})?;
+```
+
+It targets the Text node under the pointer and bubbles, so a component can listen on its own
+subtree instead. "On the selection" means a cell painted as selected: a selected glyph in the
+topmost node drawn there. A cell past the end of a selected line is not on it, and neither is
+selected text another node covers. `doc.selection_contains(x, y)` answers the same question
+for any cell.
+
+A left press on the selection still clears it and starts a new drag, after the listeners run.
+`prevent_default()` on the selection press keeps the selection instead, for a left click that
+opens something. The press reaches no selection press listener when something claimed it first:
+a prevented mouse down, a scrollbar, a drag listener, or a focus context it landed outside of.
+
 ## Where to go next
 
 - [Events](events.md) — dispatch, default actions, and what `prevent_default` covers

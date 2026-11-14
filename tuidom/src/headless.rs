@@ -2691,6 +2691,157 @@ mod tests {
         assert_eq!(ends.lock().unwrap().len(), 1);
     }
 
+    /// Two Text lines in a column, the second starting with a wide glyph, with "ello" and
+    /// the wide glyph selected.
+    fn selected_lines() -> (HeadlessRuntime, NodeId, NodeId) {
+        let doc = Document::new().unwrap();
+        let mut column = Style::new();
+        column.flex_direction(FlexDirection::Column);
+        doc.set_style(doc.root(), &column).unwrap();
+        let first = doc.create_text("hello").unwrap();
+        let second = doc.create_text("中b").unwrap();
+        doc.append_child(doc.root(), first).unwrap();
+        doc.append_child(doc.root(), second).unwrap();
+
+        let mut runtime = HeadlessRuntime::new(doc, 10, 4);
+        runtime.render().unwrap();
+        assert!(!runtime.document().selection_contains(1, 0));
+        runtime.simulate_mouse_drag((1, 0), (1, 1));
+        assert_eq!(
+            runtime.document().get_selection().as_deref(),
+            Some("ello\n中")
+        );
+        (runtime, first, second)
+    }
+
+    #[test]
+    fn selection_contains_is_true_on_exactly_the_cells_painted_as_selected() {
+        let (mut runtime, _, _) = selected_lines();
+        let doc = runtime.document().clone();
+        for (x, y) in [(1, 0), (4, 0), (0, 1), (1, 1)] {
+            assert!(doc.selection_contains(x, y), "({x}, {y})");
+        }
+        // Unselected text, past the end of a selected line, and off any text.
+        for (x, y) in [(0, 0), (5, 0), (2, 1), (0, 3)] {
+            assert!(!doc.selection_contains(x, y), "({x}, {y})");
+        }
+
+        let overlay = doc.create_box().unwrap();
+        let mut over = Style::new();
+        over.position(Position::Absolute { x: 2, y: 0 });
+        over.width(Length::Cells(1));
+        over.height(Length::Cells(1));
+        doc.set_style(overlay, &over).unwrap();
+        doc.append_child(doc.root(), overlay).unwrap();
+        runtime.render().unwrap();
+        assert!(!doc.selection_contains(2, 0));
+        assert!(doc.selection_contains(3, 0));
+    }
+
+    /// Each selection press seen on `node` as its target, current target and button.
+    fn record_selection_presses(
+        doc: &Document,
+        node: NodeId,
+    ) -> Arc<Mutex<Vec<(NodeId, NodeId, MouseButton)>>> {
+        let presses = Arc::new(Mutex::new(Vec::new()));
+        let presses_for_handler = presses.clone();
+        doc.on_selection_press(node, move |event| {
+            presses_for_handler.lock().unwrap().push((
+                event.target(),
+                event.current_target(),
+                event.button,
+            ));
+        })
+        .unwrap();
+        presses
+    }
+
+    fn count_clicks(doc: &Document, node: NodeId) -> Arc<Mutex<usize>> {
+        let clicks = Arc::new(Mutex::new(0));
+        let clicks_for_handler = clicks.clone();
+        doc.on_click(node, move |_| *clicks_for_handler.lock().unwrap() += 1)
+            .unwrap();
+        clicks
+    }
+
+    #[test]
+    fn a_press_on_the_selection_bubbles_from_the_text_and_still_clicks() {
+        let (mut runtime, first, _) = selected_lines();
+        let doc = runtime.document().clone();
+        let presses = record_selection_presses(&doc, doc.root());
+        let clicks = count_clicks(&doc, first);
+        let selected = doc.selection();
+
+        runtime.simulate_mouse_down(2, 0, MouseButton::Right);
+        runtime.simulate_mouse_up(2, 0, MouseButton::Right);
+        assert_eq!(
+            *presses.lock().unwrap(),
+            vec![(first, doc.root(), MouseButton::Right)]
+        );
+        assert_eq!(doc.selection(), selected);
+        assert_eq!(*clicks.lock().unwrap(), 1);
+
+        // A left press clears the selection once its listeners have run.
+        runtime.simulate_click(2, 0);
+        assert_eq!(presses.lock().unwrap().len(), 2);
+        assert_eq!(doc.selection(), None);
+        assert_eq!(*clicks.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn preventing_a_left_selection_press_keeps_the_selection_and_starts_no_drag() {
+        let (mut runtime, first, _) = selected_lines();
+        let doc = runtime.document().clone();
+        doc.on_selection_press(first, |event| event.prevent_default())
+            .unwrap();
+        let clicks = count_clicks(&doc, first);
+        let selected = doc.selection();
+
+        runtime.simulate_mouse_drag((2, 0), (4, 0));
+        assert_eq!(doc.selection(), selected);
+        runtime.simulate_click(2, 0);
+        assert_eq!(doc.selection(), selected);
+        assert_eq!(*clicks.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn presses_off_the_selection_or_claimed_first_send_no_selection_press() {
+        let (mut runtime, first, second) = selected_lines();
+        let doc = runtime.document().clone();
+        let presses = record_selection_presses(&doc, doc.root());
+
+        runtime.simulate_mouse_down(0, 0, MouseButton::Right);
+        runtime.simulate_mouse_down(5, 0, MouseButton::Right);
+
+        let prevent = doc
+            .on_mouse_down(first, |event| event.prevent_default())
+            .unwrap();
+        runtime.simulate_mouse_down(2, 0, MouseButton::Right);
+        doc.remove_listener(prevent);
+
+        let drag = doc.on_drag(second, |_| {}).unwrap();
+        runtime.simulate_mouse_down(0, 1, MouseButton::Right);
+        doc.remove_listener(drag);
+
+        let modal = doc.create_box().unwrap();
+        let mut trap = Style::new();
+        trap.stacking_context(true);
+        trap.position(Position::Absolute { x: 0, y: 3 });
+        trap.width(Length::Cells(2));
+        trap.height(Length::Cells(1));
+        doc.set_style(modal, &trap).unwrap();
+        doc.append_child(doc.root(), modal).unwrap();
+        runtime.render().unwrap();
+        doc.push_focus_context(modal).unwrap();
+        runtime.simulate_mouse_down(2, 0, MouseButton::Right);
+        doc.pop_focus_context().unwrap();
+        assert!(presses.lock().unwrap().is_empty());
+
+        // Unclaimed again, the same press is one.
+        runtime.simulate_mouse_down(2, 0, MouseButton::Right);
+        assert_eq!(presses.lock().unwrap().len(), 1);
+    }
+
     #[test]
     fn a_selection_cleared_by_the_mouse_up_ends_nothing() {
         let doc = Document::new().unwrap();

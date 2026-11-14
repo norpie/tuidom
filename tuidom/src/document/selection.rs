@@ -13,7 +13,7 @@ use crate::event::{KeyCode, KeyModifiers, SelectionChangeEvent};
 use crate::id::NodeId;
 use crate::lock;
 use crate::node::{NodeKind, NodeKindView, input_display_content};
-use crate::paint_order::{PaintEntry, paint_order};
+use crate::paint_order::{PaintEntry, entry_at, paint_order};
 use crate::text::{VisualLine, input_lines, lines};
 
 /// A position in a document selection: a Text node plus a byte offset into its content.
@@ -98,6 +98,44 @@ impl Document {
     /// Clear the document selection, if any.
     pub fn clear_selection(&self) {
         self.set_selection_state(None);
+    }
+
+    /// Whether the cell at `(x, y)` shows a selected glyph.
+    ///
+    /// True on exactly the cells painted as selected: a glyph in a selected range of the
+    /// topmost node drawn at the cell. A cell past the end of a selected line is not on the
+    /// selection, and neither is selected text another node covers.
+    pub fn selection_contains(&self, x: i32, y: i32) -> bool {
+        let Some(entry) = entry_at(self, x, y) else {
+            return false;
+        };
+        let NodeKindView::Text { content } = &entry.kind else {
+            return false;
+        };
+        if entry.scrollbar.is_some() {
+            return false;
+        }
+        let Some((_, range)) = self
+            .selection_ranges()
+            .into_iter()
+            .find(|(node, _)| *node == entry.id)
+        else {
+            return false;
+        };
+
+        let rect = entry.layout.content_rect(&entry.resolved);
+        if x >= rect.x.saturating_add(i32::from(rect.width)) {
+            return false;
+        }
+        let Ok(row) = usize::try_from(y - rect.y) else {
+            return false;
+        };
+        let Some((line_start, line)) = lines(content).take(usize::from(rect.height)).nth(row)
+        else {
+            return false;
+        };
+        let hit = VisualLine::new(line).offset_at(x - rect.x);
+        hit.distance == 0 && range.contains(&(line_start + hit.offset))
     }
 
     /// The selected text in reading order, or `None` when nothing is selected.

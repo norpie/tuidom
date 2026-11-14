@@ -29,7 +29,8 @@
 //! Wheel over the 10k pane — virtualized: only the visible window exists in the DOM
 //! Drag over text      — select it (drag in an input selects within the input);
 //!                        the two selection columns are separate boundaries, and the
-//!                        status line echoes get_selection()
+//!                        status line echoes get_selection(), then where the drag ended
+//! Right-click a selection — the status line reports the press on it
 //! Animations section   — a frames-node spinner and an infinite keyframe pulse
 //!                        run unpaced (set_animation_fps(None)) as a stress test;
 //!                        hover the "hover me" chip — its background fades via a
@@ -51,7 +52,7 @@ use tuidom::animation::{
     AnimatableProperty, AnimationDirection, Easing, KeyframeAnimation, TransitionConfig,
     TransitionProperty,
 };
-use tuidom::event::{FocusEventRelation, FocusKeys, KeyCode, KeyModifiers};
+use tuidom::event::{FocusEventRelation, FocusKeys, KeyCode, KeyModifiers, MouseButton};
 use tuidom::style::{
     AlignItems, AnchorAxis, AnchorEdge, Border, BorderCharset, Color, CursorShape, Display,
     EdgeInsets, FlexDirection, FlexGap, JustifyContent, Length, Overflow, Position,
@@ -621,6 +622,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             let _ = doc_for_selection.set_text_content(selection_status, summary);
         });
+        let d = doc.clone();
+        doc.on_selection_end(move |event| {
+            let text = d.get_selection().unwrap_or_default();
+            let summary = format!("selection: {text:?}, ended at ({}, {})", event.x, event.y);
+            let _ = d.set_text_content(selection_status, summary);
+        });
+        let d = doc.clone();
+        doc.on_selection_press(doc.root(), move |event| {
+            if event.button == MouseButton::Right {
+                let summary = format!("right press on the selection at ({}, {})", event.x, event.y);
+                let _ = d.set_text_content(selection_status, summary);
+            }
+        })?;
     }
 
     let input_status = doc.create_text("input: \"edit me\"")?;
