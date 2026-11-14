@@ -268,3 +268,27 @@ fn the_list_is_at_least_as_wide_as_the_button() {
     let (_, y) = h.find_text("Open").unwrap();
     assert_eq!(h.row(y as u16).trim_end(), " Open             o");
 }
+
+#[test]
+fn a_width_narrower_than_the_list_leaves_the_button_as_wide_as_it() {
+    let mut h = Harness::new(30, 12, || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        let mut narrow = Style::new();
+        narrow.width(Length::Cells(4));
+        view! {
+            box {
+                test_id: "host",
+                style: host.clone(),
+                Menu { label: "File".to_string(), items: items(), style: narrow.clone() },
+            }
+        }
+    });
+    let button = trigger(&mut h);
+    let width = h.document().screen_rect(button).unwrap().width;
+    open(&mut h);
+    let list = list(&mut h).unwrap();
+    assert_eq!(width, h.document().screen_rect(list).unwrap().width);
+    assert!(width > 4);
+}

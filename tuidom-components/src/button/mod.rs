@@ -6,7 +6,6 @@ use tuidom::style::{
     AlignItems, AlignSelf, Border, Color, EdgeInsets, FlexGap, JustifyContent, Length, Sides, Style,
 };
 use tuidom_ui::{Callback, View, component, derived, state, view};
-use unicode_width::UnicodeWidthStr;
 
 use crate::theme::{Density, FocusMark, Shape, Surface, use_shape};
 
@@ -97,23 +96,6 @@ pub fn Button(
             },
         }
     }
-}
-
-/// How wide a button showing `label` draws when nothing sizes it, so a menu can match its list
-/// to it.
-pub(crate) fn natural_width(label: &str, shape: &Shape) -> u16 {
-    let padding: u16 = match shape.density {
-        Density::Compact => 1,
-        Density::Comfortable => 2,
-    };
-    let border = if shape.button == Surface::Bordered {
-        2
-    } else {
-        0
-    };
-    u16::try_from(label.width())
-        .unwrap_or(u16::MAX)
-        .saturating_add(2 * padding + border)
 }
 
 #[derive(Clone, Default)]

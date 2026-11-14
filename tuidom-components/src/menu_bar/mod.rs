@@ -4,7 +4,6 @@ mod tests;
 use tuidom::event::KeyCode;
 use tuidom::style::{AlignItems, Color, EdgeInsets, Length, Style};
 use tuidom_ui::{Callback, View, component, derived, fragment, node_ref, state, view};
-use unicode_width::UnicodeWidthStr;
 
 use crate::menu::{MenuItem, rows};
 use crate::popup_list::{Close, PopupList, PopupListProps, Sideways, list_width};
@@ -132,7 +131,6 @@ pub fn MenuBar(
             open: open.get() == Some(i),
             focused: focused.get() == Some(i),
             disabled,
-            label_width: u16::try_from(menu.label.width()).unwrap_or(u16::MAX),
             list_width: list_width(&rows(&menu.items), &shape.get()),
             shape: shape.get(),
         }
@@ -224,7 +222,6 @@ struct TriggerLook {
     open: bool,
     focused: bool,
     disabled: bool,
-    label_width: u16,
     /// The width of the trigger's list, which the trigger stretches to so the two line up and the
     /// next trigger starts past the list.
     list_width: u16,
@@ -243,8 +240,7 @@ impl TriggerLook {
             Density::Comfortable => 2,
         };
         style.padding(EdgeInsets::symmetric(padding, 0));
-        let own = self.label_width.saturating_add(2 * padding);
-        style.width(Length::Cells(own.max(self.list_width)));
+        style.min_width(Length::Cells(self.list_width));
         match self.mark() {
             _ if self.open => style.background(Color::var("--accent")),
             Some(FocusMark::Ring) => style.background(Color::var("--accent")),

@@ -4,7 +4,7 @@ mod tests;
 use tuidom::style::{Length, Style};
 use tuidom_ui::{Callback, View, component, derived, node_ref, state, view};
 
-use crate::button::{Button, ButtonProps, ButtonVariant, natural_width};
+use crate::button::{Button, ButtonProps, ButtonVariant};
 use crate::popup_list::{PopupList, PopupListProps, PopupRow, list_width};
 use crate::theme::{Surface, use_shape};
 
@@ -59,7 +59,9 @@ impl MenuItem {
 /// closes the list and calls `on_select` with the item's index in `items`. Escape or a press
 /// anywhere outside closes it without selecting. Focus goes back to the button either way.
 /// `variant` is the button's, [`Ghost`](ButtonVariant::Ghost) unless given; `disabled` keeps the
-/// menu closed and mutes the button. `style` is merged over the button's own style.
+/// menu closed and mutes the button. `style` is merged over the button's own style. A `width`
+/// in it narrower than the list leaves the button as wide as the list; a `min_width` replaces
+/// that floor.
 #[component]
 pub fn Menu(
     label: String,
@@ -76,12 +78,10 @@ pub fn Menu(
     // A half-block button's bottom row is half empty; the list covers it to meet the label.
     let lift = move || u16::from(shape.get().button == Surface::HalfBlock);
     let text = move || format!("{} ▾", label.get());
-    // The button is as wide as its list, so the two line up.
+    // The button is at least as wide as its list, so the two line up.
     let button_style = derived(move || {
-        let shape = shape.get();
-        let width = natural_width(&text(), &shape).max(list_width(&rows(&items.get()), &shape));
         let mut button = Style::new();
-        button.width(Length::Cells(width));
+        button.min_width(Length::Cells(list_width(&rows(&items.get()), &shape.get())));
         button.merge(&style.get());
         button
     });
