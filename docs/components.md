@@ -278,9 +278,21 @@ view! {
 ```
 
 The handle has to come from the body, because listeners run outside any scope and cannot read
-context. Toasts stack in the bottom-right corner, hold for four seconds, and fade; a click
-dismisses one. A toast is drawn the same way under every shape: `--popover` with a bar down
-each side in its tone.
+context. A toast is drawn the same way under every shape: `--popover` with a bar down each
+side in its tone, `width` cells wide (40 unless set) with its text wrapped.
+
+The toasts form a tower in the `Toaster`'s `placement`, one of the four corners or the middle
+of the top or bottom edge, and the top-right corner unless set. The newest sits nearest the
+screen's edge and the toasts already there move along to make room. A toast shows for four
+seconds, or until clicked, then leaves the way it came, and the ones behind it close the gap.
+Only the three nearest the edge are shown; the rest wait, invisible but still counting down,
+for those ahead to leave.
+
+The tower follows svelte-sonner's expanded stack, but its motion is shaped by whole cells. A
+vertical slide of a few rows shows each row as a step, so toasts in a corner slide in from the
+screen's side instead, where crossing their width moves them a cell or more every frame, and
+a centered tower, with no side to come from, fades in from a row past its edge. The tower
+moving along is a few rows too, so it is kept short.
 
 ### Navigation
 

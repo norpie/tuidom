@@ -330,7 +330,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **ThemeScope** — A box re-theming its subtree: it declares its own palette, shadowing the outer one, and provides its theme to the components inside. See [switching and scoping](components.md#switching-and-scoping).
 
-**Toaster** — The wrapper that shows the toasts components send through `use_toaster`, stacked over the screen's bottom-right corner. See [feedback](components.md#feedback).
+**Toaster** — The wrapper that shows the toasts components send through `use_toaster`, towered from a corner or edge of the screen, the top-right unless placed. See [feedback](components.md#feedback).
 
 ## Routing
 

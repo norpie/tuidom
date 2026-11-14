@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use tuidom::NodeId;
-use tuidom::style::{Color, EdgeInsets, ResolvedColor, Style};
+use tuidom::style::{Color, ResolvedColor, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, View, component, state, view};
 
@@ -18,16 +18,26 @@ fn Grab(into: Signal<Option<ToasterHandle>>) -> View {
 }
 
 fn harness(clicks: Signal<u32>) -> (Harness, ToasterHandle) {
-    harness_in(Theme::dark(), clicks)
+    harness_with(Theme::dark(), Placement::default(), clicks)
 }
 
-/// A toaster around a clickable label, on a 30×10 screen, with its handle.
 fn harness_in(theme: Theme, clicks: Signal<u32>) -> (Harness, ToasterHandle) {
+    harness_with(theme, Placement::default(), clicks)
+}
+
+/// A toaster of 16-cell toasts around a clickable label, on a 30×12 screen, with its handle.
+fn harness_with(
+    theme: Theme,
+    placement: Placement,
+    clicks: Signal<u32>,
+) -> (Harness, ToasterHandle) {
     let grabbed = state(None);
-    let mut h = Harness::new(30, 10, move || {
+    let mut h = Harness::new(30, 12, move || {
         install_theme(theme.clone());
         view! {
             Toaster {
+                placement: placement,
+                width: 16,
                 box {
                     box { on_click: move || clicks.update(|n| *n += 1), text("app") },
                     Grab { into: grabbed },
@@ -48,7 +58,15 @@ fn saved() -> Toast {
     }
 }
 
-/// The open toast cards, oldest first. The stack also holds the `each` block's empty marker.
+fn titled(title: &str) -> Toast {
+    Toast {
+        title: title.to_string(),
+        ..Toast::default()
+    }
+}
+
+/// The mounted toast cards, oldest first, each inside its slot. The stack also holds the `each`
+/// block's empty marker.
 fn cards(h: &mut Harness) -> Vec<NodeId> {
     h.screen();
     let doc = h.document();
@@ -57,43 +75,118 @@ fn cards(h: &mut Harness) -> Vec<NodeId> {
         .unwrap()
         .children
         .into_iter()
-        .filter(|&card| !doc.get_node(card).unwrap().children.is_empty())
+        .filter_map(|slot| doc.get_node(slot).unwrap().children.first().copied())
         .collect()
 }
 
-#[test]
-fn toasts_stack_in_the_bottom_right_corner_newest_last() {
-    let (mut h, toaster) = harness(state(0));
-    toaster.show(saved());
-    toaster.show(Toast {
-        title: "Second".to_string(),
-        ..Toast::default()
-    });
-    assert_eq!(h.row(2), "                ▎            🮇");
-    assert_eq!(h.row(3), "                ▎  Saved     🮇");
-    assert_eq!(h.row(4), "                ▎  All good  🮇");
-    assert_eq!(h.row(5), "                ▎            🮇");
-    assert_eq!(h.row(6), "");
-    assert_eq!(h.row(7), "                  ▎          🮇");
-    assert_eq!(h.row(8), "                  ▎  Second  🮇");
-    assert_eq!(h.row(9), "                  ▎          🮇");
+fn row_of(h: &mut Harness, text: &str) -> Option<i32> {
+    h.find_text(text).map(|(_, y)| y)
 }
 
 #[test]
-fn a_toast_holds_then_fades_with_its_text_and_is_removed() {
+fn toasts_tower_from_the_top_right_newest_nearest_the_edge() {
     let (mut h, toaster) = harness(state(0));
     toaster.show(saved());
-    h.advance(HOLD);
+    toaster.show(titled("Second"));
+    h.advance(ENTER);
+    assert_eq!(h.row(0), "app");
+    assert_eq!(h.row(1), "            ▎              🮇");
+    assert_eq!(h.row(2), "            ▎  Second      🮇");
+    assert_eq!(h.row(3), "            ▎              🮇");
+    assert_eq!(h.row(4), "");
+    assert_eq!(h.row(5), "            ▎              🮇");
+    assert_eq!(h.row(6), "            ▎  Saved       🮇");
+    assert_eq!(h.row(7), "            ▎  All good    🮇");
+    assert_eq!(h.row(8), "            ▎              🮇");
+}
+
+#[test]
+fn a_bottom_placement_towers_upward_from_the_bottom_edge() {
+    let (mut h, toaster) = harness_with(Theme::dark(), Placement::BottomLeft, state(0));
+    toaster.show(saved());
+    toaster.show(titled("Second"));
+    h.advance(ENTER);
+    assert_eq!(h.row(3), "  ▎              🮇");
+    assert_eq!(h.row(4), "  ▎  Saved       🮇");
+    assert_eq!(h.row(5), "  ▎  All good    🮇");
+    assert_eq!(h.row(6), "  ▎              🮇");
+    assert_eq!(h.row(7), "");
+    assert_eq!(h.row(8), "  ▎              🮇");
+    assert_eq!(h.row(9), "  ▎  Second      🮇");
+    assert_eq!(h.row(10), "  ▎              🮇");
+    assert_eq!(h.row(11), "");
+}
+
+#[test]
+fn a_toast_slides_in_from_the_side_of_the_screen() {
+    let (mut h, toaster) = harness(state(0));
+    toaster.show(titled("Hello"));
     let card = cards(&mut h)[0];
-    let (x, y) = h.find_text("Saved").unwrap();
-    let solid = h.cell(x, y).unwrap().fg;
+    assert_eq!(h.document().resolved_style(card).unwrap().opacity, 0.0);
+
+    h.advance(ENTER / 2);
+    let partway = h.document().resolved_style(card).unwrap().opacity;
+    assert!(partway > 0.0 && partway < 1.0, "{partway}");
+    let (x, y) = h.find_text("Hello").unwrap();
+    assert!(x > 15 && y == 2, "({x}, {y})");
+
+    h.advance(ENTER / 2);
+    assert_eq!(h.document().resolved_style(card).unwrap().opacity, 1.0);
+    assert_eq!(h.find_text("Hello"), Some((15, 2)));
+}
+
+#[test]
+fn a_centered_toast_enters_a_row_past_the_edge() {
+    let (mut h, toaster) = harness_with(Theme::dark(), Placement::TopCenter, state(0));
+    toaster.show(titled("Hello"));
+    h.advance(ENTER / 10);
+    assert_eq!(row_of(&mut h, "Hello"), Some(1));
+    h.advance(ENTER - ENTER / 10);
+    assert_eq!(h.find_text("Hello"), Some((10, 2)));
+}
+
+#[test]
+fn a_new_toast_pushes_the_others_along() {
+    let (mut h, toaster) = harness(state(0));
+    toaster.show(titled("First"));
+    h.advance(ENTER);
+    assert_eq!(row_of(&mut h, "First"), Some(2));
+
+    toaster.show(titled("Second"));
+    h.advance(SHIFT / 2);
+    let partway = row_of(&mut h, "First").unwrap();
+    assert!(partway > 2 && partway < 6, "{partway}");
+    h.advance(SHIFT / 2);
+    assert_eq!(row_of(&mut h, "First"), Some(6));
+}
+
+#[test]
+fn a_toast_still_sliding_in_moves_along_with_the_tower() {
+    let (mut h, toaster) = harness(state(0));
+    toaster.show(titled("First"));
+    h.advance(Duration::from_millis(16));
+    toaster.show(titled("Second"));
+    h.advance(SHIFT);
+    let first = cards(&mut h)[0];
+    let rect = h.document().get_node(first).unwrap().layout.unwrap().rect;
+    assert_eq!(rect.y, 5);
+    assert!(rect.x > 12, "{}", rect.x);
+}
+
+#[test]
+fn a_toast_shows_for_its_lifetime_then_slides_out_and_is_removed() {
+    let (mut h, toaster) = harness(state(0));
+    toaster.show(saved());
+    h.advance(LIFETIME);
+    let card = cards(&mut h)[0];
     assert_eq!(h.document().resolved_style(card).unwrap().opacity, 1.0);
 
-    h.advance(FADE / 2);
-    assert_eq!(h.document().resolved_style(card).unwrap().opacity, 0.5);
-    assert_ne!(h.cell(x, y).unwrap().fg, solid);
+    h.advance(EXIT / 2);
+    let partway = h.document().resolved_style(card).unwrap().opacity;
+    assert!(partway > 0.0 && partway < 1.0, "{partway}");
+    assert!(h.find_text("Saved").is_none_or(|(x, y)| x > 15 && y == 2));
 
-    h.advance(FADE / 2);
+    h.advance(EXIT / 2);
     assert!(cards(&mut h).is_empty());
     assert!(h.find_text("Saved").is_none());
 }
@@ -103,13 +196,42 @@ fn a_click_dismisses_a_toast_and_the_app_stays_clickable() {
     let clicks = state(0);
     let (mut h, toaster) = harness(clicks);
     toaster.show(saved());
+    h.advance(ENTER);
     h.click_text("app");
     assert_eq!(clicks.get(), 1);
     assert_eq!(cards(&mut h).len(), 1);
 
     h.click_text("Saved");
+    h.advance(EXIT);
     assert!(cards(&mut h).is_empty());
     assert_eq!(clicks.get(), 1);
+}
+
+#[test]
+fn the_tower_closes_the_gap_a_leaving_toast_leaves() {
+    let (mut h, toaster) = harness(state(0));
+    toaster.show(titled("First"));
+    toaster.show(titled("Second"));
+    h.advance(ENTER);
+    h.click_text("Second");
+    h.advance(ENTER);
+    assert_eq!(row_of(&mut h, "First"), Some(2));
+    assert!(h.find_text("Second").is_none());
+}
+
+#[test]
+fn only_the_three_nearest_the_edge_show() {
+    let (mut h, toaster) = harness(state(0));
+    for title in ["One", "Two", "Three", "Four"] {
+        toaster.show(titled(title));
+    }
+    h.advance(ENTER);
+    assert!(h.find_text("One").is_none());
+    assert!(h.find_text("Four").is_some());
+
+    h.click_text("Four");
+    h.advance(ENTER);
+    assert!(h.find_text("One").is_some());
 }
 
 #[test]
@@ -117,14 +239,13 @@ fn dismissing_one_toast_leaves_the_others_on_their_own_clocks() {
     let (mut h, toaster) = harness(state(0));
     toaster.show(saved());
     h.advance(Duration::from_secs(2));
-    toaster.show(Toast {
-        title: "Second".to_string(),
-        ..Toast::default()
-    });
-    h.advance(HOLD + FADE - Duration::from_secs(2));
+    toaster.show(titled("Second"));
+    h.advance(LIFETIME - Duration::from_secs(2));
+    h.advance(EXIT);
     assert!(h.find_text("Saved").is_none());
     assert!(h.find_text("Second").is_some());
-    h.advance(Duration::from_secs(2));
+    h.advance(Duration::from_secs(2) - EXIT);
+    h.advance(EXIT);
     assert!(cards(&mut h).is_empty());
 }
 
@@ -201,20 +322,16 @@ fn there_is_no_toaster_outside_one() {
 #[test]
 fn the_style_prop_merges_over_the_stack() {
     let grabbed = state(None);
-    let mut h = Harness::new(30, 10, move || {
+    let mut h = Harness::new(30, 12, move || {
         install_theme(Theme::dark());
-        let mut inset = Style::new();
-        inset.padding(EdgeInsets::new(0, 2, 1, 0));
-        view! { Toaster { style: inset.clone(), Grab { into: grabbed } } }
+        let mut dimmed = Style::new();
+        dimmed.opacity(0.5);
+        view! { Toaster { style: dimmed.clone(), Grab { into: grabbed } } }
     });
     h.screen();
-    let toaster = grabbed.get().unwrap();
-    toaster.show(Toast {
-        title: "Second".to_string(),
-        ..Toast::default()
-    });
-    assert_eq!(h.row(6), "                ▎          🮇");
-    assert_eq!(h.row(7), "                ▎  Second  🮇");
-    assert_eq!(h.row(8), "                ▎          🮇");
-    assert_eq!(h.row(9), "");
+    grabbed.get().unwrap().show(titled("Second"));
+    let card = cards(&mut h)[0];
+    let slot = h.document().get_node(card).unwrap().parent.unwrap();
+    let stack = h.document().get_node(slot).unwrap().parent.unwrap();
+    assert_eq!(h.document().resolved_style(stack).unwrap().opacity, 0.5);
 }
