@@ -69,7 +69,7 @@ use tuidom::event::{
 use tuidom::image::{ImageData, ImageFit};
 use tuidom::style::{FlexDirection, Length, Overflow, Position, Style};
 use tuidom::virtualize::Virtualizer;
-use tuidom::{Document, NodeId, Result};
+use tuidom::{Document, LayoutRect, LayoutView, NodeId, Result};
 
 use crate::runtime::{Scope, ScopeId, Signal, effect, state, untracked, with_inline_flush};
 
@@ -622,11 +622,15 @@ impl From<VirtualList> for View {
 /// `render` builds an item from its index; it runs once when the index enters the window, so an
 /// item that must reflect changing data should read it through a signal.
 ///
-/// The container reads its own viewport from the layout snapshot each frame. Until it has been laid
-/// out — the first frame, before any size is known — the window holds empty rather than collapsing
-/// to nothing, and fills in once the viewport is known. The caller's `style` must give the
-/// container a bounded height (a fixed height, or flex within a bounded parent); an unbounded
-/// container has no viewport to virtualize against.
+/// The container windows over the part of its scrollport that reaches the screen, read from the
+/// layout snapshot each frame. Until it has been laid out, the window holds empty, and fills in
+/// once the container is on screen. While it is hidden or scrolled out of view, the window stays
+/// on the part last on screen.
+///
+/// For the container to scroll on its own, the caller's `style` must bound its height: a fixed
+/// height, or flex grow with every flexible column item between it and a definite height given
+/// `min_height(0)` or a clipping overflow. A container nothing bounds is as tall as its content.
+/// It still mounts only the items on screen, so it can sit inside an outer scroll container.
 ///
 /// The windowing arithmetic — which items the window holds, the overscan margin, the two spacer
 /// extents — is the engine's `tuidom::virtualize::Virtualizer`; this drives it against live scroll
@@ -1673,6 +1677,8 @@ struct DriverState {
     virt: Virtualizer,
     materialized: Range<usize>,
     last_cross: Option<u16>,
+    /// The part of the scrollport last on screen.
+    on_screen: Option<VisibleSlice>,
 }
 
 /// Mount a virtualized list: a scroll container holding a lead spacer, the live item window, and a
@@ -1740,6 +1746,7 @@ fn mount_virtualized(
         virt,
         materialized: 0..0,
         last_cross: None,
+        on_screen: None,
     }));
     if let Some(list) = view.list_ref {
         list.fill(doc, container, state.clone());
@@ -1754,26 +1761,28 @@ fn mount_virtualized(
         let doc = doc.clone();
         let state = state.clone();
         Arc::new(move || {
-            // The viewport is unknown until the container is in the layout snapshot. Skip rather
-            // than window to a zero viewport, which would dematerialize the whole list.
-            let Some(node) = doc.get_node(container) else {
-                return;
-            };
-            let Some(layout) = node.layout else {
-                return;
-            };
-            let viewport = layout.scrollport.height;
-            let cross = layout.scrollport.width;
+            let layout = doc.get_node(container).and_then(|node| node.layout);
+            let visible = layout.and_then(|layout| visible_scrollport(&doc, container, &layout));
             let offset = doc.scroll_offset(container).y;
 
             let mut anchor_shift: i64 = 0;
             let update = {
                 let mut st = lock(&state);
+                // Off screen, keep windowing over the part last seen, so a count change still trims
+                // the window but a hidden list keeps its items. Laid out but never seen, window
+                // nothing: that sizes the spacers, which is all an unbounded container is.
+                if visible.is_some() {
+                    st.on_screen = visible;
+                }
+                let Some(seen) = st.on_screen.or(layout.map(|_| VisibleSlice::default())) else {
+                    return;
+                };
 
-                if measured {
+                if measured && let Some(layout) = layout {
                     // Recorded heights are only valid at the width they were measured at: a
                     // narrower container wraps text taller. On a cross-axis change, drop every
                     // measurement and let the on-screen items re-measure below.
+                    let cross = layout.scrollport.width;
                     if st.last_cross != Some(cross) {
                         if let Some(cache) = st.virt.cache_mut() {
                             cache.invalidate_all();
@@ -1803,9 +1812,9 @@ fn mount_virtualized(
                     }
                 }
 
-                let effective =
-                    (i64::from(offset) + anchor_shift).clamp(0, i64::from(u16::MAX)) as u16;
-                let update = st.virt.update(effective, viewport);
+                let effective = (i64::from(offset) + anchor_shift + i64::from(seen.y))
+                    .clamp(0, i64::from(u16::MAX)) as u16;
+                let update = st.virt.update(effective, seen.height);
                 if let Some(ref update) = update {
                     st.materialized = update.window.items.clone();
                 }
@@ -1866,6 +1875,53 @@ fn mount_virtualized(
     }
 
     Ok(vec![Root::Node(container)])
+}
+
+/// The part of a scroll container's scrollport that reaches the screen, as the cells it skips from
+/// the scrollport's left and top edges and the width and height left. `None` when none of it is
+/// drawn.
+///
+/// A virtual collection windows over this rather than its whole scrollport. One that nothing bounds
+/// is as tall as its content, and windowing over all of it would mount every item.
+pub(super) fn visible_scrollport(
+    doc: &Document,
+    container: NodeId,
+    layout: &LayoutView,
+) -> Option<VisibleSlice> {
+    let screen = doc.screen_rect(container)?;
+    let visible = doc.visible_rect(container)?;
+    let port = LayoutRect {
+        x: screen.x + layout.scrollport.x - layout.rect.x,
+        y: screen.y + layout.scrollport.y - layout.rect.y,
+        ..layout.scrollport
+    };
+    let (left, width) = overlap(port.x, port.width, visible.x, visible.width)?;
+    let (top, height) = overlap(port.y, port.height, visible.y, visible.height)?;
+    Some(VisibleSlice {
+        x: left,
+        y: top,
+        width,
+        height,
+    })
+}
+
+/// What [`visible_scrollport`] finds: offsets from the scrollport's edges, and the extent left.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct VisibleSlice {
+    pub(super) x: u16,
+    pub(super) y: u16,
+    pub(super) width: u16,
+    pub(super) height: u16,
+}
+
+/// Where the span `other` overlaps the span `base` on one axis, as an offset from `base`'s start
+/// and a length. `None` when they do not overlap.
+fn overlap(base: i32, base_len: u16, other: i32, other_len: u16) -> Option<(u16, u16)> {
+    let start = base.max(other);
+    let end = (base + i32::from(base_len)).min(other + i32::from(other_len));
+    let offset = u16::try_from(start - base).ok()?;
+    let len = u16::try_from(end - start).ok().filter(|&len| len > 0)?;
+    Some((offset, len))
 }
 
 /// The scroll container's inner content box: a column that sizes to its children and never shrinks,

@@ -267,3 +267,33 @@ fn a_binding_reading_the_column_window_follows_a_sideways_scroll() {
     h.document().scroll_to(container, 30, 0).unwrap();
     assert_eq!(h.row(0).trim(), "10..14 30");
 }
+
+#[test]
+fn an_unbounded_virtual_grid_mounts_only_the_cells_on_screen() {
+    let doc = Document::new().unwrap();
+    let mut style = Style::new();
+    style.width(Length::Cells(12));
+    style.flex_shrink(0.0);
+    let grid = virtual_grid(style, 1, 0, || 100, || vec![3; 50], letter_cell);
+    let mut column = Style::new();
+    column.flex_direction(FlexDirection::Column);
+    doc.set_style(doc.root(), &column).unwrap();
+    // A row that is a column item floors at its content, so the grid is as tall as all its rows.
+    let wrapper = mount(&doc, doc.root(), super::boxed().child(grid))
+        .unwrap()
+        .roots()[0];
+    let container = doc.get_children(wrapper)[0];
+
+    let mut rt = HeadlessRuntime::new(doc.clone(), 12, 5);
+    // The first layout sizes the spacers, the second shows what is on screen, the third paints it.
+    rt.render().unwrap();
+    rt.render().unwrap();
+    rt.render().unwrap();
+
+    assert_eq!(
+        doc.get_node(container).unwrap().layout.unwrap().rect.height,
+        100
+    );
+    assert_eq!(read_row(&rt, 4, 11), "a4 b4 c4 d4");
+    assert_eq!(rows(&doc, container).len(), 5);
+}

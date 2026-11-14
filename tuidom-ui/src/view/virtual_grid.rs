@@ -6,8 +6,8 @@ use tuidom::{Document, NodeId, Result};
 
 use super::virtual_grid_ref::VirtualGridRef;
 use super::{
-    Children, Root, View, ViewKind, boxed, clamp_cells, component, keyed, lock, mount_view, place,
-    register_remove, spacer_style,
+    Children, Root, View, ViewKind, VisibleSlice, boxed, clamp_cells, component, keyed, lock,
+    mount_view, place, register_remove, spacer_style, visible_scrollport,
 };
 use crate::runtime::{Derived, Scope, Signal, batch, derived, effect, state, with_inline_flush};
 
@@ -75,8 +75,8 @@ impl From<VirtualGrid> for View {
 /// column's width that does not shrink, whatever it holds. `count` and `widths` are read
 /// reactively.
 ///
-/// As with [`virtual_list`](crate::virtual_list), the caller's `style` must bound the
-/// container's size, which has no viewport to window against otherwise.
+/// As with [`virtual_list`](crate::virtual_list), the grid windows over the part of it on screen,
+/// and the caller's `style` must bound its size for it to scroll on its own.
 ///
 /// To scroll a row or column into view, or show the grid's columns elsewhere, bind a
 /// [`VirtualGridRef`] with [`VirtualGrid::grid_ref`].
@@ -109,6 +109,8 @@ where
 pub(super) struct GridState {
     pub(super) rows: Virtualizer,
     pub(super) columns: Virtualizer,
+    /// The part of the scrollport last on screen.
+    pub(super) on_screen: Option<VisibleSlice>,
 }
 
 /// A virtualizer over columns whose widths are all known, recorded up front so the estimate is
@@ -189,6 +191,7 @@ pub(super) fn mount_virtual_grid(
     let state = Arc::new(Mutex::new(GridState {
         rows: Virtualizer::uniform(0, row_height, overscan),
         columns: column_virtualizer(&[], overscan),
+        on_screen: None,
     }));
     if let Some(grid) = view.grid_ref {
         grid.fill(doc, container, state.clone(), columns);
@@ -199,16 +202,23 @@ pub(super) fn mount_virtual_grid(
         let doc = doc.clone();
         let state = state.clone();
         Arc::new(move || {
-            // Unknown until the container is laid out; windowing a zero viewport would empty it.
-            let Some(layout) = doc.get_node(container).and_then(|node| node.layout) else {
-                return;
-            };
+            let layout = doc.get_node(container).and_then(|node| node.layout);
+            let visible = layout.and_then(|layout| visible_scrollport(&doc, container, &layout));
             let offset = doc.scroll_offset(container);
             let (row_update, column_update, total_width) = {
                 let mut st = lock(&state);
+                // As in a virtual list, a hidden or off-screen grid keeps windowing over the part
+                // last on screen, and a laid-out grid never on screen windows nothing.
+                if visible.is_some() {
+                    st.on_screen = visible;
+                }
+                let Some(seen) = st.on_screen.or(layout.map(|_| VisibleSlice::default())) else {
+                    return;
+                };
                 (
-                    st.rows.update(offset.y, layout.scrollport.height),
-                    st.columns.update(offset.x, layout.scrollport.width),
+                    st.rows.update(offset.y.saturating_add(seen.y), seen.height),
+                    st.columns
+                        .update(offset.x.saturating_add(seen.x), seen.width),
                     st.columns.total_extent(),
                 )
             };

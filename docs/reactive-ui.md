@@ -529,8 +529,11 @@ list.scroll_into_view(selected.get());
 
 The arguments are the container's style, each item's height, the extra items kept past each
 edge, the count (read reactively), and a builder for item `i`. The builder runs when an index
-enters the window, so changing data must reach an item through signals it reads. The style
-must bound the container's height, or there is no viewport to window against.
+enters the window, so changing data must reach an item through signals it reads. The list
+windows over the part of it on screen, so the style only decides whether it scrolls on its
+own. That needs a bounded height, as [scrolling](scrolling.md#overflow-does-something-to-layout-not-just-painting)
+describes. A list left unbounded is as tall as its content, which suits an outer scroll
+container.
 `virtual_list_measured` takes an estimated height instead and measures each item once it is
 laid out.
 

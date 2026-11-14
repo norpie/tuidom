@@ -2690,6 +2690,105 @@ fn a_windowed_list_scrolls_through_a_large_collection() {
     assert!(n <= 10, "window stayed bounded, got {n} children"); // never a thousand nodes
 }
 
+/// A 4-wide list of `count` rows with no height of its own, so whatever holds it decides it.
+fn unbounded_list(count: Signal<usize>) -> View {
+    let mut style = Style::new();
+    style.width(Length::Cells(4));
+    style.flex_shrink(0.0);
+    virtual_list(
+        style,
+        1,
+        0,
+        move || count.get(),
+        |i| text(i.to_string()).into(),
+    )
+    .into()
+}
+
+#[test]
+fn an_unbounded_virtual_list_mounts_only_the_rows_on_screen() {
+    let doc = Document::new().unwrap();
+    let mut column = Style::new();
+    column.flex_direction(FlexDirection::Column);
+    doc.set_style(doc.root(), &column).unwrap();
+    // A row that is a column item floors at its content, so the list is as tall as all its rows.
+    let view = boxed().child(unbounded_list(state(1000)));
+    let wrapper = mount(&doc, doc.root(), view).unwrap().roots()[0];
+    let container = doc.get_children(wrapper)[0];
+
+    let mut rt = HeadlessRuntime::new(doc.clone(), 4, 5);
+    // The first layout sizes the spacers, the second shows what is on screen, the third paints it.
+    rt.render().unwrap();
+    rt.render().unwrap();
+    rt.render().unwrap();
+
+    assert_eq!(
+        doc.get_node(container).unwrap().layout.unwrap().rect.height,
+        1000
+    );
+    assert_eq!(read_row(&rt, 4, 1), "4");
+    assert_eq!(doc.get_children(list_content(&doc, container)).len(), 8);
+}
+
+#[test]
+fn an_unbounded_virtual_list_in_a_scroller_mounts_the_rows_scrolled_into_view() {
+    let doc = Document::new().unwrap();
+    let mut outer = Style::new();
+    outer.flex_direction(FlexDirection::Column);
+    outer.height(Length::Cells(5));
+    outer.overflow_y(Overflow::Scroll);
+    let view = boxed().style(outer).child(unbounded_list(state(1000)));
+    let scroller = mount(&doc, doc.root(), view).unwrap().roots()[0];
+    let container = doc.get_children(scroller)[0];
+
+    let mut rt = HeadlessRuntime::new(doc.clone(), 4, 5);
+    // The first layout sizes the spacers, the second shows what is on screen, the third paints it.
+    rt.render().unwrap();
+    rt.render().unwrap();
+    rt.render().unwrap();
+    assert_eq!(read_row(&rt, 0, 1), "0");
+
+    doc.scroll_to(scroller, 0, 500).unwrap();
+    rt.render().unwrap();
+    rt.render().unwrap();
+    assert_eq!(read_row(&rt, 0, 3), "500");
+    assert_eq!(read_row(&rt, 4, 3), "504");
+    assert_eq!(doc.get_children(list_content(&doc, container)).len(), 8);
+}
+
+#[test]
+fn a_hidden_virtual_list_keeps_its_rows_and_still_follows_its_count() {
+    let doc = Document::new().unwrap();
+    let count = state(100);
+    let mut style = Style::new();
+    style.width(Length::Cells(4));
+    style.height(Length::Cells(5));
+    let view = virtual_list(
+        style,
+        1,
+        0,
+        move || count.get(),
+        |i| text(i.to_string()).into(),
+    );
+    let container = mount(&doc, doc.root(), view).unwrap().roots()[0];
+
+    let mut rt = HeadlessRuntime::new(doc.clone(), 4, 5);
+    rt.render().unwrap();
+    rt.render().unwrap();
+    let content = list_content(&doc, container);
+    assert_eq!(doc.get_children(content).len(), 8);
+
+    doc.update_style(container, |s| s.display(Display::None))
+        .unwrap();
+    rt.render().unwrap();
+    rt.render().unwrap();
+    assert_eq!(doc.get_children(content).len(), 8);
+
+    count.set(2);
+    rt.render().unwrap();
+    assert_eq!(doc.get_children(content).len(), 5);
+}
+
 // ---- Element events ---------------------------------------------------------------------
 
 #[test]
