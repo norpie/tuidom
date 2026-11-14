@@ -351,8 +351,11 @@ and what it does. The bar does not pin itself, so make it the last child of a fu
 [virtual list](reactive-ui.md#large-collections): only the rows in view exist. They share their
 keys: Up and Down move the selection, PageUp and PageDown a screenful, Home and End to either
 end, and the view scrolls as little as needed to keep the selection visible. Enter calls
-`on_activate`. Because they window against their own height, their `style` must bound it: a
-fixed height, or flex inside a parent that is bounded.
+`on_activate`. To scroll, their `style` must bound their height: a fixed height, or flex grow
+with `min_height(0)` on every flexible column between them and a definite height (see
+[minimum and maximum sizes](layout.md#minimum-and-maximum-sizes)). One left unbounded grows to
+its full length. It still mounts only the rows on screen, but it cannot scroll itself, so
+keeping the selection in view is up to whatever scrolls it.
 
 A `List` asks its parent for each row as it scrolls into view:
 

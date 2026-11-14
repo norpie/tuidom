@@ -1,6 +1,6 @@
-use tuidom::NodeId;
 use tuidom::event::KeyCode;
 use tuidom::style::{Length, ResolvedColor, Style};
+use tuidom::{Document, NodeId, NodeKindView};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, text, view};
 
@@ -214,4 +214,51 @@ fn growing_in_a_bounded_column_stays_inside_it() {
     });
     assert_eq!(text_at(&mut h, 3), "item 3");
     assert_eq!(h.row(4), "");
+}
+
+#[test]
+fn a_list_nothing_bounds_mounts_only_the_rows_on_screen() {
+    let mut h = Harness::new(12, 8, move || {
+        install_theme(Theme::dark());
+        let mut screen = column();
+        screen.height(Length::Percent(100.0));
+        let mut section = column();
+        section.flex_grow(1.0);
+        let mut grow = Style::new();
+        grow.flex_grow(1.0);
+        // The row floors at the list's content, so the list is as tall as all its rows.
+        view! {
+            box {
+                style: screen.clone(),
+                box {
+                    style: section.clone(),
+                    box {
+                        List {
+                            count: 100_000,
+                            selected: state(0),
+                            render: move |i| text(format!("item {i}")).into(),
+                            style: grow.clone(),
+                        },
+                    },
+                },
+            }
+        }
+    });
+    assert_eq!(text_at(&mut h, 7), "item 7");
+    let doc = h.document();
+    let items = mounted_items(doc, doc.root());
+    assert!(items < 20, "{items} rows mounted");
+}
+
+fn mounted_items(doc: &Document, node: NodeId) -> usize {
+    let Some(view) = doc.get_node(node) else {
+        return 0;
+    };
+    let own = matches!(&view.kind, NodeKindView::Text { content } if content.starts_with("item "));
+    usize::from(own)
+        + view
+            .children
+            .iter()
+            .map(|&child| mounted_items(doc, child))
+            .sum::<usize>()
 }

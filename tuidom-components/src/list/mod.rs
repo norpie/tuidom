@@ -19,8 +19,8 @@ use tuidom_ui::{
 /// click selects a row. The selected row is filled with `--accent` while the list is focused
 /// and `--muted` otherwise; plain text in it takes the matching foreground.
 ///
-/// `style` is merged over the list's own and must bound its height, a fixed height or flex
-/// within a bounded parent, since the list scrolls within whatever height it is given.
+/// `style` is merged over the list's own and must bound its height for the list to scroll; see
+/// [`virtual_list`](tuidom_ui::virtual_list).
 #[component]
 pub fn List(
     count: usize,
