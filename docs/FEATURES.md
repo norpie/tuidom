@@ -204,6 +204,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 - [x] Use `taffy` for flexbox layout
 - [x] Padding, margin, flex direction (row/column and reverse), flex grow/shrink/basis, flex gap, align-self, align-items, justify-content, flex wrap (including wrap-reverse), align-content
 - [x] Sizing in `Length`: `Cells(n)`, `Percent(p)`, or `Auto` (size to content)
+  - [x] `min_width`, `min_height`, `max_width`, `max_height`, with `Auto` as flexbox's automatic
+        minimum and no maximum; the minimum wins over the maximum
 - [x] `display: None` — node and its subtree are neither laid out nor painted
   - [x] Hiding the focused node — or any ancestor of it — blurs, so focus is never
         stranded on something invisible

@@ -35,8 +35,12 @@ makes overflow possible in the first place.
 
 The practical consequence: setting `overflow_y(Scroll)` on a container whose height is
 `Auto` usually does nothing visible, because the container still sizes to its content.
-Scroll containers need a bounded height — a fixed `Length::Cells`, a `Percent`, or
-`flex_grow` inside a bounded parent.
+Scroll containers need a bounded height: a fixed `Length::Cells`, a `Percent` of a definite
+parent, or `flex_grow` inside a bounded parent. Flex grow alone is not enough. Every flexible
+column item between the container and the nearest definite height must also have
+`min_height(0)` or clip its vertical overflow. Otherwise it floors at the container's content
+and the container grows to match. See
+[minimum and maximum sizes](layout.md#minimum-and-maximum-sizes).
 
 ## Scroll offset is runtime state
 

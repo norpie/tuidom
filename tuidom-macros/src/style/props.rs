@@ -70,6 +70,10 @@ macro_rules! prop {
 pub(crate) const PROPS: &[Prop] = &[
     prop!(width, PropType::Length),
     prop!(height, PropType::Length),
+    prop!(min_width, PropType::Length),
+    prop!(min_height, PropType::Length),
+    prop!(max_width, PropType::Length),
+    prop!(max_height, PropType::Length),
     prop!(padding, PropType::EdgeInsets),
     prop!(margin, PropType::EdgeInsets),
     prop!(border, PropType::Border),

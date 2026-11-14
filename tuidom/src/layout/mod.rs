@@ -707,6 +707,14 @@ fn to_taffy_style(resolved: &ResolvedStyle) -> Style {
             width: to_dimension(resolved.width),
             height: to_dimension(resolved.height),
         },
+        min_size: Size {
+            width: to_dimension(resolved.min_width),
+            height: to_dimension(resolved.min_height),
+        },
+        max_size: Size {
+            width: to_dimension(resolved.max_width),
+            height: to_dimension(resolved.max_height),
+        },
         margin: to_taffy_margin(resolved.margin),
         padding: to_taffy_padding(resolved.padding),
         border: to_taffy_border(resolved.border),
@@ -1689,6 +1697,126 @@ mod tests {
 
         let child_layout = doc.get_node(child).unwrap().layout.unwrap().rect;
         assert_eq!(child_layout.width, 4);
+    }
+
+    /// A screen-tall column holding a grown column, then a row, then a scroll container whose
+    /// content is 50 cells tall, with `section` applied to the grown column and `row` to the row.
+    fn nested_scroller(
+        section: impl Fn(&mut DomStyle),
+        row: impl Fn(&mut DomStyle),
+    ) -> (Document, NodeId) {
+        let doc = Document::new().unwrap();
+        let mut column = DomStyle::new();
+        column.flex_direction(FlexDirection::Column);
+        doc.set_style(doc.root(), &column).unwrap();
+
+        let section_node = doc.create_box().unwrap();
+        let mut section_style = column.clone();
+        section_style.flex_grow(1.0);
+        section(&mut section_style);
+        doc.set_style(section_node, &section_style).unwrap();
+        doc.append_child(doc.root(), section_node).unwrap();
+
+        let row_node = doc.create_box().unwrap();
+        let mut row_style = DomStyle::new();
+        row(&mut row_style);
+        doc.set_style(row_node, &row_style).unwrap();
+        doc.append_child(section_node, row_node).unwrap();
+
+        let scroller = doc.create_box().unwrap();
+        let mut scroller_style = column;
+        scroller_style.overflow_y(Overflow::Scroll);
+        doc.set_style(scroller, &scroller_style).unwrap();
+        doc.append_child(row_node, scroller).unwrap();
+
+        let content = doc.create_box().unwrap();
+        let mut content_style = DomStyle::new();
+        content_style.width(Length::Cells(4));
+        content_style.height(Length::Cells(50));
+        doc.set_style(content, &content_style).unwrap();
+        doc.append_child(scroller, content).unwrap();
+
+        compute_layout(&doc, 10, 8).unwrap();
+        (doc, scroller)
+    }
+
+    #[test]
+    fn a_zero_min_height_on_every_flexible_ancestor_bounds_a_nested_scroller() {
+        // The scroller drops its own floor, but each unclipped column item above it floors at
+        // the scroller's content, so it ends up as tall as that content.
+        let height = |(doc, scroller): (Document, NodeId)| {
+            doc.get_node(scroller).unwrap().layout.unwrap().rect.height
+        };
+        let zero = |style: &mut DomStyle| style.min_height(Length::Cells(0));
+        assert_eq!(height(nested_scroller(|_| {}, |_| {})), 50);
+        assert_eq!(height(nested_scroller(zero, |_| {})), 50);
+        assert_eq!(height(nested_scroller(|_| {}, zero)), 50);
+        assert_eq!(height(nested_scroller(zero, zero)), 8);
+    }
+
+    #[test]
+    fn min_width_raises_a_node_above_its_size_and_wins_over_max_width() {
+        let doc = Document::new().unwrap();
+        let mut root_style = DomStyle::new();
+        root_style.align_items(AlignItems::FlexStart);
+        doc.set_style(doc.root(), &root_style).unwrap();
+
+        let raised = doc.create_box().unwrap();
+        let mut raised_style = DomStyle::new();
+        raised_style.width(Length::Cells(3));
+        raised_style.min_width(Length::Cells(6));
+        doc.set_style(raised, &raised_style).unwrap();
+        doc.append_child(doc.root(), raised).unwrap();
+
+        let clashing = doc.create_box().unwrap();
+        let mut clashing_style = raised_style.clone();
+        clashing_style.max_width(Length::Cells(4));
+        doc.set_style(clashing, &clashing_style).unwrap();
+        doc.append_child(doc.root(), clashing).unwrap();
+
+        compute_layout(&doc, 20, 1).unwrap();
+
+        assert_eq!(doc.get_node(raised).unwrap().layout.unwrap().rect.width, 6);
+        assert_eq!(
+            doc.get_node(clashing).unwrap().layout.unwrap().rect.width,
+            6
+        );
+    }
+
+    #[test]
+    fn max_width_caps_a_grown_node_and_max_height_a_stretched_one() {
+        let doc = Document::new().unwrap();
+        let child = doc.create_box().unwrap();
+        let mut child_style = DomStyle::new();
+        child_style.flex_grow(1.0);
+        child_style.max_width(Length::Cells(7));
+        child_style.max_height(Length::Cells(2));
+        doc.set_style(child, &child_style).unwrap();
+        doc.append_child(doc.root(), child).unwrap();
+
+        compute_layout(&doc, 20, 5).unwrap();
+
+        let rect = doc.get_node(child).unwrap().layout.unwrap().rect;
+        assert_eq!((rect.width, rect.height), (7, 2));
+    }
+
+    #[test]
+    fn a_percent_min_resolves_against_a_definite_parent() {
+        let doc = Document::new().unwrap();
+        let mut root_style = DomStyle::new();
+        root_style.width(Length::Cells(20));
+        root_style.align_items(AlignItems::FlexStart);
+        doc.set_style(doc.root(), &root_style).unwrap();
+
+        let child = doc.create_box().unwrap();
+        let mut child_style = DomStyle::new();
+        child_style.min_width(Length::Percent(25.0));
+        doc.set_style(child, &child_style).unwrap();
+        doc.append_child(doc.root(), child).unwrap();
+
+        compute_layout(&doc, 20, 1).unwrap();
+
+        assert_eq!(doc.get_node(child).unwrap().layout.unwrap().rect.width, 5);
     }
 
     #[test]

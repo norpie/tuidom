@@ -388,6 +388,14 @@ pub struct Style {
     pub(crate) width: StyleValue<Length>,
     /// Height of the node.
     pub(crate) height: StyleValue<Length>,
+    /// Smallest width the node takes.
+    pub(crate) min_width: StyleValue<Length>,
+    /// Smallest height the node takes.
+    pub(crate) min_height: StyleValue<Length>,
+    /// Largest width the node takes.
+    pub(crate) max_width: StyleValue<Length>,
+    /// Largest height the node takes.
+    pub(crate) max_height: StyleValue<Length>,
     /// Inner spacing in terminal cells.
     pub(crate) padding: StyleValue<EdgeInsets>,
     /// Outer spacing in terminal cells.
@@ -488,6 +496,10 @@ impl Style {
         Self {
             width: StyleValue::Unset,
             height: StyleValue::Unset,
+            min_width: StyleValue::Unset,
+            min_height: StyleValue::Unset,
+            max_width: StyleValue::Unset,
+            max_height: StyleValue::Unset,
             padding: StyleValue::Unset,
             margin: StyleValue::Unset,
             border: StyleValue::Unset,
@@ -565,6 +577,75 @@ impl Style {
     /// Reset height to the document/default style.
     pub fn unset_height(&mut self) {
         self.height = StyleValue::Unset;
+    }
+
+    // -- Min and max size -----------------------------------------------
+
+    /// Set the smallest width the node takes, whatever its `width`, flex shrink or content
+    /// ask for. `Auto`, the default, is flexbox's automatic minimum: in a row, a flex item does
+    /// not shrink below its content unless its horizontal overflow clips. Wins over `max_width`.
+    pub fn min_width(&mut self, value: Length) {
+        self.min_width = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit the minimum width from the parent node.
+    pub fn inherit_min_width(&mut self) {
+        self.min_width = StyleValue::Inherit;
+    }
+
+    /// Reset the minimum width to the document/default style.
+    pub fn unset_min_width(&mut self) {
+        self.min_width = StyleValue::Unset;
+    }
+
+    /// Set the smallest height the node takes. `Auto`, the default, is flexbox's automatic
+    /// minimum: in a column, a flex item does not shrink below its content unless its vertical
+    /// overflow clips. `Cells(0)` lets it shrink to the space its parent gives it. Wins over
+    /// `max_height`.
+    pub fn min_height(&mut self, value: Length) {
+        self.min_height = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit the minimum height from the parent node.
+    pub fn inherit_min_height(&mut self) {
+        self.min_height = StyleValue::Inherit;
+    }
+
+    /// Reset the minimum height to the document/default style.
+    pub fn unset_min_height(&mut self) {
+        self.min_height = StyleValue::Unset;
+    }
+
+    /// Set the largest width the node takes, capping its `width`, flex grow and content. `Auto`,
+    /// the default, sets no limit.
+    pub fn max_width(&mut self, value: Length) {
+        self.max_width = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit the maximum width from the parent node.
+    pub fn inherit_max_width(&mut self) {
+        self.max_width = StyleValue::Inherit;
+    }
+
+    /// Reset the maximum width to the document/default style.
+    pub fn unset_max_width(&mut self) {
+        self.max_width = StyleValue::Unset;
+    }
+
+    /// Set the largest height the node takes, capping its `height`, flex grow and content.
+    /// `Auto`, the default, sets no limit.
+    pub fn max_height(&mut self, value: Length) {
+        self.max_height = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit the maximum height from the parent node.
+    pub fn inherit_max_height(&mut self) {
+        self.max_height = StyleValue::Inherit;
+    }
+
+    /// Reset the maximum height to the document/default style.
+    pub fn unset_max_height(&mut self) {
+        self.max_height = StyleValue::Unset;
     }
 
     // -- Padding --------------------------------------------------------
@@ -1324,6 +1405,10 @@ impl Style {
         let Style {
             width,
             height,
+            min_width,
+            min_height,
+            max_width,
+            max_height,
             padding,
             margin,
             border,
@@ -1370,6 +1455,10 @@ impl Style {
 
         layer(&mut self.width, width);
         layer(&mut self.height, height);
+        layer(&mut self.min_width, min_width);
+        layer(&mut self.min_height, min_height);
+        layer(&mut self.max_width, max_width);
+        layer(&mut self.max_height, max_height);
         layer(&mut self.padding, padding);
         layer(&mut self.margin, margin);
         layer(&mut self.border, border);
@@ -1430,6 +1519,10 @@ mod tests {
         let mut style = Style::new();
         style.width(Length::Percent(100.0));
         style.height(Length::Cells(20));
+        style.min_width(Length::Cells(4));
+        style.min_height(Length::Cells(0));
+        style.max_width(Length::Percent(50.0));
+        style.max_height(Length::Cells(30));
         style.padding(EdgeInsets::symmetric(2, 1));
         style.margin(EdgeInsets::new(1, 2, 3, 4));
         style.color(Color::white());
@@ -1454,6 +1547,10 @@ mod tests {
 
         assert_eq!(style.width, StyleValue::Set(Length::Percent(100.0)));
         assert_eq!(style.height, StyleValue::Set(Length::Cells(20)));
+        assert_eq!(style.min_width, StyleValue::Set(Length::Cells(4)));
+        assert_eq!(style.min_height, StyleValue::Set(Length::Cells(0)));
+        assert_eq!(style.max_width, StyleValue::Set(Length::Percent(50.0)));
+        assert_eq!(style.max_height, StyleValue::Set(Length::Cells(30)));
         assert_eq!(style.padding, StyleValue::Set(EdgeInsets::symmetric(2, 1)));
         assert_eq!(style.margin, StyleValue::Set(EdgeInsets::new(1, 2, 3, 4)));
         assert_eq!(style.opacity, StyleValue::Set(0.5));
@@ -1481,6 +1578,10 @@ mod tests {
     fn default_is_all_unset() {
         let style = Style::new();
         assert_eq!(style.width, StyleValue::Unset);
+        assert_eq!(style.min_width, StyleValue::Unset);
+        assert_eq!(style.min_height, StyleValue::Unset);
+        assert_eq!(style.max_width, StyleValue::Unset);
+        assert_eq!(style.max_height, StyleValue::Unset);
         assert_eq!(style.padding, StyleValue::Unset);
         assert_eq!(style.margin, StyleValue::Unset);
         assert_eq!(style.opacity, StyleValue::Unset);
@@ -1520,6 +1621,10 @@ mod tests {
         let mut style = Style::new();
 
         style.inherit_width();
+        style.inherit_min_width();
+        style.inherit_min_height();
+        style.inherit_max_width();
+        style.inherit_max_height();
         style.inherit_padding();
         style.inherit_margin();
         style.inherit_opacity();
@@ -1540,6 +1645,10 @@ mod tests {
         style.inherit_cursor_shape();
 
         assert_eq!(style.width, StyleValue::Inherit);
+        assert_eq!(style.min_width, StyleValue::Inherit);
+        assert_eq!(style.min_height, StyleValue::Inherit);
+        assert_eq!(style.max_width, StyleValue::Inherit);
+        assert_eq!(style.max_height, StyleValue::Inherit);
         assert_eq!(style.padding, StyleValue::Inherit);
         assert_eq!(style.margin, StyleValue::Inherit);
         assert_eq!(style.opacity, StyleValue::Inherit);
@@ -1619,6 +1728,10 @@ mod tests {
         let over = Style {
             width: StyleValue::Inherit,
             height: StyleValue::Inherit,
+            min_width: StyleValue::Inherit,
+            min_height: StyleValue::Inherit,
+            max_width: StyleValue::Inherit,
+            max_height: StyleValue::Inherit,
             padding: StyleValue::Inherit,
             margin: StyleValue::Inherit,
             border: StyleValue::Inherit,

@@ -25,6 +25,14 @@ pub struct ResolvedStyle {
     pub width: Length,
     /// Resolved height.
     pub height: Length,
+    /// Resolved minimum width.
+    pub min_width: Length,
+    /// Resolved minimum height.
+    pub min_height: Length,
+    /// Resolved maximum width.
+    pub max_width: Length,
+    /// Resolved maximum height.
+    pub max_height: Length,
     /// Resolved inner spacing.
     pub padding: EdgeInsets,
     /// Resolved outer spacing.
@@ -148,6 +156,10 @@ impl ResolvedStyle {
 pub(crate) struct StyleDefaults {
     width: Length,
     height: Length,
+    min_width: Length,
+    min_height: Length,
+    max_width: Length,
+    max_height: Length,
     padding: EdgeInsets,
     margin: EdgeInsets,
     border: Border,
@@ -203,6 +215,10 @@ impl Default for StyleDefaults {
         Self {
             width: Length::Auto,
             height: Length::Auto,
+            min_width: Length::Auto,
+            min_height: Length::Auto,
+            max_width: Length::Auto,
+            max_height: Length::Auto,
             padding: EdgeInsets::ZERO,
             margin: EdgeInsets::ZERO,
             border: Border::none(),
@@ -290,6 +306,10 @@ impl StyleDefaults {
         ResolvedStyle {
             width: self.width,
             height: self.height,
+            min_width: self.min_width,
+            min_height: self.min_height,
+            max_width: self.max_width,
+            max_height: self.max_height,
             padding: self.padding,
             margin: self.margin,
             border: self.border,
@@ -398,6 +418,26 @@ impl ResolvedStyle {
                 &data.style.height,
                 parent.map(|p| &p.height),
                 &defaults.height,
+            ),
+            min_width: resolve(
+                &data.style.min_width,
+                parent.map(|p| &p.min_width),
+                &defaults.min_width,
+            ),
+            min_height: resolve(
+                &data.style.min_height,
+                parent.map(|p| &p.min_height),
+                &defaults.min_height,
+            ),
+            max_width: resolve(
+                &data.style.max_width,
+                parent.map(|p| &p.max_width),
+                &defaults.max_width,
+            ),
+            max_height: resolve(
+                &data.style.max_height,
+                parent.map(|p| &p.max_height),
+                &defaults.max_height,
             ),
             padding: resolve(
                 &data.style.padding,
@@ -652,6 +692,30 @@ impl ResolvedStyle {
             &style.height,
             parent.map(|p| &p.height),
             &defaults.height,
+        );
+        apply_override(
+            &mut self.min_width,
+            &style.min_width,
+            parent.map(|p| &p.min_width),
+            &defaults.min_width,
+        );
+        apply_override(
+            &mut self.min_height,
+            &style.min_height,
+            parent.map(|p| &p.min_height),
+            &defaults.min_height,
+        );
+        apply_override(
+            &mut self.max_width,
+            &style.max_width,
+            parent.map(|p| &p.max_width),
+            &defaults.max_width,
+        );
+        apply_override(
+            &mut self.max_height,
+            &style.max_height,
+            parent.map(|p| &p.max_height),
+            &defaults.max_height,
         );
         apply_override(
             &mut self.padding,

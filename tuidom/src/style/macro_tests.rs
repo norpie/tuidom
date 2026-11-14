@@ -115,6 +115,17 @@ fn length_sugar() {
 
     let fractional = style! { width: 33.5% };
     assert_eq!(fractional.width, StyleValue::Set(Length::Percent(33.5)));
+
+    let bounds = style! {
+        min_width: 4,
+        min_height: 0,
+        max_width: 50%,
+        max_height: auto,
+    };
+    assert_eq!(bounds.min_width, StyleValue::Set(Length::Cells(4)));
+    assert_eq!(bounds.min_height, StyleValue::Set(Length::Cells(0)));
+    assert_eq!(bounds.max_width, StyleValue::Set(Length::Percent(50.0)));
+    assert_eq!(bounds.max_height, StyleValue::Set(Length::Auto));
 }
 
 #[test]

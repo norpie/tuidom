@@ -81,6 +81,33 @@ default shrink it collapses to nothing when space is tight. That is exactly what
 [spacer pattern](GLOSSARY.md#virtualization) in virtualized lists — the spacer collapses,
 and the scroll range it existed to hold open collapses with it.
 
+### Minimum and maximum sizes
+
+`min_width`, `min_height`, `max_width` and `max_height` clamp whatever the node's size, flex
+grow, shrink and content come to. They take a `Length` like `width`. A percent is of the
+parent's content area, and acts as `Auto` when the parent has no definite size on that axis.
+`Auto` means no maximum and, for a minimum, flexbox's automatic one. When a minimum and a
+maximum disagree, the minimum wins.
+
+The automatic minimum is the one that surprises people. A flex item does not shrink below its
+content along its parent's main axis unless that axis clips. A scroll container drops this
+floor for itself, but it still reports its full content to its parent, so every flexible
+column item above it brings the floor back:
+
+```rust
+section.flex_direction(FlexDirection::Column);
+section.flex_grow(1.0);      // inside a screen-tall column
+section.min_height(Length::Cells(0));
+row.min_height(Length::Cells(0));
+// row holds a scroll container with 50 rows of content
+```
+
+Without `min_height(0)` on both the section and the row, the scroll container is 50 rows tall
+and never scrolls. With it on only one of them, it is still 50. Each flexible item between a
+scroll container and the nearest definite size needs it, or a clipping overflow. Clipping also
+cuts off whatever the node paints past its edge, and `min_height(0)` does not. This is the
+`min-height: 0` rule from CSS, unchanged.
+
 ## Alignment
 
 | Property | Axis | Applies to |
