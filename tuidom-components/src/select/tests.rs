@@ -263,3 +263,27 @@ fn hovering_an_option_highlights_it_for_enter() {
     h.press(KeyCode::Enter);
     assert_eq!(selected.get(), 2);
 }
+
+#[test]
+fn a_label_sits_above_the_field_and_the_list_opens_below_the_field() {
+    let mut h = Harness::new(20, 8, || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        view! {
+            box {
+                style: host.clone(),
+                Select { options: sizes(), selected: state(0), label: "Size".to_string() },
+            }
+        }
+    });
+    assert_eq!(h.row(0).trim_end(), "Size");
+    assert_eq!(h.row(1).trim_end(), " Small  ▾");
+
+    h.click_text("Size");
+    let focused = h.document().focused().unwrap();
+    assert!(h.document().screen_rect(focused).unwrap().y == 1);
+    h.press(KeyCode::Enter);
+    assert!(list(&mut h).is_some());
+    assert_eq!(h.row(3).trim_end(), " Small  ✓");
+}

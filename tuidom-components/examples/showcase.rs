@@ -9,6 +9,7 @@
 //! Left / Right      — scroll the table a column at a time while it is focused
 //! Mouse drag        — move the split's divider
 //! Click a toast     — dismiss it
+//! Click a field's label — focus the field
 //! t                 — switch between the dark and light themes (outside a text field)
 //! q                 — quit (outside a text field)
 
@@ -73,6 +74,12 @@ fn column(width: u16) -> Style {
     let mut style = Style::new();
     style.flex_direction(FlexDirection::Column);
     style.width(Length::Cells(width));
+    style
+}
+
+fn form(width: u16) -> Style {
+    let mut style = column(width);
+    style.gap(FlexGap::new(1, 0));
     style
 }
 
@@ -251,21 +258,24 @@ fn inputs(fields: Fields) -> View {
             style: section(),
             box {
                 style: groups(),
-                Group {
-                    title: "Text inputs".to_string(),
-                    box {
-                        style: column(28),
-                        TextInput { value: name, placeholder: "Your name".to_string() },
-                        TextInput {
-                            value: password,
-                            placeholder: "Password".to_string(),
-                            mask: Some('•'),
-                        },
-                        TextInput {
-                            value: state(String::new()),
-                            placeholder: "Disabled".to_string(),
-                            disabled: true,
-                        },
+                box {
+                    style: form(28),
+                    TextInput {
+                        value: name,
+                        label: "Name".to_string(),
+                        placeholder: "Ada Lovelace".to_string(),
+                    },
+                    TextInput {
+                        value: password,
+                        label: "Password".to_string(),
+                        placeholder: "At least 8 characters".to_string(),
+                        mask: Some('•'),
+                    },
+                    TextInput {
+                        value: state(String::new()),
+                        label: "Team".to_string(),
+                        placeholder: "Set by your admin".to_string(),
+                        disabled: true,
                     },
                 },
                 Group {
@@ -276,10 +286,7 @@ fn inputs(fields: Fields) -> View {
                     title: "Radio group".to_string(),
                     RadioGroup { options: plans(), selected: plan },
                 },
-                Group {
-                    title: "Select".to_string(),
-                    Select { options: sizes(), selected: size },
-                },
+                Select { options: sizes(), selected: size, label: "Size".to_string() },
             },
             Group {
                 title: "Slider".to_string(),

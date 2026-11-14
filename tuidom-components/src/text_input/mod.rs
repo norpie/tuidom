@@ -2,15 +2,16 @@
 mod tests;
 
 use tuidom::style::{Color, Length, Position, Style};
-use tuidom_ui::{Signal, View, component, derived, node_ref, state, view};
+use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
-use crate::field::FieldLook;
+use crate::field::{FieldLook, labeled};
 use crate::theme::use_shape;
 
 /// A single-line text field bound to `value`: typing writes the caller's signal, and writing the
 /// signal updates the field.
 ///
-/// `placeholder` shows in `--muted-foreground` while the value is empty. `mask` draws every
+/// `label`, when set, is drawn in bold above the field, muted while it is disabled, and a click on
+/// it focuses the field. `placeholder` shows in `--muted-foreground` while the value is empty. `mask` draws every
 /// character as the given one, for passwords. `disabled` blocks focus and editing and mutes the
 /// text. The frame follows the theme's [`Shape`](crate::Shape): edged in `--input`, which turns
 /// `--ring` while focused, and filled with `--input` where the surface has no border. A field
@@ -22,6 +23,7 @@ use crate::theme::use_shape;
 #[component]
 pub fn TextInput(
     value: Signal<String>,
+    #[prop(default)] label: String,
     #[prop(default)] placeholder: String,
     mask: Option<char>,
     #[prop(default)] disabled: bool,
@@ -47,31 +49,40 @@ pub fn TextInput(
         input
     });
 
-    view! {
-        box {
-            style: frame.get(),
-            on_click: move || {
-                if !disabled.get() {
-                    field.focus();
-                }
-            },
+    let input = Children::new(move || {
+        view! {
             box {
-                style: line(),
-                if value.get().is_empty() {
-                    text(placeholder.get()) { style: placeholder_style() }
+                style: frame.get(),
+                on_click: move || {
+                    if !disabled.get() {
+                        field.focus();
+                    }
                 },
-                input {
-                    ref: field,
-                    bind_value: value,
-                    mask: mask.get(),
-                    disabled: disabled.get(),
-                    style: input_style.get(),
-                    on_focus: move |_| focused.set(true),
-                    on_blur: move |_| focused.set(false),
+                box {
+                    style: line(),
+                    if value.get().is_empty() {
+                        text(placeholder.get()) { style: placeholder_style() }
+                    },
+                    input {
+                        ref: field,
+                        bind_value: value,
+                        mask: mask.get(),
+                        disabled: disabled.get(),
+                        style: input_style.get(),
+                        on_focus: move |_| focused.set(true),
+                        on_blur: move |_| focused.set(false),
+                    },
                 },
-            },
+            }
         }
-    }
+    });
+    labeled(label, disabled, field, full_width(), input)
+}
+
+fn full_width() -> Style {
+    let mut style = Style::new();
+    style.width(Length::Percent(100.0));
+    style
 }
 
 /// The one-row strip holding the placeholder and, laid over it, the input.

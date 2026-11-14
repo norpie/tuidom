@@ -3,10 +3,10 @@ mod tests;
 
 use tuidom::event::KeyCode;
 use tuidom::style::{Color, Style};
-use tuidom_ui::{Signal, View, component, derived, node_ref, state, view};
+use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 use unicode_width::UnicodeWidthStr;
 
-use crate::field::FieldLook;
+use crate::field::{FieldLook, labeled};
 use crate::popup_list::{PopupList, PopupListProps, PopupRow, padded};
 use crate::theme::use_shape;
 
@@ -18,14 +18,16 @@ use crate::theme::use_shape;
 /// hovering, move a highlight in `--accent`, Enter or Space picks the highlighted option and closes it, and Escape
 /// or a press anywhere outside closes it without changing the selection. The field is framed like
 /// a [`TextInput`](crate::TextInput), and it and the list are both as wide as the widest option,
-/// so a field stretched wider than that is wider than its list. `disabled` keeps it closed and
-/// mutes it.
+/// so a field stretched wider than that is wider than its list. `label`, when set, is drawn in
+/// bold above the field, and a click on it focuses the field. `disabled` keeps it closed and
+/// mutes it and its label.
 ///
 /// `style` is merged over the field's frame.
 #[component]
 pub fn Select(
     options: Vec<String>,
     selected: Signal<usize>,
+    #[prop(default)] label: String,
     #[prop(default)] disabled: bool,
     #[prop(default)] style: Style,
 ) -> View {
@@ -61,40 +63,43 @@ pub fn Select(
         }
     };
 
-    view! {
-        box {
-            ref: trigger,
-            focusable: true,
-            disabled: disabled.get(),
-            style: frame.get(),
-            on_focus: move |_| focused.set(true),
-            on_blur: move |_| focused.set(false),
-            on_click: move |_| show(),
-            on_key_press: move |ev| {
-                if matches!(ev.code, KeyCode::Enter | KeyCode::Char(' ')) {
-                    ev.prevent_default();
-                    ev.stop_propagation();
-                    show();
-                }
-            },
-            text(current.get()) { style: look.get().text() },
-            text(" ▾") { style: chevron() },
-            if open.get() {
-                portal {
-                    PopupList {
-                        rows: rows(&options.get(), selected.get()),
-                        anchor: trigger.node(),
-                        initial: selected.get(),
-                        on_choose: move |index| {
-                            selected.set(index);
-                            open.set(false);
-                        },
-                        on_close: move |_| open.set(false),
+    let field = Children::new(move || {
+        view! {
+            box {
+                ref: trigger,
+                focusable: true,
+                disabled: disabled.get(),
+                style: frame.get(),
+                on_focus: move |_| focused.set(true),
+                on_blur: move |_| focused.set(false),
+                on_click: move |_| show(),
+                on_key_press: move |ev| {
+                    if matches!(ev.code, KeyCode::Enter | KeyCode::Char(' ')) {
+                        ev.prevent_default();
+                        ev.stop_propagation();
+                        show();
                     }
-                }
-            },
+                },
+                text(current.get()) { style: look.get().text() },
+                text(" ▾") { style: chevron() },
+                if open.get() {
+                    portal {
+                        PopupList {
+                            rows: rows(&options.get(), selected.get()),
+                            anchor: trigger.node(),
+                            initial: selected.get(),
+                            on_choose: move |index| {
+                                selected.set(index);
+                                open.set(false);
+                            },
+                            on_close: move |_| open.set(false),
+                        }
+                    }
+                },
+            }
         }
-    }
+    });
+    labeled(label, disabled, trigger, Style::new(), field)
 }
 
 /// The options as list rows, with a check beside the selected one.

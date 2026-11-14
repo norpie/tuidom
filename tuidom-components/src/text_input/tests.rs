@@ -203,3 +203,73 @@ fn a_stretched_field_keeps_its_text_on_the_middle_row() {
     assert_eq!(h.row(2).trim_end(), " hi");
     assert_eq!(h.row(3).trim_end(), "");
 }
+
+fn labeled_field(label: Signal<String>, disabled: bool) -> impl Fn() -> View + Send + Sync {
+    move || {
+        view! {
+            TextInput {
+                value: state(String::new()),
+                label: label.get(),
+                placeholder: "Ada".to_string(),
+                disabled: disabled,
+            }
+        }
+    }
+}
+
+/// The focused node, if it is an input.
+fn focused_input(h: &mut Harness) -> Option<NodeId> {
+    let doc = h.document();
+    doc.focused()
+        .filter(|&node| matches!(doc.get_node(node).unwrap().kind, NodeKindView::Input { .. }))
+}
+
+#[test]
+fn a_label_sits_bold_above_the_field_and_a_click_on_it_focuses_the_input() {
+    let mut h = harness(
+        Theme::dark(),
+        labeled_field(state("Name".to_string()), false),
+    );
+    assert_eq!(h.row(0).trim_end(), "Name");
+    assert_eq!(h.row(1).trim_end(), " Ada");
+    let label = text_node(&mut h, "Name");
+    assert!(resolved(&h, label).bold);
+    assert_eq!(
+        resolved(&h, label).color,
+        literal(&Palette::dark().foreground)
+    );
+
+    h.click_text("Name");
+    assert!(focused_input(&mut h).is_some());
+    h.type_text("x");
+    assert_eq!(h.row(1).trim_end(), " x");
+}
+
+#[test]
+fn a_disabled_fields_label_is_muted_and_does_not_focus_it() {
+    let mut h = harness(
+        Theme::dark(),
+        labeled_field(state("Name".to_string()), true),
+    );
+    let label = text_node(&mut h, "Name");
+    assert_eq!(
+        resolved(&h, label).color,
+        literal(&Palette::dark().muted_foreground)
+    );
+    h.click_text("Name");
+    assert_eq!(focused_input(&mut h), None);
+}
+
+#[test]
+fn renaming_the_label_keeps_the_field_and_its_focus() {
+    let label = state("Name".to_string());
+    let mut h = Harness::new(12, 4, move || {
+        install_theme(Theme::dark());
+        view! { TextInput { value: state(String::new()), label: label.get() } }
+    });
+    h.click_text("Name");
+    let input = focused_input(&mut h).unwrap();
+    label.set("Full name".to_string());
+    assert_eq!(h.row(0).trim_end(), "Full name");
+    assert_eq!(focused_input(&mut h), Some(input));
+}

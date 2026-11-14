@@ -219,10 +219,14 @@ let volume = state(40.0);
 
 view! {
     box {
-        TextInput { value: name, placeholder: "Your name".to_string() },
+        TextInput {
+            value: name,
+            label: "Name".to_string(),
+            placeholder: "Ada Lovelace".to_string(),
+        },
         Checkbox { checked: subscribe, label: "Subscribe".to_string() },
         RadioGroup { options: plans(), selected: plan },
-        Select { options: sizes(), selected: size },
+        Select { options: sizes(), selected: size, label: "Size".to_string() },
         Slider { value: volume, step: 5.0 },
     }
 }
@@ -231,6 +235,11 @@ view! {
 `TextInput` binds a `String` and can mask it for passwords. `Checkbox` binds a `bool`.
 `RadioGroup` and `Select` bind an index into their options. `Slider` binds an `f64` between
 `min` and `max`, snapped to `step`. Each takes `disabled`.
+
+`TextInput` and `Select` take an optional `label`, drawn in bold on the row above the field and
+muted while it is disabled. A click on the label focuses the field. Left empty, which is the
+default, there is no label row and the field is mounted on its own, so a field without one lays
+out exactly as before.
 
 ### Containers
 

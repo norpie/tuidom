@@ -1,6 +1,8 @@
-//! The frame a single-line field draws, shared by the text input and the select trigger.
+//! The frame a single-line field draws, and the label above it, shared by the text input and the
+//! select trigger.
 
-use tuidom::style::{AlignItems, Border, Color, EdgeInsets, Sides, Style};
+use tuidom::style::{AlignItems, Border, Color, EdgeInsets, FlexDirection, Sides, Style};
+use tuidom_ui::{Children, NodeRef, Signal, View, derived, effect, state, untracked, view};
 
 use crate::theme::{Density, FocusMark, Shape, Surface};
 
@@ -92,4 +94,64 @@ impl FieldLook {
         }
         style
     }
+}
+
+/// `field` under `label` when the label is set, or alone, adding no box, when it is empty. A click
+/// on the label focuses `target` unless the field is disabled. `column` is the style of the box
+/// holding the two.
+pub(crate) fn labeled(
+    label: Signal<String>,
+    disabled: Signal<bool>,
+    target: NodeRef,
+    column: Style,
+    field: Children,
+) -> View {
+    // A signal skips equal writes, so renaming the label redraws its text without remounting the
+    // field; a derived would rerun the block on every change.
+    let has_label = state(untracked(|| !label.get().is_empty()));
+    effect(move || has_label.set(!label.get().is_empty()));
+    let column = derived(move || labeled_column(&column));
+    view! {
+        if has_label.get() {
+            box {
+                style: column.get(),
+                box {
+                    style: label_row(),
+                    on_click: move || {
+                        if !disabled.get() {
+                            target.focus();
+                        }
+                    },
+                    text(label.get()) { style: label_text(disabled.get()) },
+                },
+                { field },
+            }
+        } else {
+            { field }
+        }
+    }
+}
+
+fn labeled_column(column: &Style) -> Style {
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.merge(column);
+    style
+}
+
+fn label_row() -> Style {
+    let mut style = Style::new();
+    style.selectable(false);
+    style
+}
+
+fn label_text(disabled: bool) -> Style {
+    let mut style = Style::new();
+    style.bold(true);
+    style.color(Color::var(if disabled {
+        "--muted-foreground"
+    } else {
+        "--foreground"
+    }));
+    style
 }
