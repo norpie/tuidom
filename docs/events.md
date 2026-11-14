@@ -30,7 +30,7 @@ takes only the handler and returns `ListenerHandle` directly.
 |---|---|
 | `on_key_press`, `on_focus`, `on_blur` | `on_resize` |
 | `on_mouse_down`, `on_mouse_up`, `on_click`, `on_wheel` | `on_post_frame` |
-| `on_scroll`, `on_input` | `on_selection_change` |
+| `on_scroll`, `on_input` | `on_selection_change`, `on_selection_end` |
 | `on_transition_end`, `on_animation_end`, `on_animation_iteration` | `on_window_focus`, `on_window_blur` |
 
 ## Propagation
@@ -223,6 +223,11 @@ doc.on_focus(panel, |event| {
 
 **`on_transition_end` / `on_animation_end` / `on_animation_iteration`** — an animation
 reached a boundary. See [animation](animation.md).
+
+**`on_selection_end`** — a selection drag was released with text selected. It fires once per
+drag, after the release's mouse up, and carries the selection and the release cell. It is
+document-level, like `on_selection_change`, which reports every step of the same drag. See
+[text selection](focus-and-selection.md#acting-on-a-finished-selection).
 
 ## Blocked nodes swallow events
 

@@ -7,9 +7,9 @@ use crate::error::{Result, TuidomError};
 use crate::event::{
     AnimationEndEvent, AnimationIterationEvent, DragEvent, EventPhase, FocusEvent, HoverEvent,
     InputEvent, KeyEvent, Listener, ListenerHandle, ListenerKind, MouseEvent, PostFrameEvent,
-    ResizeEvent, ScrollEvent, SelectionChangeEvent, SizeChangeEvent, TargetedEvent,
-    TargetedEventKind, TerminalInfoEvent, TransitionEndEvent, WheelEvent, WindowBlurEvent,
-    WindowFocusEvent,
+    ResizeEvent, ScrollEvent, SelectionChangeEvent, SelectionEndEvent, SizeChangeEvent,
+    TargetedEvent, TargetedEventKind, TerminalInfoEvent, TransitionEndEvent, WheelEvent,
+    WindowBlurEvent, WindowFocusEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -327,6 +327,23 @@ impl Document {
         )
     }
 
+    /// Register a selection end listener.
+    ///
+    /// It fires once when a selection drag over document text is released with text
+    /// selected, after the release's mouse up, and carries the selection and the release
+    /// position. It is document-level like the selection change. Keyboard extension does
+    /// not fire it, since each key press is already a finished change.
+    /// Returns a handle that can be passed to [`remove_listener`](Self::remove_listener).
+    pub fn on_selection_end<F>(&self, handler: F) -> ListenerHandle
+    where
+        F: Fn(&mut SelectionEndEvent) + Send + Sync + 'static,
+    {
+        self.register_document_listener(
+            &self.inner.selection_end_listeners,
+            ListenerKind::SelectionEnd(Arc::new(handler)),
+        )
+    }
+
     /// Register a terminal resize listener.
     ///
     /// Resize is document-level and does not target or bubble through nodes.
@@ -538,6 +555,7 @@ impl Document {
             &self.inner.resize_listeners,
             &self.inner.post_frame_listeners,
             &self.inner.selection_listeners,
+            &self.inner.selection_end_listeners,
             &self.inner.window_focus_listeners,
             &self.inner.window_blur_listeners,
             &self.inner.terminal_info_listeners,
@@ -877,6 +895,21 @@ impl Document {
         for listener in listeners {
             let panicked = catch_handler_panic(|| {
                 if let ListenerKind::SelectionChange(handler) = &listener.kind {
+                    handler(&mut event);
+                }
+            });
+
+            if panicked {
+                tracing::error!("event listener {} panicked", listener.id);
+            }
+        }
+    }
+
+    pub(crate) fn dispatch_selection_end(&self, mut event: SelectionEndEvent) {
+        let listeners = lock::mutex(&self.inner.selection_end_listeners).clone();
+        for listener in listeners {
+            let panicked = catch_handler_panic(|| {
+                if let ListenerKind::SelectionEnd(handler) = &listener.kind {
                     handler(&mut event);
                 }
             });

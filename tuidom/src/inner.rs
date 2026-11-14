@@ -319,6 +319,9 @@ pub(crate) struct DocumentInner {
     /// Document-level selection change listeners.
     pub selection_listeners: Mutex<Vec<Listener>>,
 
+    /// Document-level selection end listeners.
+    pub selection_end_listeners: Mutex<Vec<Listener>>,
+
     /// Collected runtime performance metrics.
     pub performance: Mutex<PerformanceState>,
 

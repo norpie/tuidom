@@ -196,6 +196,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **SelectionPoint** — A position in a selection: a Text node plus a grapheme-aligned byte offset. Content-addressed, so scrolling never invalidates it. See [`SelectionPoint` is content-addressed](focus-and-selection.md#selectionpoint-is-content-addressed).
 
+**Selection End** — A document selection drag released with text selected, reported once by `on_selection_end` with the selection and the release cell. Document-level; keyboard extension and Input drags fire none. See [acting on a finished selection](focus-and-selection.md#acting-on-a-finished-selection).
+
 **Selection Colors** — `selection_bg` / `selection_fg`; unset means reverse video. See [selection colors](focus-and-selection.md#selection-colors).
 
 ## Animation

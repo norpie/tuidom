@@ -783,7 +783,7 @@ mod tests {
         TransitionProperty,
     };
     use crate::document::SelectionPoint;
-    use crate::event::EventPhase;
+    use crate::event::{EventPhase, SelectionEndEvent};
     use crate::id::NodeId;
     use crate::lock;
     use crate::runtime_event::{RuntimeEvent, RuntimeEventState, process_runtime_event};
@@ -2617,6 +2617,96 @@ mod tests {
         // A press whose default is prevented neither clears nor restarts selection.
         runtime.simulate_click(6, 0);
         assert_eq!(runtime.document().selection(), selected);
+    }
+
+    fn record_selection_ends(doc: &Document) -> Arc<Mutex<Vec<SelectionEndEvent>>> {
+        let ends = Arc::new(Mutex::new(Vec::new()));
+        let ends_for_handler = ends.clone();
+        doc.on_selection_end(move |event| ends_for_handler.lock().unwrap().push(event.clone()));
+        ends
+    }
+
+    #[test]
+    fn a_selection_drag_ends_once_on_release_with_where_it_ended() {
+        let doc = Document::new().unwrap();
+        let text = doc.create_text("hello world").unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        let ends = record_selection_ends(&doc);
+
+        let mut runtime = HeadlessRuntime::new(doc, 20, 3);
+        runtime.render().unwrap();
+        runtime.simulate_mouse_down(1, 0, MouseButton::Left);
+        runtime.simulate_mouse_drag_move(3, 0, MouseButton::Left);
+        runtime.simulate_mouse_drag_move(6, 0, MouseButton::Left);
+        assert!(ends.lock().unwrap().is_empty());
+        runtime.simulate_mouse_up_with_modifiers(6, 0, MouseButton::Left, KeyModifiers::SHIFT);
+
+        let ends = ends.lock().unwrap();
+        assert_eq!(ends.len(), 1);
+        assert_eq!(Some(ends[0].selection), runtime.document().selection());
+        assert_eq!((ends[0].x, ends[0].y), (6, 0));
+        assert_eq!(ends[0].modifiers, KeyModifiers::SHIFT);
+        assert_eq!(
+            runtime.document().get_selection().as_deref(),
+            Some("ello w")
+        );
+    }
+
+    #[test]
+    fn presses_that_leave_nothing_selected_and_keyboard_extension_end_nothing() {
+        let doc = Document::new().unwrap();
+        let mut column = Style::new();
+        column.flex_direction(FlexDirection::Column);
+        doc.set_style(doc.root(), &column).unwrap();
+        let text = doc.create_text("hello").unwrap();
+        let input = doc.create_input("abc").unwrap();
+        let empty = doc.create_box().unwrap();
+        let mut boundary = Style::new();
+        boundary.selection_boundary(true);
+        boundary.height(Length::Cells(1));
+        doc.set_style(empty, &boundary).unwrap();
+        for node in [text, input, empty] {
+            doc.append_child(doc.root(), node).unwrap();
+        }
+        let ends = record_selection_ends(&doc);
+
+        let mut runtime = HeadlessRuntime::new(doc, 20, 3);
+        runtime.render().unwrap();
+
+        runtime.simulate_mouse_drag((0, 1), (2, 1));
+        assert_eq!(
+            runtime.document().input_selection(input).unwrap(),
+            Some(0..3)
+        );
+        runtime.simulate_mouse_drag((0, 2), (3, 2));
+        assert!(ends.lock().unwrap().is_empty());
+
+        runtime.simulate_mouse_drag((0, 0), (1, 0));
+        assert_eq!(ends.lock().unwrap().len(), 1);
+        runtime.simulate_key_with_modifiers(KeyCode::Right, KeyModifiers::SHIFT);
+        assert_eq!(runtime.document().get_selection().as_deref(), Some("hel"));
+        // A press that only clears the selection.
+        runtime.simulate_click(3, 0);
+        assert_eq!(runtime.document().selection(), None);
+        assert_eq!(ends.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_selection_cleared_by_the_mouse_up_ends_nothing() {
+        let doc = Document::new().unwrap();
+        let text = doc.create_text("hello").unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        let clearing = doc.clone();
+        doc.on_mouse_up(doc.root(), move |_| clearing.clear_selection())
+            .unwrap();
+        let ends = record_selection_ends(&doc);
+
+        let mut runtime = HeadlessRuntime::new(doc, 20, 3);
+        runtime.render().unwrap();
+        runtime.simulate_mouse_drag((0, 0), (3, 0));
+
+        assert_eq!(runtime.document().selection(), None);
+        assert!(ends.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -154,6 +154,7 @@ impl Document {
                 scrollbar_grab: Mutex::new(None),
                 selection: Mutex::new(None),
                 selection_listeners: Mutex::new(Vec::new()),
+                selection_end_listeners: Mutex::new(Vec::new()),
                 performance: Mutex::new(PerformanceState::new()),
                 style_counters: StyleCounters::default(),
                 event_counters: EventCounters::default(),

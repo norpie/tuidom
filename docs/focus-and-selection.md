@@ -383,6 +383,27 @@ doc.on_selection_change(|event| {
 });
 ```
 
+### Acting on a finished selection
+
+`on_selection_change` fires on every drag move, which is too often to copy or open anything
+from. `on_selection_end` fires once, when a drag over document text is released with text
+selected, so copying on release is one listener:
+
+```rust
+let d = doc.clone();
+doc.on_selection_end(move |event| {
+    // event.selection, and the release cell in event.x and event.y
+    if let Some(text) = d.get_selection() {
+        clipboard.set(text);
+    }
+});
+```
+
+It fires after the release's mouse up, so a mouse up listener that clears the selection ends
+nothing. A press that only clears the selection fires nothing, and neither does a drag inside
+an Input, which selects in the input's own value. Extending from the keyboard fires nothing
+either: each shift+arrow is already a finished change, which `on_selection_change` reports.
+
 ## Where to go next
 
 - [Events](events.md) — dispatch, default actions, and what `prevent_default` covers

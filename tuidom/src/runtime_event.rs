@@ -9,7 +9,7 @@ use crate::document::Document;
 use crate::document::selection::PendingSelection;
 use crate::event::{
     DragEvent, DragPhase, HoverEvent, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
-    PostFrameEvent, ResizeEvent, ScrollEvent, WheelEvent,
+    PostFrameEvent, ResizeEvent, ScrollEvent, SelectionEndEvent, WheelEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -393,6 +393,10 @@ fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut Runtime
                 doc.dispatch_drag_to(drag.node, &mut event);
             }
             let target = mouse_target(doc, mouse.x, mouse.y);
+            let document_drag = matches!(
+                state.pending_selection,
+                Some(PendingSelection::Document { .. })
+            );
             // A press that selected text was for selecting, not a click.
             let selected = state.pending_selection.is_some() && doc.selection().is_some();
             // Release clears the pressed state wherever the cursor ended up, so dragging
@@ -402,6 +406,16 @@ fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut Runtime
             state.scrollbar_drag = None;
             doc.set_scrollbar_grab(None);
             doc.dispatch_mouse_up_to(target, &mut mouse);
+            // Read after the mouse up, so a handler there that clears the selection ends
+            // nothing.
+            if document_drag && let Some(selection) = doc.selection() {
+                doc.dispatch_selection_end(SelectionEndEvent {
+                    selection,
+                    x: mouse.x,
+                    y: mouse.y,
+                    modifiers: mouse.modifiers,
+                });
+            }
 
             let matched = state
                 .pending_click

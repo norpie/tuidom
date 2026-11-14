@@ -842,6 +842,24 @@ pub struct SelectionChangeEvent {
     pub selection: Option<(SelectionPoint, SelectionPoint)>,
 }
 
+/// A selection drag finished with text selected.
+///
+/// Document-level like the selection change: it has no target node and does not bubble. It
+/// fires once, on the release of a drag over document text that left a selection, and
+/// carries where the drag ended, so a menu or toolbar can open there. A press that only
+/// cleared the selection, a drag inside an Input, and keyboard extension fire nothing.
+#[derive(Debug, Clone)]
+pub struct SelectionEndEvent {
+    /// The document-ordered selection the drag left.
+    pub selection: (SelectionPoint, SelectionPoint),
+    /// X coordinate of the release, in terminal cells.
+    pub x: i32,
+    /// Y coordinate of the release, in terminal cells.
+    pub y: i32,
+    /// Modifier keys held at the release.
+    pub modifiers: KeyModifiers,
+}
+
 /// A terminal resize event.
 #[derive(Debug, Clone)]
 pub struct ResizeEvent {
@@ -1062,6 +1080,8 @@ pub(crate) type AnimationIterationEventHandler =
     Arc<dyn Fn(&mut AnimationIterationEvent) + Send + Sync + 'static>;
 pub(crate) type SelectionChangeEventHandler =
     Arc<dyn Fn(&mut SelectionChangeEvent) + Send + Sync + 'static>;
+pub(crate) type SelectionEndEventHandler =
+    Arc<dyn Fn(&mut SelectionEndEvent) + Send + Sync + 'static>;
 pub(crate) type ResizeEventHandler = Arc<dyn Fn(&mut ResizeEvent) + Send + Sync + 'static>;
 pub(crate) type PostFrameEventHandler = Arc<dyn Fn(&mut PostFrameEvent) + Send + Sync + 'static>;
 pub(crate) type WindowFocusEventHandler =
@@ -1127,6 +1147,8 @@ pub(crate) enum ListenerKind {
     AnimationIteration(AnimationIterationEventHandler),
     /// Selection change listener.
     SelectionChange(SelectionChangeEventHandler),
+    /// Selection end listener.
+    SelectionEnd(SelectionEndEventHandler),
     /// Terminal resize listener.
     Resize(ResizeEventHandler),
     /// Post-frame listener.

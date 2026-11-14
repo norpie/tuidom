@@ -318,6 +318,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] `doc.clear_selection()`
   - [x] `doc.selection() -> Option<(SelectionPoint, SelectionPoint)>`
   - [x] Selection changed event (document-level, fires only on actual change)
+  - [x] Selection end event (document-level, once per drag released with text selected,
+        carrying the selection and the release cell)
 - [x] Rendering: selected characters use `selection_bg`/`selection_fg` colors (inherited via style system)
   - [x] Unset colors mean reverse video: selected cells swap fg/bg
   - [x] Focused inputs highlight their selection the same way; masked inputs highlight mask glyphs
