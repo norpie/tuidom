@@ -26,7 +26,9 @@ use tuidom_components::{
     TreeNode, TreeProps, install_theme, use_toaster,
 };
 
-use tuidom_ui::{App, Signal, View, component, fragment, state, text, use_document, view};
+use tuidom_ui::{
+    App, Children, Signal, View, component, fragment, state, text, use_document, view,
+};
 
 fn screen() -> Style {
     let mut style = Style::new();
@@ -60,8 +62,9 @@ fn row() -> Style {
     style
 }
 
-fn inputs_row() -> Style {
-    let mut style = row();
+fn groups() -> Style {
+    let mut style = Style::new();
+    style.gap(FlexGap::new(0, 4));
     style.align_items(AlignItems::FlexStart);
     style
 }
@@ -97,6 +100,30 @@ fn heading() -> Style {
     style
 }
 
+fn header() -> Style {
+    let mut style = Style::new();
+    style.gap(FlexGap::new(0, 2));
+    style
+}
+
+fn stack() -> Style {
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style
+}
+
+fn spaced() -> Style {
+    let mut style = stack();
+    style.gap(FlexGap::new(1, 0));
+    style
+}
+
+fn styled(apply: fn(&mut Style)) -> Style {
+    let mut style = Style::new();
+    apply(&mut style);
+    style
+}
+
 fn sections() -> Vec<String> {
     [
         "Buttons",
@@ -105,7 +132,7 @@ fn sections() -> Vec<String> {
         "Feedback",
         "Navigation",
         "Data",
-        "Labels",
+        "Text",
     ]
     .map(String::from)
     .to_vec()
@@ -121,34 +148,60 @@ fn sizes() -> Vec<String> {
         .to_vec()
 }
 
+/// A bold caption over `children`, the way each section labels what it shows.
+#[component]
+fn Group(title: String, children: Children) -> View {
+    view! {
+        box {
+            style: stack(),
+            Label { text: title.get(), style: heading() },
+            { children },
+        }
+    }
+}
+
 fn buttons(last: Signal<String>) -> View {
     view! {
         box {
             style: section(),
-            box {
-                style: row(),
-                Button { label: "Save".to_string(), on_press: move |_| last.set("Save".to_string()) },
-                Button {
-                    label: "Cancel".to_string(),
-                    variant: ButtonVariant::Secondary,
-                    on_press: move |_| last.set("Cancel".to_string()),
+            Group {
+                title: "Variants".to_string(),
+                box {
+                    style: row(),
+                    Button { label: "Save".to_string(), on_press: move |_| last.set("Save".to_string()) },
+                    Button {
+                        label: "Cancel".to_string(),
+                        variant: ButtonVariant::Secondary,
+                        on_press: move |_| last.set("Cancel".to_string()),
+                    },
+                    Button {
+                        label: "Delete".to_string(),
+                        variant: ButtonVariant::Destructive,
+                        on_press: move |_| last.set("Delete".to_string()),
+                    },
+                    Button {
+                        label: "Outline".to_string(),
+                        variant: ButtonVariant::Outline,
+                        on_press: move |_| last.set("Outline".to_string()),
+                    },
+                    Button {
+                        label: "Ghost".to_string(),
+                        variant: ButtonVariant::Ghost,
+                        on_press: move |_| last.set("Ghost".to_string()),
+                    },
                 },
-                Button {
-                    label: "Delete".to_string(),
-                    variant: ButtonVariant::Destructive,
-                    on_press: move |_| last.set("Delete".to_string()),
+            },
+            Group {
+                title: "Disabled".to_string(),
+                box {
+                    style: row(),
+                    Button { label: "Save".to_string(), disabled: true },
+                    Button {
+                        label: "Cancel".to_string(),
+                        variant: ButtonVariant::Secondary,
+                        disabled: true,
+                    },
                 },
-                Button {
-                    label: "Outline".to_string(),
-                    variant: ButtonVariant::Outline,
-                    on_press: move |_| last.set("Outline".to_string()),
-                },
-                Button {
-                    label: "Ghost".to_string(),
-                    variant: ButtonVariant::Ghost,
-                    on_press: move |_| last.set("Ghost".to_string()),
-                },
-                Button { label: "Disabled".to_string(), disabled: true },
             },
             Label { text: format!("Last pressed: {}", last.get()), tone: LabelTone::Muted },
         }
@@ -175,45 +228,64 @@ fn inputs(fields: Fields) -> View {
         size,
         volume,
     } = fields;
+    let summary = move || {
+        let name = match name.get() {
+            name if name.is_empty() => "No name".to_string(),
+            name => name,
+        };
+        format!(
+            "{name} · {}-character password · {} · {} plan · {} · volume {}",
+            password.get().chars().count(),
+            if subscribe.get() {
+                "subscribed"
+            } else {
+                "not subscribed"
+            },
+            plans()[plan.get()],
+            sizes()[size.get()],
+            volume.get(),
+        )
+    };
     view! {
         box {
             style: section(),
             box {
-                style: inputs_row(),
-                box {
-                    style: column(28),
-                    TextInput { value: name, placeholder: "Your name".to_string() },
-                    TextInput {
-                        value: password,
-                        placeholder: "Password".to_string(),
-                        mask: Some('•'),
-                    },
-                    TextInput {
-                        value: state(String::new()),
-                        placeholder: "Disabled".to_string(),
-                        disabled: true,
+                style: groups(),
+                Group {
+                    title: "Text inputs".to_string(),
+                    box {
+                        style: column(28),
+                        TextInput { value: name, placeholder: "Your name".to_string() },
+                        TextInput {
+                            value: password,
+                            placeholder: "Password".to_string(),
+                            mask: Some('•'),
+                        },
+                        TextInput {
+                            value: state(String::new()),
+                            placeholder: "Disabled".to_string(),
+                            disabled: true,
+                        },
                     },
                 },
-                box {
-                    style: column(16),
+                Group {
+                    title: "Checkbox".to_string(),
                     Checkbox { checked: subscribe, label: "Subscribe".to_string() },
+                },
+                Group {
+                    title: "Radio group".to_string(),
                     RadioGroup { options: plans(), selected: plan },
                 },
-                Select { options: sizes(), selected: size },
+                Group {
+                    title: "Select".to_string(),
+                    Select { options: sizes(), selected: size },
+                },
             },
-            Slider { value: volume, step: 5.0, style: sized(28) },
-            Label {
-                text: format!(
-                    "name {:?} · password {} chars · subscribe {} · plan {} · size {} · volume {}",
-                    name.get(),
-                    password.get().chars().count(),
-                    subscribe.get(),
-                    plans()[plan.get()],
-                    sizes()[size.get()],
-                    volume.get(),
-                ),
-                tone: LabelTone::Muted,
+            Group {
+                title: "Slider".to_string(),
+                Slider { value: volume, step: 5.0, style: sized(28) },
             },
+            Label { text: summary(), tone: LabelTone::Muted },
         }
     }
 }
@@ -241,14 +313,23 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>) -> View {
                     Panel {
                         title: "Details".to_string(),
                         style: grow(),
-                        Label {
-                            text: format!("Split at {:.0}%", ratio.get() * 100.0),
-                            tone: LabelTone::Muted,
-                        },
-                        Button {
-                            label: "Open modal".to_string(),
-                            variant: ButtonVariant::Secondary,
-                            on_press: move |_| modal.set(true),
+                        box {
+                            style: spaced(),
+                            box {
+                                style: stack(),
+                                Label { text: format!("Divider at {:.0}%", ratio.get() * 100.0) },
+                                Label {
+                                    text: "Drag it, or focus it and press ←/→.".to_string(),
+                                    tone: LabelTone::Muted,
+                                },
+                            },
+                            box {
+                                Button {
+                                    label: "Open modal".to_string(),
+                                    variant: ButtonVariant::Secondary,
+                                    on_press: move |_| modal.set(true),
+                                },
+                            },
                         },
                     }
                 },
@@ -256,8 +337,13 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>) -> View {
             Modal {
                 open: modal,
                 title: "A modal".to_string(),
-                Label { text: "Escape or a click outside closes it.".to_string() },
-                Button { label: "Close".to_string(), on_press: move |_| modal.set(false) },
+                box {
+                    style: spaced(),
+                    Label { text: "Escape or a click outside closes it.".to_string() },
+                    box {
+                        Button { label: "Close".to_string(), on_press: move |_| modal.set(false) },
+                    },
+                },
             },
         }
     }
@@ -284,27 +370,67 @@ fn toast_button(label: &'static str, tone: Tone) -> View {
     }
 }
 
+/// A progress bar in `tone`, captioned with the tone's name.
+fn progress_row(name: &'static str, tone: Tone, progress: Signal<f64>) -> View {
+    view! {
+        box {
+            style: row(),
+            Label { text: name.to_string(), tone: LabelTone::Muted, style: sized(12) },
+            ProgressBar { value: progress.get() / 100.0, tone: tone, style: sized(40) },
+        }
+    }
+}
+
 #[component]
 fn Feedback(progress: Signal<f64>) -> View {
     view! {
         box {
             style: section(),
-            Spinner { label: "Working".to_string() },
-            Slider { value: progress, step: 5.0, style: sized(40) },
-            ProgressBar { value: progress.get() / 100.0, style: sized(40) },
-            ProgressBar { value: progress.get() / 100.0, tone: Tone::Success, style: sized(40) },
-            ProgressBar { value: progress.get() / 100.0, tone: Tone::Warning, style: sized(40) },
-            ProgressBar { value: progress.get() / 100.0, tone: Tone::Destructive, style: sized(40) },
             box {
-                style: row(),
-                { toast_button("Default", Tone::Default) },
-                { toast_button("Success", Tone::Success) },
-                { toast_button("Warning", Tone::Warning) },
-                { toast_button("Destructive", Tone::Destructive) },
-                Tooltip {
-                    text: "Shown while focused or hovered".to_string(),
-                    side: Side::Below,
-                    Button { label: "Tooltip".to_string(), variant: ButtonVariant::Ghost },
+                style: groups(),
+                Group {
+                    title: "Progress".to_string(),
+                    box {
+                        style: spaced(),
+                        box {
+                            style: row(),
+                            Label {
+                                text: format!("{}%", progress.get()),
+                                tone: LabelTone::Muted,
+                                style: sized(12),
+                            },
+                            Slider { value: progress, step: 5.0, style: sized(40) },
+                        },
+                        { progress_row("Default", Tone::Default, progress) },
+                        { progress_row("Success", Tone::Success, progress) },
+                        { progress_row("Warning", Tone::Warning, progress) },
+                        { progress_row("Destructive", Tone::Destructive, progress) },
+                    },
+                },
+                Group {
+                    title: "Spinner".to_string(),
+                    Spinner { label: "Working".to_string() },
+                },
+            },
+            box {
+                style: groups(),
+                Group {
+                    title: "Toasts".to_string(),
+                    box {
+                        style: row(),
+                        { toast_button("Default", Tone::Default) },
+                        { toast_button("Success", Tone::Success) },
+                        { toast_button("Warning", Tone::Warning) },
+                        { toast_button("Destructive", Tone::Destructive) },
+                    },
+                },
+                Group {
+                    title: "Tooltip".to_string(),
+                    Tooltip {
+                        text: "Shown while focused or hovered".to_string(),
+                        side: Side::Below,
+                        Button { label: "Hover me".to_string(), variant: ButtonVariant::Ghost },
+                    },
                 },
             },
         }
@@ -341,26 +467,28 @@ fn navigation(chosen: Signal<String>) -> View {
     view! {
         box {
             style: section(),
-            MenuBar {
-                menus: menus(),
-                on_select: move |(menu, item): (usize, usize)| {
-                    let menu = &menus()[menu];
-                    chosen.set(format!("{} › {}", menu.label, menu.items[item].label));
+            Group {
+                title: "Menu bar".to_string(),
+                MenuBar {
+                    menus: menus(),
+                    on_select: move |(menu, item): (usize, usize)| {
+                        let menu = &menus()[menu];
+                        chosen.set(format!("{} › {}", menu.label, menu.items[item].label));
+                    },
                 },
             },
-            box {
-                Menu {
-                    label: "Secondary".to_string(),
-                    items: file_items(),
-                    variant: ButtonVariant::Secondary,
-                    on_select: move |i: usize| chosen.set(format!("Secondary › {}", file_items()[i].label)),
+            Group {
+                title: "Menu".to_string(),
+                box {
+                    Menu {
+                        label: "Actions".to_string(),
+                        items: file_items(),
+                        variant: ButtonVariant::Secondary,
+                        on_select: move |i: usize| chosen.set(format!("Actions › {}", file_items()[i].label)),
+                    },
                 },
             },
             Label { text: format!("Last chosen: {}", chosen.get()), tone: LabelTone::Muted },
-            Label {
-                text: "The status bar along the bottom is a StatusBar with KeyHints.".to_string(),
-                tone: LabelTone::Muted,
-            },
         }
     }
 }
@@ -475,105 +603,147 @@ fn data(data: Data) -> View {
 fn data_panel(width: u16) -> Style {
     let mut style = Style::new();
     style.width(Length::Cells(width));
-    style.height(Length::Cells(16));
+    style.height(Length::Cells(14));
     style
 }
 
-fn labels() -> View {
+fn text_section() -> View {
     view! {
         box {
             style: section(),
-            box {
-                style: row(),
-                Label { text: "Default tone".to_string() },
-                Divider { orientation: Orientation::Vertical },
-                Label { text: "Muted tone".to_string(), tone: LabelTone::Muted },
+            Group {
+                title: "Label tones".to_string(),
+                box {
+                    style: row(),
+                    Label { text: "Default".to_string() },
+                    Label { text: "Muted".to_string(), tone: LabelTone::Muted },
+                },
             },
+            Group {
+                title: "Emphasis".to_string(),
+                box {
+                    style: row(),
+                    Label { text: "Bold".to_string(), style: styled(|s| s.bold(true)) },
+                    Label { text: "Italic".to_string(), style: styled(|s| s.italic(true)) },
+                    Label { text: "Underlined".to_string(), style: styled(|s| s.underline(true)) },
+                },
+            },
+            Group {
+                title: "Dividers".to_string(),
+                box {
+                    style: column(40),
+                    Label { text: "Above".to_string(), tone: LabelTone::Muted },
+                    Divider {},
+                    box {
+                        style: row(),
+                        Label { text: "Left".to_string(), tone: LabelTone::Muted },
+                        Divider { orientation: Orientation::Vertical },
+                        Label { text: "Right".to_string(), tone: LabelTone::Muted },
+                    },
+                },
+            },
+            Group {
+                title: "Status bar".to_string(),
+                StatusBar {
+                    style: sized(60),
+                    left: fragment([
+                        view! { KeyHint { key: "enter".to_string(), label: "open".to_string() } },
+                        view! { KeyHint { key: "/".to_string(), label: "search".to_string() } },
+                    ]),
+                    right: view! { text("3 unread") },
+                },
+            },
+        }
+    }
+}
+
+fn showcase() -> View {
+    let theme = install_theme(Theme::dark());
+    let dark = state(true);
+    let tab = state(0_usize);
+    let last = state(String::from("nothing yet"));
+    let fields = Fields {
+        name: state(String::new()),
+        password: state(String::new()),
+        subscribe: state(true),
+        plan: state(0),
+        size: state(1),
+        volume: state(40.0),
+    };
+    let ratio = state(0.4);
+    let progress = state(60.0);
+    let modal = state(false);
+    let chosen = state(String::from("nothing yet"));
+    let data_state = Data {
+        item: state(0),
+        expanded: state(HashSet::from(["src".to_string()])),
+        node: state(Some("src".to_string())),
+        process: state(0),
+        activated: state(String::from("nothing yet")),
+    };
+
+    let doc = use_document().expect("an App body has a document");
+    let quit = doc.clone();
+    doc.on_key_press(doc.root(), move |key| {
+        if key.edits_input() {
+            return;
+        }
+        match key.code {
+            KeyCode::Char('t') => {
+                let next = !dark.get();
+                dark.set(next);
+                theme.set(if next { Theme::dark() } else { Theme::light() });
+            }
+            KeyCode::Char('q') => quit.quit(),
+            _ => {}
+        }
+    })
+    .expect("registering the key handler");
+
+    view! {
+        Toaster {
+            box {
+                style: screen(),
+                box {
+                    style: page(),
+                    box {
+                        style: header(),
+                        Label { text: "tuidom-components".to_string(), style: heading() },
+                        Label {
+                            text: "every component, under one theme".to_string(),
+                            tone: LabelTone::Muted,
+                        },
+                    },
+                    Tabs {
+                        tabs: sections(),
+                        selected: tab,
+                        style: grow(),
+                        match tab.get() {
+                            0 => { buttons(last) },
+                            1 => { inputs(fields) },
+                            2 => { containers(ratio, modal) },
+                            3 => Feedback { progress: progress },
+                            4 => { navigation(chosen) },
+                            5 => { data(data_state) },
+                            _ => { text_section() },
+                        }
+                    },
+                },
+                StatusBar {
+                    left: fragment([
+                        view! { KeyHint { key: "tab".to_string(), label: "focus".to_string() } },
+                        view! { KeyHint { key: "←/→".to_string(), label: "sections".to_string() } },
+                        view! { KeyHint { key: "t".to_string(), label: "theme".to_string() } },
+                        view! { KeyHint { key: "q".to_string(), label: "quit".to_string() } },
+                    ]),
+                    right: view! { text(if dark.get() { "dark theme" } else { "light theme" }) },
+                },
+            }
         }
     }
 }
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    App::new(|| {
-        let theme = install_theme(Theme::dark());
-        let dark = state(true);
-        let tab = state(0_usize);
-        let last = state(String::from("nothing yet"));
-        let fields = Fields {
-            name: state(String::new()),
-            password: state(String::new()),
-            subscribe: state(true),
-            plan: state(0),
-            size: state(1),
-            volume: state(40.0),
-        };
-        let ratio = state(0.4);
-        let progress = state(60.0);
-        let modal = state(false);
-        let chosen = state(String::from("nothing yet"));
-        let data_state = Data {
-            item: state(0),
-            expanded: state(HashSet::from(["src".to_string()])),
-            node: state(Some("src".to_string())),
-            process: state(0),
-            activated: state(String::from("nothing yet")),
-        };
-
-        let doc = use_document().expect("an App body has a document");
-        let quit = doc.clone();
-        doc.on_key_press(doc.root(), move |key| {
-            if key.edits_input() {
-                return;
-            }
-            match key.code {
-                KeyCode::Char('t') => {
-                    let next = !dark.get();
-                    dark.set(next);
-                    theme.set(if next { Theme::dark() } else { Theme::light() });
-                }
-                KeyCode::Char('q') => quit.quit(),
-                _ => {}
-            }
-        })
-        .expect("registering the key handler");
-
-        view! {
-            Toaster {
-                box {
-                    style: screen(),
-                    box {
-                        style: page(),
-                        Label { text: "tuidom-components".to_string(), style: heading() },
-                        Divider {},
-                        Tabs {
-                            tabs: sections(),
-                            selected: tab,
-                            style: grow(),
-                            match tab.get() {
-                                0 => { buttons(last) },
-                                1 => { inputs(fields) },
-                                2 => { containers(ratio, modal) },
-                                3 => Feedback { progress: progress },
-                                4 => { navigation(chosen) },
-                                5 => { data(data_state) },
-                                _ => { labels() },
-                            }
-                        },
-                    },
-                    StatusBar {
-                        left: fragment([
-                            view! { KeyHint { key: "tab".to_string(), label: "focus".to_string() } },
-                            view! { KeyHint { key: "←/→".to_string(), label: "sections".to_string() } },
-                            view! { KeyHint { key: "t".to_string(), label: "theme".to_string() } },
-                            view! { KeyHint { key: "q".to_string(), label: "quit".to_string() } },
-                        ]),
-                        right: view! { text(sections()[tab.get()].clone()) },
-                    },
-                }
-            }
-        }
-    })
-    .run()
-    .await
+    App::new(showcase).run().await
 }
