@@ -55,8 +55,8 @@ The **Shape** is the rest of the look:
 - `button`, `field` and `container`, each a **Surface**: how buttons, fields and containers
   are framed, with a border, with [half-block edges](styling.md#half-block-edges), or not at
   all. A border takes a cell on each side; half-block edges take none. Fields are the text
-  input, the select trigger and the list a select or menu opens; containers are panels, modals
-  and toasts.
+  input, the select trigger and the list a select or menu opens; containers are panels and
+  modals.
 - `density`, a **Density**: how much padding sits inside controls, compact or comfortable.
 - `focus`, a **FocusMark**: how a focused component shows it, by recoloring its edge to
   `--ring`, underlining its label, or swapping its colors. A half-block button's edges are
@@ -279,7 +279,8 @@ view! {
 
 The handle has to come from the body, because listeners run outside any scope and cannot read
 context. Toasts stack in the bottom-right corner, hold for four seconds, and fade; a click
-dismisses one.
+dismisses one. A toast is drawn the same way under every shape: `--popover` with a bar down
+each side in its tone.
 
 ### Navigation
 

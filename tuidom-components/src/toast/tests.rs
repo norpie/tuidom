@@ -69,13 +69,14 @@ fn toasts_stack_in_the_bottom_right_corner_newest_last() {
         title: "Second".to_string(),
         ..Toast::default()
     });
-    assert_eq!(h.row(3), "                  ▄▄▄▄▄▄▄▄▄▄▄▄");
-    assert_eq!(h.row(4), "                    Saved");
-    assert_eq!(h.row(5), "                    All good");
-    assert_eq!(h.row(6), "                  ▀▀▀▀▀▀▀▀▀▀▀▀");
-    assert_eq!(h.row(7), "                    ▄▄▄▄▄▄▄▄▄▄");
-    assert_eq!(h.row(8), "                      Second");
-    assert_eq!(h.row(9), "                    ▀▀▀▀▀▀▀▀▀▀");
+    assert_eq!(h.row(2), "                ▎            🮇");
+    assert_eq!(h.row(3), "                ▎  Saved     🮇");
+    assert_eq!(h.row(4), "                ▎  All good  🮇");
+    assert_eq!(h.row(5), "                ▎            🮇");
+    assert_eq!(h.row(6), "");
+    assert_eq!(h.row(7), "                  ▎          🮇");
+    assert_eq!(h.row(8), "                  ▎  Second  🮇");
+    assert_eq!(h.row(9), "                  ▎          🮇");
 }
 
 #[test]
@@ -128,9 +129,9 @@ fn dismissing_one_toast_leaves_the_others_on_their_own_clocks() {
 }
 
 #[test]
-fn the_tone_colors_the_edge() {
+fn the_tone_colors_the_side_bars_on_every_surface() {
     let dark = Palette::dark();
-    for surface in [Surface::Bordered, Surface::HalfBlock] {
+    for surface in [Surface::Bordered, Surface::HalfBlock, Surface::Flat] {
         let theme = Theme {
             shape: Shape {
                 container: surface,
@@ -146,11 +147,12 @@ fn the_tone_colors_the_edge() {
         });
         let card = cards(&mut h)[0];
         let style = h.document().resolved_style(card).unwrap();
-        let edge = match surface {
-            Surface::Bordered => style.border_color,
-            _ => style.half_block_inner_color,
-        };
-        assert_eq!(edge, Some(literal(&dark.destructive)), "{surface:?}");
+        assert_eq!(style.border.sides, Sides::new(false, true, false, true));
+        assert_eq!(
+            style.border_color,
+            Some(literal(&dark.destructive)),
+            "{surface:?}"
+        );
         assert_eq!(
             style.background,
             Some(literal(&dark.popover)),
@@ -211,8 +213,8 @@ fn the_style_prop_merges_over_the_stack() {
         title: "Second".to_string(),
         ..Toast::default()
     });
-    assert_eq!(h.row(6), "                  ▄▄▄▄▄▄▄▄▄▄");
-    assert_eq!(h.row(7), "                    Second");
-    assert_eq!(h.row(8), "                  ▀▀▀▀▀▀▀▀▀▀");
+    assert_eq!(h.row(6), "                ▎          🮇");
+    assert_eq!(h.row(7), "                ▎  Second  🮇");
+    assert_eq!(h.row(8), "                ▎          🮇");
     assert_eq!(h.row(9), "");
 }

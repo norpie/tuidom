@@ -6,21 +6,30 @@ use std::time::Duration;
 use tuidom::NodeId;
 use tuidom::animation::{AnimatableProperty, KeyframeAnimation};
 use tuidom::style::{
-    AlignItems, AnchorAxis, AnchorEdge, Border, Color, EdgeInsets, FlexDirection, Position, Sides,
-    Style,
+    AlignItems, AnchorAxis, AnchorEdge, Border, BorderCharset, Color, EdgeInsets, FlexDirection,
+    FlexGap, Position, Sides, Style,
 };
 use tuidom_ui::{
     Children, Signal, View, component, derived, fragment, node_ref, on_mount, provide_context,
     state, use_context, use_document, view,
 };
 
-use crate::theme::{Density, Shape, Surface, Theme, use_shape, use_theme};
+use crate::theme::{Density, Shape, Theme, use_shape, use_theme};
 use crate::tone::Tone;
 
 /// How long a toast stays at full opacity.
 const HOLD: Duration = Duration::from_secs(4);
 /// How long it then takes to fade out.
 const FADE: Duration = Duration::from_millis(500);
+
+/// The tone bars down a toast's sides, each against the outer edge of its cell. Block Elements
+/// has no right quarter block, so `🮇` comes from Symbols for Legacy Computing, which a terminal
+/// that draws block characters itself shows and a font may lack.
+const BARS: BorderCharset = BorderCharset {
+    left: '▎',
+    right: '🮇',
+    ..BorderCharset::single()
+};
 
 /// A notification for [`ToasterHandle::show`].
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -29,7 +38,7 @@ pub struct Toast {
     pub title: String,
     /// A second line in `--muted-foreground`, left out when empty.
     pub description: String,
-    /// Colors the toast's edge, or its title where the theme draws no edge.
+    /// Colors the bars down the toast's sides.
     pub tone: Tone,
 }
 
@@ -112,6 +121,7 @@ fn stack_style(root: Option<NodeId>, theme: Option<Signal<Theme>>) -> Style {
     }
     style.flex_direction(FlexDirection::Column);
     style.align_items(AlignItems::FlexEnd);
+    style.gap(FlexGap::new(1, 0));
     if let Some(root) = root {
         style.position(Position::Anchored {
             anchor: root,
@@ -136,7 +146,6 @@ fn ToastCard(id: u64, toast: Toast) -> View {
         card.animate(fade_out());
     });
     let frame = derived(move || card_style(&shape.get(), toast.get().tone));
-    let title = derived(move || title_style(&shape.get(), toast.get().tone));
 
     view! {
         box {
@@ -144,7 +153,7 @@ fn ToastCard(id: u64, toast: Toast) -> View {
             style: frame.get(),
             on_click: move || done(),
             on_animation_end: move || done(),
-            text(toast.get().title) { style: title.get() },
+            text(toast.get().title) { style: title_style() },
             if !toast.get().description.is_empty() {
                 text(toast.get().description) { style: description_style() }
             },
@@ -167,35 +176,20 @@ fn card_style(shape: &Shape, tone: Tone) -> Style {
     let mut style = Style::new();
     style.flex_direction(FlexDirection::Column);
     style.background(Color::var("--popover"));
+    style.border(Border::new(BARS).with_sides(Sides::new(false, true, false, true)));
+    style.border_color(tone.color());
     let padding = match shape.density {
         Density::Compact => 1,
         Density::Comfortable => 2,
     };
-    match shape.container {
-        Surface::Bordered => {
-            style.border(Border::new(shape.border));
-            style.border_color(tone.color());
-            style.padding(EdgeInsets::symmetric(padding, 0));
-        }
-        Surface::HalfBlock => {
-            style.half_block_edges(Sides::new(true, false, true, false));
-            style.half_block_inner_color(tone.color());
-            style.padding(EdgeInsets::symmetric(padding, 1));
-        }
-        Surface::Flat => style.padding(EdgeInsets::symmetric(padding, 0)),
-    }
+    style.padding(EdgeInsets::symmetric(padding, 1));
     style
 }
 
-fn title_style(shape: &Shape, tone: Tone) -> Style {
+fn title_style() -> Style {
     let mut style = Style::new();
     style.bold(true);
-    let color = if shape.container == Surface::Flat {
-        tone.color()
-    } else {
-        Color::var("--popover-foreground")
-    };
-    style.color(color);
+    style.color(Color::var("--popover-foreground"));
     style
 }
 

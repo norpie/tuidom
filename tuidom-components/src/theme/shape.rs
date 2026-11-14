@@ -11,7 +11,7 @@ pub struct Shape {
     /// How fields are framed: the text input, the select trigger, and the list a select or menu
     /// opens.
     pub field: Surface,
-    /// How containers are framed: panels, modals, and toasts.
+    /// How containers are framed: panels and modals.
     pub container: Surface,
     /// How much padding sits inside controls and containers.
     pub density: Density,
