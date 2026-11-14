@@ -43,6 +43,7 @@ fn page() -> Style {
     let mut style = Style::new();
     style.flex_direction(FlexDirection::Column);
     style.flex_grow(1.0);
+    style.min_height(Length::Cells(0));
     style.padding(EdgeInsets::symmetric(2, 1));
     style.gap(FlexGap::new(1, 0));
     style
@@ -54,6 +55,7 @@ fn section() -> Style {
     style.padding(EdgeInsets::new(1, 0, 0, 0));
     style.gap(FlexGap::new(1, 0));
     style.flex_grow(1.0);
+    style.min_height(Length::Cells(0));
     style
 }
 
@@ -98,6 +100,14 @@ fn tall(height: u16) -> Style {
 fn grow() -> Style {
     let mut style = Style::new();
     style.flex_grow(1.0);
+    style
+}
+
+/// Grows into the height its column has left, and no further. A column item otherwise floors at
+/// its content, and the data views below are as tall as every row they hold.
+fn fill() -> Style {
+    let mut style = grow();
+    style.min_height(Length::Cells(0));
     style
 }
 
@@ -557,10 +567,10 @@ fn data(data: Data) -> View {
         box {
             style: section(),
             box {
-                style: row(),
+                style: data_row(),
                 Panel {
                     title: "List · 100 000 rows".to_string(),
-                    style: data_panel(24),
+                    style: sized(24),
                     List {
                         count: 100_000,
                         selected: item,
@@ -571,7 +581,7 @@ fn data(data: Data) -> View {
                 },
                 Panel {
                     title: "Tree".to_string(),
-                    style: data_panel(24),
+                    style: sized(24),
                     Tree {
                         nodes: project(),
                         expanded: expanded,
@@ -582,7 +592,7 @@ fn data(data: Data) -> View {
                 },
                 Panel {
                     title: format!("Table · 10 000 rows × {} columns", 4 + SAMPLES),
-                    style: data_panel(44),
+                    style: sized(44),
                     Table {
                         columns: processes(),
                         count: 10_000,
@@ -607,10 +617,9 @@ fn data(data: Data) -> View {
     }
 }
 
-fn data_panel(width: u16) -> Style {
-    let mut style = Style::new();
-    style.width(Length::Cells(width));
-    style.height(Length::Cells(14));
+fn data_row() -> Style {
+    let mut style = row();
+    style.merge(&fill());
     style
 }
 
@@ -724,7 +733,7 @@ fn showcase() -> View {
                     Tabs {
                         tabs: sections(),
                         selected: tab,
-                        style: grow(),
+                        style: fill(),
                         match tab.get() {
                             0 => { buttons(last) },
                             1 => { inputs(fields) },
