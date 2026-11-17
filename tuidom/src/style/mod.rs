@@ -313,6 +313,39 @@ pub enum Position {
         /// Vertical placement.
         y: AnchorAxis,
     },
+    /// Place against a node or screen cell, choosing the better-fitting side on each enabled
+    /// axis. Placement is resolved after sizing, in the same layout pass.
+    Adaptive {
+        /// The node or cell to place against.
+        target: PlacementTarget,
+        /// Preferred horizontal edge alignment.
+        x: AnchorAxis,
+        /// Preferred vertical edge alignment.
+        y: AnchorAxis,
+        /// Try the mirrored horizontal alignment when it shows more of the node.
+        flip_x: bool,
+        /// Try the mirrored vertical alignment when it shows more of the node.
+        flip_y: bool,
+        /// Shift horizontally into the screen when the node fits there.
+        clamp_x: bool,
+        /// Shift vertically into the screen when the node fits there.
+        clamp_y: bool,
+    },
+}
+
+/// A placement target for [`Position::Adaptive`]. A cell has zero size, so its start and end
+/// edges are the same point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlacementTarget {
+    /// Follow this node's drawn position, including ancestor scrolling.
+    Node(NodeId),
+    /// A screen cell, normally the position of a pointer press.
+    Cell {
+        /// Screen column.
+        x: i32,
+        /// Screen row.
+        y: i32,
+    },
 }
 
 /// Placement on one axis of a [`Position::Anchored`] node: the node's `own` edge lines up

@@ -207,8 +207,24 @@ hits them, when:
 Opacity does not hide an anchor here. An opacity change reaches no layout pass, so honoring it
 would leave the node showing or hidden until something unrelated relaid out.
 
-There is no flipping to the other side of the anchor at the terminal edge, and no sizing from
-the anchor, such as a dropdown matching its field's width.
+`Position::Anchored` itself does not flip to the other side at the terminal edge, and there is
+no sizing from the anchor, such as a dropdown matching its field's width.
+
+### Adaptive placement
+
+`Position::Adaptive` uses the same placement pass, with a node or screen cell as its target. It
+starts with an `AnchorAxis` on each axis and can mirror either one. Mirroring exchanges `Start`
+and `End` on both the target and the placed node, and reverses the offset: below becomes above,
+right becomes left, and left-edge alignment becomes right-edge alignment. The preferred position
+wins a tie; otherwise the position showing more cells on screen wins. Each axis is chosen
+independently.
+
+Optional clamping shifts the result into the screen on an axis when the node fits on that axis.
+It does not resize the node. Popovers flip on their placement axis and clamp across it, so a
+too-tall list stays beside its trigger even when neither side fits. A screen cell has zero size;
+it is useful for opening a context menu at a pointer press. As with `Anchored`, an adaptive node
+following a node that leaves the visible frame is left out too. Cell placement has no anchor to
+lose.
 
 ## Borders take space
 

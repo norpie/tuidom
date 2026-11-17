@@ -303,6 +303,8 @@ fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut Runtime
             state.pending_click = None;
             state.pointer_drag = None;
 
+            doc.dispatch_mouse_down_capture_to(target, &mut mouse);
+
             // Checked before dispatch: the handler usually closes the context, after which the
             // node under the pointer is live and would take the rest of this press.
             state.press_outside = doc.is_inert_unlocked(target);

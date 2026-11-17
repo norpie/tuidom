@@ -17,6 +17,22 @@ use crate::panic::catch_handler_panic;
 use crate::terminal::TerminalInfo;
 
 impl Document {
+    /// Observe every mouse press before it reaches its target, even when a target listener would
+    /// stop propagation. The event cannot be modified. Its target is the node under the pointer,
+    /// or the root for empty space; the current target is the document root.
+    ///
+    /// A press outside an active focus context is still observed, then consumed by that context.
+    /// Returns a handle for [`remove_listener`](Self::remove_listener).
+    pub fn on_mouse_down_capture<F>(&self, handler: F) -> ListenerHandle
+    where
+        F: Fn(&MouseEvent) + Send + Sync + 'static,
+    {
+        self.register_document_listener(
+            &self.inner.mouse_down_capture_listeners,
+            ListenerKind::MouseDownCapture(Arc::new(handler)),
+        )
+    }
+
     /// Register a key press listener on a node.
     ///
     /// Key events target the focused node when one exists; otherwise they target
@@ -570,6 +586,7 @@ impl Document {
         }
 
         for store in [
+            &self.inner.mouse_down_capture_listeners,
             &self.inner.resize_listeners,
             &self.inner.post_frame_listeners,
             &self.inner.selection_listeners,
@@ -660,6 +677,24 @@ impl Document {
                 }
             },
         );
+    }
+
+    pub(crate) fn dispatch_mouse_down_capture_to(&self, target: NodeId, event: &mut MouseEvent) {
+        let listeners = lock::mutex(&self.inner.mouse_down_capture_listeners).clone();
+        if listeners.is_empty() {
+            return;
+        }
+        event.set_dispatch_state(target, self.root(), EventPhase::Capture);
+        for listener in listeners {
+            let panicked = catch_handler_panic(|| {
+                if let ListenerKind::MouseDownCapture(handler) = &listener.kind {
+                    handler(event);
+                }
+            });
+            if panicked {
+                tracing::error!("event listener {} panicked", listener.id);
+            }
+        }
     }
 
     pub(crate) fn dispatch_selection_press_to(

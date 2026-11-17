@@ -21,8 +21,8 @@ use crate::render::grid::ClipRect;
 use crate::runtime_event::{RuntimeEvent, RuntimeEventState, process_runtime_event};
 use crate::style::{
     AlignContent, AlignItems, AlignSelf, AnchorAxis, AnchorEdge, Border, BorderCharset, Color,
-    CursorShape, Display, EdgeInsets, FlexDirection, FlexGap, FlexWrap, Length, Overflow, Position,
-    ResolvedColor, ScrollbarShow, Sides, Style, StyleValue,
+    CursorShape, Display, EdgeInsets, FlexDirection, FlexGap, FlexWrap, Length, Overflow,
+    PlacementTarget, Position, ResolvedColor, ScrollbarShow, Sides, Style, StyleValue,
 };
 use crate::terminal::{Multiplexer, MultiplexerKind, PixelSize, TerminalInfo};
 use crate::virtualize::Virtualizer;
@@ -6339,6 +6339,106 @@ fn anchored_to(anchor: NodeId, x: AnchorAxis, y: AnchorAxis) -> Style {
     let mut style = Style::new();
     style.position(Position::Anchored { anchor, x, y });
     style
+}
+
+fn adaptive_below(target: PlacementTarget) -> Style {
+    let mut style = Style::new();
+    style.position(Position::Adaptive {
+        target,
+        x: AnchorAxis::new(AnchorEdge::Start, AnchorEdge::Start),
+        y: AnchorAxis::new(AnchorEdge::End, AnchorEdge::Start),
+        flip_x: false,
+        flip_y: true,
+        clamp_x: true,
+        clamp_y: false,
+    });
+    style
+}
+
+#[test]
+fn adaptive_placement_flips_with_the_anchor_in_the_same_layout_pass() {
+    let doc = Document::new().unwrap();
+    let anchor = doc.create_box().unwrap();
+    let mut anchor_style = Style::new();
+    anchor_style.position(Position::Absolute { x: 8, y: 5 });
+    anchor_style.width(Length::Cells(2));
+    anchor_style.height(Length::Cells(1));
+    doc.set_style(anchor, &anchor_style).unwrap();
+    doc.append_child(doc.root(), anchor).unwrap();
+    let popup = doc.create_box().unwrap();
+    let mut style = adaptive_below(PlacementTarget::Node(anchor));
+    style.width(Length::Cells(4));
+    style.height(Length::Cells(2));
+    doc.set_style(popup, &style).unwrap();
+    doc.append_child(doc.root(), popup).unwrap();
+
+    doc.compute_layout(10, 6).unwrap();
+    assert_eq!((rect_of(&doc, popup).x, rect_of(&doc, popup).y), (6, 3));
+
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!((rect_of(&doc, popup).x, rect_of(&doc, popup).y), (6, 6));
+}
+
+#[test]
+fn adaptive_placement_at_a_cell_flips_and_clamps() {
+    let doc = Document::new().unwrap();
+    let popup = doc.create_box().unwrap();
+    let mut style = adaptive_below(PlacementTarget::Cell { x: 9, y: 5 });
+    style.width(Length::Cells(3));
+    style.height(Length::Cells(2));
+    doc.set_style(popup, &style).unwrap();
+    doc.append_child(doc.root(), popup).unwrap();
+    doc.compute_layout(10, 6).unwrap();
+    assert_eq!((rect_of(&doc, popup).x, rect_of(&doc, popup).y), (7, 3));
+}
+
+#[test]
+fn adaptive_placement_flips_left_of_a_node_near_the_right_edge() {
+    let doc = Document::new().unwrap();
+    let anchor = doc.create_box().unwrap();
+    let mut anchor_style = Style::new();
+    anchor_style.position(Position::Absolute { x: 8, y: 4 });
+    anchor_style.width(Length::Cells(2));
+    anchor_style.height(Length::Cells(1));
+    doc.set_style(anchor, &anchor_style).unwrap();
+    doc.append_child(doc.root(), anchor).unwrap();
+    let popup = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.position(Position::Adaptive {
+        target: PlacementTarget::Node(anchor),
+        x: AnchorAxis::new(AnchorEdge::End, AnchorEdge::Start),
+        y: AnchorAxis::new(AnchorEdge::Start, AnchorEdge::Start),
+        flip_x: true,
+        flip_y: false,
+        clamp_x: false,
+        clamp_y: true,
+    });
+    style.width(Length::Cells(3));
+    style.height(Length::Cells(3));
+    doc.set_style(popup, &style).unwrap();
+    doc.append_child(doc.root(), popup).unwrap();
+    doc.compute_layout(10, 6).unwrap();
+    assert_eq!((rect_of(&doc, popup).x, rect_of(&doc, popup).y), (5, 3));
+}
+
+#[test]
+fn adaptive_placement_does_not_cover_the_anchor_when_neither_side_fits() {
+    let doc = Document::new().unwrap();
+    let anchor = doc.create_box().unwrap();
+    let mut anchor_style = Style::new();
+    anchor_style.position(Position::Absolute { x: 1, y: 4 });
+    anchor_style.width(Length::Cells(1));
+    anchor_style.height(Length::Cells(1));
+    doc.set_style(anchor, &anchor_style).unwrap();
+    doc.append_child(doc.root(), anchor).unwrap();
+    let popup = doc.create_box().unwrap();
+    let mut style = adaptive_below(PlacementTarget::Node(anchor));
+    style.width(Length::Cells(2));
+    style.height(Length::Cells(8));
+    doc.set_style(popup, &style).unwrap();
+    doc.append_child(doc.root(), popup).unwrap();
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(rect_of(&doc, popup).y, 5);
 }
 
 /// Right of the anchor, top edges aligned.

@@ -115,6 +115,8 @@ impl ListenerHandle {
 /// The current dispatch phase for a targeted event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventPhase {
+    /// A document-wide observer runs before target dispatch.
+    Capture,
     /// Dispatch is invoking listeners on the target node.
     Target,
     /// Dispatch is invoking listeners on an ancestor of the target node.
@@ -1155,6 +1157,7 @@ impl TargetedEvent for AnimationIterationEvent {
 pub(crate) type KeyEventHandler = Arc<dyn Fn(&mut KeyEvent) + Send + Sync + 'static>;
 pub(crate) type FocusEventHandler = Arc<dyn Fn(&mut FocusEvent) + Send + Sync + 'static>;
 pub(crate) type MouseEventHandler = Arc<dyn Fn(&mut MouseEvent) + Send + Sync + 'static>;
+pub(crate) type MouseEventObserver = Arc<dyn Fn(&MouseEvent) + Send + Sync + 'static>;
 pub(crate) type DragEventHandler = Arc<dyn Fn(&mut DragEvent) + Send + Sync + 'static>;
 pub(crate) type HoverEventHandler = Arc<dyn Fn(&mut HoverEvent) + Send + Sync + 'static>;
 pub(crate) type WheelEventHandler = Arc<dyn Fn(&mut WheelEvent) + Send + Sync + 'static>;
@@ -1213,6 +1216,8 @@ pub(crate) enum ListenerKind {
     Blur(FocusEventHandler),
     /// Mouse down listener.
     MouseDown(MouseEventHandler),
+    /// Document-wide mouse down observer, before target listeners.
+    MouseDownCapture(MouseEventObserver),
     /// Mouse up listener.
     MouseUp(MouseEventHandler),
     /// Mouse click listener.

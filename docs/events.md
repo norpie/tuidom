@@ -29,21 +29,23 @@ takes only the handler and returns `ListenerHandle` directly.
 | Targeted | Document-level |
 |---|---|
 | `on_key_press`, `on_focus`, `on_blur` | `on_resize` |
-| `on_mouse_down`, `on_mouse_up`, `on_click`, `on_wheel` | `on_post_frame` |
+| `on_mouse_down`, `on_mouse_up`, `on_click`, `on_wheel` | `on_post_frame`, `on_mouse_down_capture` |
 | `on_scroll`, `on_input`, `on_selection_press` | `on_selection_change`, `on_selection_end` |
 | `on_transition_end`, `on_animation_end`, `on_animation_iteration` | `on_window_focus`, `on_window_blur` |
 
 ## Propagation
 
-There are two phases, not three:
+Targeted events have two phases:
 
 ```
 Target phase  → listeners on the target node
 Bubble phase  → listeners on each ancestor, rootward
 ```
 
-No capture phase. It was left out because nothing in a terminal UI needed it and every
-event carrying an unused phase is a phase every handler has to reason about.
+`on_mouse_down_capture` is a document-wide observer that runs before a mouse press reaches its
+target, even if a target handler later stops propagation. Its event has `Capture` phase and the
+node under the pointer as its target. The observer cannot modify the event. A nontrapping
+popover uses it to notice a press outside while allowing that press to reach its target.
 
 Any handler can inspect where it is:
 

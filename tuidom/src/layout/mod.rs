@@ -541,7 +541,10 @@ fn collect_visible_tree(
     }
 
     visible.insert(node_id);
-    if matches!(resolved.position, Position::Anchored { .. }) {
+    if matches!(
+        resolved.position,
+        Position::Anchored { .. } | Position::Adaptive { .. }
+    ) {
         anchored.push(node_id);
     }
 
@@ -753,7 +756,9 @@ fn to_taffy_overflow(overflow: Overflow) -> taffy::style::Overflow {
 fn to_taffy_position(position: Position) -> taffy::style::Position {
     match position {
         Position::Flow => taffy::style::Position::Relative,
-        Position::Absolute { .. } | Position::Anchored { .. } => taffy::style::Position::Absolute,
+        Position::Absolute { .. } | Position::Anchored { .. } | Position::Adaptive { .. } => {
+            taffy::style::Position::Absolute
+        }
     }
 }
 
@@ -765,7 +770,7 @@ fn to_taffy_inset(position: Position) -> Rect<LengthPercentageAuto> {
     let (x, y) = match position {
         Position::Flow => return Rect::auto(),
         Position::Absolute { x, y } => (x, y),
-        Position::Anchored { .. } => (0, 0),
+        Position::Anchored { .. } | Position::Adaptive { .. } => (0, 0),
     };
     Rect {
         left: LengthPercentageAuto::length(x as f32),

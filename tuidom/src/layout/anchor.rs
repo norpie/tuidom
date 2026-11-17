@@ -16,16 +16,28 @@ use crate::layout::VisibleTree;
 use crate::node::{LayoutRect, NodeLayout, ScrollOffset};
 use crate::paint_order::DrawContext;
 use crate::style::resolution::ResolvedStyle;
-use crate::style::{AnchorAxis, AnchorEdge, Position};
+use crate::style::{AnchorAxis, AnchorEdge, PlacementTarget, Position};
 
 struct Anchored {
     node: NodeId,
     x: AnchorAxis,
     y: AnchorAxis,
+    flip_x: bool,
+    flip_y: bool,
+    clamp_x: bool,
+    clamp_y: bool,
     /// Root first, without the node.
     ancestors: Vec<NodeId>,
-    /// Root first, ending with the anchor. `None` when the anchor is not in the visible tree.
-    anchor_chain: Option<Vec<NodeId>>,
+    target: Target,
+}
+
+enum Target {
+    /// Root first, ending with the anchor. `None` when the anchor is not visible.
+    Node(Option<Vec<NodeId>>),
+    Cell {
+        x: i32,
+        y: i32,
+    },
 }
 
 /// Every anchored node in the visible tree, with the chains and styles its placement reads.
@@ -46,17 +58,47 @@ impl Anchoring {
         let mut styles = NodeMap::default();
         let mut nodes = Vec::with_capacity(anchored.len());
         for &node in anchored {
-            let Position::Anchored { anchor, x, y } = doc.resolved_style_unlocked(node)?.position
-            else {
-                continue;
-            };
+            let (target, x, y, flip_x, flip_y, clamp_x, clamp_y) =
+                match doc.resolved_style_unlocked(node)?.position {
+                    Position::Anchored { anchor, x, y } => (
+                        PlacementTarget::Node(anchor),
+                        x,
+                        y,
+                        false,
+                        false,
+                        false,
+                        false,
+                    ),
+                    Position::Adaptive {
+                        target,
+                        x,
+                        y,
+                        flip_x,
+                        flip_y,
+                        clamp_x,
+                        clamp_y,
+                    } => (target, x, y, flip_x, flip_y, clamp_x, clamp_y),
+                    _ => continue,
+                };
             let ancestors = ancestors_of(doc, node);
-            let anchor_chain = visible.contains(&anchor).then(|| {
-                let mut chain = ancestors_of(doc, anchor);
-                chain.push(anchor);
-                chain
-            });
-            for &id in ancestors.iter().chain(anchor_chain.iter().flatten()) {
+            let target = match target {
+                PlacementTarget::Node(anchor) => {
+                    Target::Node(visible.contains(&anchor).then(|| {
+                        let mut chain = ancestors_of(doc, anchor);
+                        chain.push(anchor);
+                        chain
+                    }))
+                }
+                PlacementTarget::Cell { x, y } => Target::Cell { x, y },
+            };
+            let target_chain = match &target {
+                Target::Node(chain) => chain.as_ref(),
+                Target::Cell { .. } => None,
+            };
+            for &id in ancestors
+                .iter()
+                .chain(target_chain.iter().flat_map(|chain| chain.iter()))
+            {
                 if let Entry::Vacant(entry) = styles.entry(id) {
                     entry.insert(doc.resolved_style_unlocked(id)?);
                 }
@@ -65,8 +107,12 @@ impl Anchoring {
                 node,
                 x,
                 y,
+                flip_x,
+                flip_y,
+                clamp_x,
+                clamp_y,
                 ancestors,
-                anchor_chain,
+                target,
             });
         }
         Ok(Self { nodes, styles })
@@ -150,10 +196,14 @@ impl Placement<'_> {
 
     /// False when a dependency is still being placed, which is a cycle.
     fn place_dependencies(&mut self, anchored: &Anchored) -> bool {
+        let target_chain = match &anchored.target {
+            Target::Node(chain) => chain.as_ref(),
+            Target::Cell { .. } => None,
+        };
         let chains = anchored
             .ancestors
             .iter()
-            .chain(anchored.anchor_chain.iter().flatten());
+            .chain(target_chain.iter().flat_map(|chain| chain.iter()));
         for id in chains {
             let Some(&j) = self.index.get(id) else {
                 continue;
@@ -168,23 +218,31 @@ impl Placement<'_> {
     }
 
     fn place(&mut self, anchored: &Anchored) -> bool {
-        let Some((&anchor, anchor_ancestors)) = anchored
-            .anchor_chain
-            .as_ref()
-            .and_then(|chain| chain.split_last())
-        else {
-            return false;
+        let target = match &anchored.target {
+            Target::Node(Some(chain)) => {
+                let Some((&anchor, anchor_ancestors)) = chain.split_last() else {
+                    return false;
+                };
+                let Some(context) = self.context_inside(anchor_ancestors) else {
+                    return false;
+                };
+                let Some(rect) = self.layouts.get(&anchor).map(|layout| layout.rect) else {
+                    return false;
+                };
+                let target = context.place(rect);
+                if context.clip.visible_part(target).is_none() {
+                    return false;
+                }
+                target
+            }
+            Target::Node(None) => return false,
+            Target::Cell { x, y } => LayoutRect {
+                x: *x,
+                y: *y,
+                width: 0,
+                height: 0,
+            },
         };
-        let Some(anchor_context) = self.context_inside(anchor_ancestors) else {
-            return false;
-        };
-        let Some(anchor_rect) = self.layouts.get(&anchor).map(|layout| layout.rect) else {
-            return false;
-        };
-        let target = anchor_context.place(anchor_rect);
-        if anchor_context.clip.visible_part(target).is_none() {
-            return false;
-        }
         let Some(own_context) = self.context_inside(&anchored.ancestors) else {
             return false;
         };
@@ -192,12 +250,26 @@ impl Placement<'_> {
             return false;
         };
 
-        let x = i64::from(target.x)
-            + along(anchored.x, target.width, current.width)
-            + i64::from(own_context.translation.0);
-        let y = i64::from(target.y)
-            + along(anchored.y, target.height, current.height)
-            + i64::from(own_context.translation.1);
+        let x = choose_axis(
+            i64::from(target.x),
+            target.width,
+            current.width,
+            anchored.x,
+            anchored.flip_x,
+            anchored.clamp_x,
+            self.screen.0,
+        );
+        let y = choose_axis(
+            i64::from(target.y),
+            target.height,
+            current.height,
+            anchored.y,
+            anchored.flip_y,
+            anchored.clamp_y,
+            self.screen.1,
+        );
+        let x = x + i64::from(own_context.translation.0);
+        let y = y + i64::from(own_context.translation.1);
         self.shift_subtree(
             anchored.node,
             x - i64::from(current.x),
@@ -252,6 +324,46 @@ fn along(axis: AnchorAxis, anchor_len: u16, own_len: u16) -> i64 {
         AnchorEdge::End => 2 * i64::from(len),
     };
     (edge(axis.anchor, anchor_len) - edge(axis.own, own_len)).div_euclid(2) + i64::from(axis.offset)
+}
+
+fn choose_axis(
+    target: i64,
+    target_len: u16,
+    own_len: u16,
+    preferred: AnchorAxis,
+    flip: bool,
+    clamp: bool,
+    screen_len: u16,
+) -> i64 {
+    let first = target + along(preferred, target_len, own_len);
+    let mut position = first;
+    if flip {
+        let mirrored = AnchorAxis {
+            anchor: mirror(preferred.anchor),
+            own: mirror(preferred.own),
+            offset: preferred.offset.saturating_neg(),
+        };
+        let second = target + along(mirrored, target_len, own_len);
+        if visible_span(second, own_len, screen_len) > visible_span(first, own_len, screen_len) {
+            position = second;
+        }
+    }
+    if clamp && own_len <= screen_len {
+        position = position.clamp(0, i64::from(screen_len - own_len));
+    }
+    position
+}
+
+fn mirror(edge: AnchorEdge) -> AnchorEdge {
+    match edge {
+        AnchorEdge::Start => AnchorEdge::End,
+        AnchorEdge::Center => AnchorEdge::Center,
+        AnchorEdge::End => AnchorEdge::Start,
+    }
+}
+
+fn visible_span(start: i64, len: u16, screen_len: u16) -> i64 {
+    ((start + i64::from(len)).min(i64::from(screen_len)) - start.max(0)).clamp(0, i64::from(len))
 }
 
 fn saturate(value: i64) -> i32 {

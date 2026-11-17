@@ -159,6 +159,7 @@ impl Document {
                 style_counters: StyleCounters::default(),
                 event_counters: EventCounters::default(),
                 targeted_listeners: Mutex::new(HashMap::new()),
+                mouse_down_capture_listeners: Mutex::new(Vec::new()),
                 resize_listeners: Mutex::new(Vec::new()),
                 post_frame_listeners: Mutex::new(Vec::new()),
                 window_focus: Mutex::new(WindowFocus::default()),

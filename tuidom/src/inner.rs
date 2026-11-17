@@ -328,6 +328,9 @@ pub(crate) struct DocumentInner {
     /// Targeted event listeners keyed by node and event kind.
     pub targeted_listeners: Mutex<HashMap<(NodeId, TargetedEventKind), Vec<Listener>>>,
 
+    /// Document-wide mouse down observers, before target dispatch.
+    pub mouse_down_capture_listeners: Mutex<Vec<Listener>>,
+
     /// Document-level resize listeners.
     pub resize_listeners: Mutex<Vec<Listener>>,
 
