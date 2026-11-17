@@ -48,7 +48,8 @@ impl MenuBarMenu {
 /// next one, wrapping at the ends, and hovering or pressing another trigger opens its menu
 /// instead. The list otherwise works as a [`Menu`](crate::Menu)'s does.
 /// Choosing an item calls `on_select` with the menu's index in `menus` and the item's in its
-/// items. Closing the list, by choosing, Escape, or a press outside, focuses its trigger.
+/// items. The list prefers below its trigger and flips above when that shows more. Closing it,
+/// by choosing, Escape, or a press outside, focuses its trigger.
 ///
 /// A disabled menu is muted and skipped, and a menu with no items never opens. `style` is merged
 /// over the row's own style.
@@ -179,8 +180,7 @@ pub fn MenuBar(
                 }
             },
             match open.get() {
-                Some(menu) => portal {
-                    PopupList {
+                Some(menu) => PopupList {
                         rows: rows(&menus.get().get(menu).map(|m| m.items.clone()).unwrap_or_default()),
                         anchor: item_node(row, menu),
                         on_choose: move |index| {
@@ -209,7 +209,6 @@ pub fn MenuBar(
                                 open.set(Some(next));
                             }
                         },
-                    }
                 },
                 None => { fragment(Vec::new()) },
             },

@@ -50,6 +50,28 @@ fn a_tip_below_sits_under_the_content() {
 }
 
 #[test]
+fn an_above_tip_flips_below_when_the_anchor_is_on_the_top_row() {
+    let mut h = Harness::new(16, 3, || {
+        install_theme(Theme::dark());
+        let mut column = Style::new();
+        column.flex_direction(FlexDirection::Column);
+        view! {
+            box {
+                style: column.clone(),
+                Tooltip {
+                    text: "tip".to_string(),
+                    side: Side::Above,
+                    box { test_id: "save", focusable: true, text("save") },
+                },
+            }
+        }
+    });
+    let save = h.find_attr("test_id", "save").unwrap();
+    h.focus(save);
+    assert_eq!(h.row(1).trim_end(), " tip");
+}
+
+#[test]
 fn the_tip_takes_the_theme_its_content_is_in() {
     let mut palette = Palette::light();
     palette.popover = Color::red();

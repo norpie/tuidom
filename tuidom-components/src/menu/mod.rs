@@ -50,9 +50,10 @@ impl MenuItem {
     }
 }
 
-/// A [`Button`] showing `label ▾`, which opens a list of `items` below it, drawn over
+/// A [`Button`] showing `label ▾`, which opens a list of `items` beside it, drawn over
 /// everything else in `--popover`. The button and the list are as wide as the wider of the two,
 /// and over a half-block button the list covers the bottom edge row, meeting the label.
+/// Below is preferred; near the terminal edge the list may open above.
 ///
 /// Pressing the button opens the list. While it is open it holds the keyboard: Up and Down, or
 /// hovering, move a highlight in `--accent` over the enabled items, and Enter or Space, or a click on an item,
@@ -101,19 +102,17 @@ pub fn Menu(
                 },
             },
             if open.get() {
-                portal {
-                    PopupList {
-                        rows: rows(&items.get()),
-                        anchor: trigger.node(),
-                        lift: lift(),
-                        on_choose: move |index| {
-                            open.set(false);
-                            if let Some(on_select) = on_select.try_get() {
-                                on_select.call(index);
-                            }
-                        },
-                        on_close: move |_| open.set(false),
-                    }
+                PopupList {
+                    rows: rows(&items.get()),
+                    anchor: trigger.node(),
+                    lift: lift(),
+                    on_choose: move |index| {
+                        open.set(false);
+                        if let Some(on_select) = on_select.try_get() {
+                            on_select.call(index);
+                        }
+                    },
+                    on_close: move |_| open.set(false),
                 }
             },
         }

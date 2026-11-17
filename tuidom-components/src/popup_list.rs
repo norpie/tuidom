@@ -1,13 +1,14 @@
 use tuidom::NodeId;
 use tuidom::event::KeyCode;
-use tuidom::style::{
-    AnchorAxis, AnchorEdge, Border, Color, EdgeInsets, FlexDirection, Position, Sides, Style,
+use tuidom::style::{Border, Color, EdgeInsets, FlexDirection, Sides, Style};
+use tuidom_ui::{
+    Callback, View, component, derived, fragment, node_ref, state, use_document, view,
 };
-use tuidom_ui::{Callback, Signal, View, component, derived, node_ref, state, use_document, view};
 use unicode_width::UnicodeWidthStr;
 
+use crate::popover::{Popover, PopoverDismiss, PopoverPlacement, PopoverProps};
 use crate::roving::focus_item;
-use crate::theme::{Density, Shape, Surface, Theme, use_shape, use_theme};
+use crate::theme::{Density, Shape, Surface, use_shape};
 
 /// One row of a [`PopupList`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -36,8 +37,9 @@ pub(crate) enum Sideways {
     Right,
 }
 
-/// `rows` drawn below `anchor` over everything else, holding the keyboard while mounted. It is at
-/// least as wide as `anchor`, and `lift` moves it up over that many of the anchor's bottom rows.
+/// `rows` drawn beside `anchor` over everything else, holding the keyboard while mounted. Below
+/// is preferred; the list flips above when that shows more. It is at least as wide as `anchor`,
+/// and `lift` overlaps that many rows of the anchor when space permits.
 ///
 /// Up and Down move a highlight in `--accent` over the enabled rows, starting from the first
 /// enabled row at or after `initial`. The highlighted row holds focus, so hovering an enabled row
@@ -57,7 +59,6 @@ pub(crate) fn PopupList(
     #[prop(default)] on_hover_outside: Callback<(i32, i32)>,
 ) -> View {
     let shape = use_shape();
-    let theme = use_theme();
     // Callbacks are not Copy; in signals, every row's handler can share them.
     let on_choose = state(on_choose);
     let on_close = state(on_close);
@@ -113,67 +114,75 @@ pub(crate) fn PopupList(
         let widest = rows.get().iter().map(|r| r.label.width()).max();
         widest.map(|widest| widest.max(fill))
     });
-    let frame = derived(move || list_style(anchor.get(), lift.get(), &shape.get(), theme));
+    let frame = derived(move || list_style(&shape.get()));
 
     view! {
-        box {
-            ref: list,
-            trap_focus: true,
-            style: frame.get(),
-            on_press_outside: move |ev| close(Close::PressOutside { x: ev.x, y: ev.y }),
-            on_hover_outside: move |ev| {
-                if let Some(on_hover_outside) = on_hover_outside.try_get() {
-                    on_hover_outside.call((ev.x, ev.y));
-                }
-            },
-            on_key_press: move |ev| {
-                match ev.code {
-                    KeyCode::Up => step(false),
-                    KeyCode::Down => step(true),
-                    KeyCode::Enter | KeyCode::Char(' ') => {
-                        if let Some(index) = highlight.get().filter(|&i| enabled(i)) {
-                            choose(index);
-                        }
+        match anchor.get() {
+            Some(anchor) => Popover {
+                placement: PopoverPlacement::Below(anchor),
+                offset: (0, -i32::from(lift.get())),
+                on_dismiss: move |reason| close(match reason {
+                    PopoverDismiss::Escape => Close::Escape,
+                    PopoverDismiss::PressOutside { x, y } => Close::PressOutside { x, y },
+                }),
+                on_hover_outside: move |point| {
+                    if let Some(callback) = on_hover_outside.try_get() {
+                        callback.call(point);
                     }
-                    KeyCode::Esc => close(Close::Escape),
-                    KeyCode::Left | KeyCode::Right => {
-                        let side = if ev.code == KeyCode::Left {
-                            Sideways::Left
-                        } else {
-                            Sideways::Right
-                        };
-                        if let Some(on_sideways) = on_sideways.try_get() {
-                            on_sideways.call(side);
-                        }
-                    }
-                    _ => return,
-                }
-                ev.prevent_default();
-                ev.stop_propagation();
-            },
-            each i, row in rows.get() key = (i, row.clone()) {
-                if row.separated {
-                    box { style: separator(&shape.get()) }
                 },
                 box {
-                    item: i,
-                    focusable: !row.disabled,
-                    tab_stop: highlight.get() == Some(i),
-                    style: row_style(highlight.get() == Some(i), &shape.get()),
-                    on_focus: move |_| highlight.set(Some(i)),
-                    on_click: move |_| {
-                        if !row.disabled {
-                            choose(i);
+                    ref: list,
+                    style: frame.get(),
+                    on_key_press: move |ev| {
+                        match ev.code {
+                            KeyCode::Up => step(false),
+                            KeyCode::Down => step(true),
+                            KeyCode::Enter | KeyCode::Char(' ') => {
+                                if let Some(index) = highlight.get().filter(|&i| enabled(i)) {
+                                    choose(index);
+                                }
+                            }
+                            KeyCode::Left | KeyCode::Right => {
+                                let side = if ev.code == KeyCode::Left {
+                                    Sideways::Left
+                                } else {
+                                    Sideways::Right
+                                };
+                                if let Some(callback) = on_sideways.try_get() {
+                                    callback.call(side);
+                                }
+                            }
+                            _ => return,
+                        }
+                        ev.prevent_default();
+                        ev.stop_propagation();
+                    },
+                    each i, row in rows.get() key = (i, row.clone()) {
+                        if row.separated {
+                            box { style: separator(&shape.get()) }
+                        },
+                        box {
+                            item: i,
+                            focusable: !row.disabled,
+                            tab_stop: highlight.get() == Some(i),
+                            style: row_style(highlight.get() == Some(i), &shape.get()),
+                            on_focus: move |_| highlight.set(Some(i)),
+                            on_click: move |_| {
+                                if !row.disabled {
+                                    choose(i);
+                                }
+                            },
+                            text(padded(&row.label, widest.get().unwrap_or(0))) {
+                                style: label_text(row.disabled, highlight.get() == Some(i))
+                            },
+                            text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
+                                style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i))
+                            },
                         }
                     },
-                    text(padded(&row.label, widest.get().unwrap_or(0))) {
-                        style: label_text(row.disabled, highlight.get() == Some(i))
-                    },
-                    text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
-                        style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i))
-                    },
-                }
+                },
             },
+            None => { fragment(Vec::new()) },
         }
     }
 }
@@ -196,31 +205,14 @@ fn aligned_right(text: &str, width: usize) -> String {
     format!("{}{text}", " ".repeat(fill))
 }
 
-/// The list's frame: below the anchor, in the popover colors, with the theme's field surface.
+/// The list's frame in the popover colors, with the theme's field surface.
 /// Without a border, a row of padding above and below keeps the highlighted row from touching the
-/// trigger. The palette is declared on it because a portal mounts it outside any `ThemeScope` its
-/// anchor sits in.
-fn list_style(
-    anchor: Option<NodeId>,
-    lift: u16,
-    shape: &Shape,
-    theme: Option<Signal<Theme>>,
-) -> Style {
+/// trigger. The surrounding popover declares the palette from the trigger's `ThemeScope`.
+fn list_style(shape: &Shape) -> Style {
     let mut style = Style::new();
-    if let Some(theme) = theme {
-        theme.get().palette.declare_on(&mut style);
-    }
-    style.stacking_context(true);
     style.selectable(false);
     style.flex_direction(FlexDirection::Column);
     style.background(Color::var("--popover"));
-    if let Some(anchor) = anchor {
-        style.position(Position::Anchored {
-            anchor,
-            x: AnchorAxis::new(AnchorEdge::Start, AnchorEdge::Start),
-            y: AnchorAxis::new(AnchorEdge::End, AnchorEdge::Start).offset(-i32::from(lift)),
-        });
-    }
     match shape.field {
         Surface::Bordered => {
             style.border(Border::new(shape.border));

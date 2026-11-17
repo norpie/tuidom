@@ -59,8 +59,9 @@ fn list(h: &mut Harness) -> Option<NodeId> {
 
 /// The list's item rows, leaving out separators and the markers of dynamic blocks.
 fn item_rows(h: &mut Harness) -> Vec<NodeId> {
-    let list = list(h).unwrap();
+    let popover = list(h).unwrap();
     let doc = h.document();
+    let list = doc.get_node(popover).unwrap().children[0];
     doc.get_node(list)
         .unwrap()
         .children

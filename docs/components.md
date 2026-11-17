@@ -154,14 +154,38 @@ look in those [pseudo-states](styling.md#pseudo-states).
 
 ## Popups and the palette
 
-`Select`, `Menu`, `Tooltip`, `Modal` and the toasts draw over everything, so they mount
+`Popover`, `Select`, `Menu`, `Tooltip`, `Modal` and the toasts draw over everything, so they mount
 through a [portal](reactive-ui.md#portals) under the document root. Color variables follow the
 node tree, so a palette declared by a `ThemeScope` around the field does not reach a list
 mounted under the root. Each popup therefore declares the nearest theme's palette on its own
 root node. A select inside a light scope opens a light list over a dark screen.
 
-Popups place themselves with [anchored positioning](layout.md#anchored-positioning) against the
-node that opened them. They do not flip to the other side at the screen edge.
+`Popover` is the shared surface for content opened beside a node or at a screen cell. Mount it
+while open, and unmount it in `on_dismiss` after Escape or a press outside. It traps focus by
+default, returning focus to where it was on close and consuming an outside press. With
+`trap_focus: false`, it leaves focus alone and the outside press reaches its original target.
+`Menu` and `Select` use it for their lists; `Tooltip` shares its placement and theme handling
+without taking focus or dismissing on a press.
+
+These surfaces use [adaptive placement](layout.md#adaptive-placement): they try their preferred
+side, flip when the other side shows more, and shift across that side to stay on screen when they
+fit. If neither side fits, they remain next to the target and the terminal clips the excess.
+
+```rust
+let open = state(false);
+view! {
+    box {
+        Button { label: "More".to_string(), on_press: move |_| open.set(true) },
+        if open.get() {
+            Popover {
+                placement: PopoverPlacement::Cell { x: 8, y: 3 },
+                on_dismiss: move |_| open.set(false),
+                box { focusable: true, text("More actions") },
+            }
+        },
+    }
+}
+```
 
 ## Keyboard conventions
 
@@ -173,7 +197,7 @@ The components share a few rules, so they combine without fighting over keys:
   mark on it; only the selected one is a tab stop, and Enter or Space selects the focused one.
 - At its end, a control gives the arrow back. Up on a list's first row, or Right on the last
   tab, moves focus on as spatial navigation would, instead of doing nothing.
-- An open popup holds the keyboard. Up and Down move its highlight, as hovering a row does,
+- An open menu or select list holds the keyboard. Up and Down move its highlight, as hovering a row does,
   Enter or Space picks, and Escape or a press outside closes it. Focus goes back to the control
   that opened it.
 - A modal traps focus until it closes, then gives it back.

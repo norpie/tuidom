@@ -2,9 +2,10 @@
 mod tests;
 
 use tuidom::NodeId;
-use tuidom::style::{AnchorAxis, AnchorEdge, Color, EdgeInsets, Position, Style};
+use tuidom::style::{Color, EdgeInsets, Style};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
+use crate::popover::{PopoverPlacement, placement_position, surface_style};
 use crate::theme::{Theme, use_theme};
 
 /// Which side of its content a [`Tooltip`] shows on.
@@ -20,8 +21,7 @@ pub enum Side {
 /// `children`, with `text` shown beside them in `--popover` while focus is inside them.
 ///
 /// Hovering focuses, so the tip also shows on hover. It is drawn over everything else and takes
-/// no space. It does not move to the other side at the screen edge, so pick `side` for where the
-/// content sits.
+/// no space. `side` is preferred; the tip flips when the opposite side shows more on screen.
 ///
 /// `style` is merged over the tip's own style.
 #[component]
@@ -58,22 +58,14 @@ pub fn Tooltip(
 /// The tip's frame, beside the content. The palette is declared on it because the portal mounts
 /// it outside any `ThemeScope` the content sits in.
 fn tip_style(content: Option<NodeId>, side: Side, theme: Option<Signal<Theme>>) -> Style {
-    let mut style = Style::new();
-    if let Some(theme) = theme {
-        theme.get().palette.declare_on(&mut style);
-    }
-    style.background(Color::var("--popover"));
+    let mut style = surface_style(theme);
     style.padding(EdgeInsets::symmetric(1, 0));
     if let Some(content) = content {
-        let y = match side {
-            Side::Above => AnchorAxis::new(AnchorEdge::Start, AnchorEdge::End),
-            Side::Below => AnchorAxis::new(AnchorEdge::End, AnchorEdge::Start),
+        let placement = match side {
+            Side::Above => PopoverPlacement::Above(content),
+            Side::Below => PopoverPlacement::Below(content),
         };
-        style.position(Position::Anchored {
-            anchor: content,
-            x: AnchorAxis::new(AnchorEdge::Start, AnchorEdge::Start),
-            y,
-        });
+        style.position(placement_position(placement, (0, 0)));
     }
     style
 }

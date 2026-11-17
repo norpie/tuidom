@@ -125,8 +125,9 @@ fn up_down_and_enter_pick_an_option_and_give_focus_back() {
 fn the_highlight_starts_on_the_selection_in_the_accent() {
     let mut h = harness(state(2), state(0));
     open(&mut h);
-    let list = list(&mut h).unwrap();
+    let popover = list(&mut h).unwrap();
     let doc = h.document();
+    let list = doc.get_node(popover).unwrap().children[0];
     let rows: Vec<NodeId> = doc
         .get_node(list)
         .unwrap()

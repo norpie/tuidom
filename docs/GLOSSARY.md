@@ -48,6 +48,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Position::Anchored** — Node removed from flow and placed against where another node, its anchor, is drawn, by lining up one edge per axis. Left out of the frame while the anchor is not on screen. See [anchored positioning](layout.md#anchored-positioning).
 
+**Position::Adaptive** — Anchored placement against a node or screen cell that can mirror an axis when the other side shows more content, and optionally shift across the screen. See [adaptive placement](layout.md#adaptive-placement).
+
 ## Virtualization
 
 *Explained in [virtualization](virtualization.md).*
@@ -317,6 +319,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 ## Components
 
 *Explained in [components](components.md). These belong to `tuidom-components`.*
+
+**Popover** — A themed floating surface mounted while open, placed against a node or screen cell, with optional focus trapping and dismissal on Escape or an outside press. See [popups and the palette](components.md#popups-and-the-palette).
 
 **Theme** — A palette, a shape, and whether the root is painted. Installed once with `install_theme`, whose returned signal switches it in place. See [installing a theme](components.md#installing-a-theme).
 

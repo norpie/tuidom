@@ -13,10 +13,11 @@ use crate::theme::use_shape;
 /// A field showing the selected option, which opens a list of `options` to pick from: `selected`
 /// is the index into `options`, read and written.
 ///
-/// A click, or Enter or Space while focused, opens the list below the field, drawn over
+/// A click, or Enter or Space while focused, opens the list beside the field, drawn over
 /// everything else in `--popover`. While it is open it holds the keyboard: Up and Down, or
 /// hovering, move a highlight in `--accent`, Enter or Space picks the highlighted option and closes it, and Escape
-/// or a press anywhere outside closes it without changing the selection. The field is framed like
+/// or a press anywhere outside closes it without changing the selection. Below is preferred, but
+/// the list flips above when that shows more. The field is framed like
 /// a [`TextInput`](crate::TextInput), and it and the list are both as wide as the widest option,
 /// so a field stretched wider than that is wider than its list. `label`, when set, is drawn in
 /// bold above the field, and a click on it focuses the field. `disabled` keeps it closed and
@@ -83,17 +84,15 @@ pub fn Select(
                 text(current.get()) { style: look.get().text() },
                 text(" ▾") { style: chevron() },
                 if open.get() {
-                    portal {
-                        PopupList {
-                            rows: rows(&options.get(), selected.get()),
-                            anchor: trigger.node(),
-                            initial: selected.get(),
-                            on_choose: move |index| {
-                                selected.set(index);
-                                open.set(false);
-                            },
-                            on_close: move |_| open.set(false),
-                        }
+                    PopupList {
+                        rows: rows(&options.get(), selected.get()),
+                        anchor: trigger.node(),
+                        initial: selected.get(),
+                        on_choose: move |index| {
+                            selected.set(index);
+                            open.set(false);
+                        },
+                        on_close: move |_| open.set(false),
                     }
                 },
             }
