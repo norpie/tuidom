@@ -1,7 +1,7 @@
 use tuidom::event::{KeyCode, MouseButton};
 use tuidom::style::{Border, Color, EdgeInsets, FlexDirection, Sides, Style};
 use tuidom_ui::{
-    Callback, View, component, derived, fragment, node_ref, state, use_document, view,
+    Callback, Signal, View, component, derived, fragment, node_ref, state, use_document, view,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -41,13 +41,10 @@ pub(crate) enum Sideways {
 /// below or above a node, it is at least as wide as that node. `lift` moves it that many rows
 /// up, overlapping a node it opens below when space permits.
 ///
-/// Up and Down move a highlight in `--accent` over the enabled rows, starting from the first
-/// enabled row at or after `initial`. The highlighted row holds focus, so hovering an enabled row
-/// highlights it too. Enter or Space, or a click on an enabled row, calls
-/// `on_choose` with the row's index; Escape or a press outside calls `on_close`. Left and Right
-/// call `on_sideways`, and a pointer move outside the list calls `on_hover_outside` with its
-/// position. An outside press with a button in `pass_through` goes on to its target once
-/// `on_close` has unmounted the list.
+/// The rows behave as [`ListBody`]'s, the highlight starting on the first enabled row at or after
+/// `initial`. Escape or a press outside calls `on_close`, and a pointer move outside the list
+/// calls `on_hover_outside` with its position. An outside press with a button in `pass_through`
+/// goes on to its target once `on_close` has unmounted the list.
 #[component]
 pub(crate) fn PopupList(
     rows: Vec<PopupRow>,
@@ -60,25 +57,89 @@ pub(crate) fn PopupList(
     #[prop(default)] on_hover_outside: Callback<(i32, i32)>,
     #[prop(default)] pass_through: Vec<MouseButton>,
 ) -> View {
-    let shape = use_shape();
-    // Callbacks are not Copy; in signals, every row's handler can share them.
     let on_choose = state(on_choose);
     let on_close = state(on_close);
     let on_sideways = state(on_sideways);
     let on_hover_outside = state(on_hover_outside);
-    let choose = move |index: usize| {
-        if let Some(on_choose) = on_choose.try_get() {
-            on_choose.call(index);
-        }
-    };
     let close = move |reason: Close| {
         if let Some(on_close) = on_close.try_get() {
             on_close.call(reason);
         }
     };
+    let highlight = state(first_enabled(&rows.get(), initial.get()));
+    let doc = use_document();
+    let anchor_width = derived(move || {
+        let rect = match placement.get() {
+            Some(PopoverPlacement::Below(node) | PopoverPlacement::Above(node)) => {
+                doc.as_ref().and_then(|doc| doc.screen_rect(node))
+            }
+            _ => None,
+        };
+        rect.map_or(0, |rect| rect.width)
+    });
+
+    view! {
+        match placement.get() {
+            Some(placement) => Popover {
+                placement: placement,
+                offset: (0, -i32::from(lift.get())),
+                pass_through: pass_through.get(),
+                on_dismiss: move |reason| close(match reason {
+                    PopoverDismiss::Escape => Close::Escape,
+                    PopoverDismiss::PressOutside { x, y } => Close::PressOutside { x, y },
+                }),
+                on_hover_outside: move |point| {
+                    if let Some(callback) = on_hover_outside.try_get() {
+                        callback.call(point);
+                    }
+                },
+                ListBody {
+                    rows: rows.get(),
+                    highlight: highlight,
+                    min_width: anchor_width.get(),
+                    on_choose: move |index| {
+                        if let Some(callback) = on_choose.try_get() {
+                            callback.call(index);
+                        }
+                    },
+                    on_sideways: move |side| {
+                        if let Some(callback) = on_sideways.try_get() {
+                            callback.call(side);
+                        }
+                    },
+                },
+            },
+            None => { fragment(Vec::new()) },
+        }
+    }
+}
+
+/// `rows` in a framed column, at least `min_width` columns wide, with `highlight` drawn in
+/// `--accent`.
+///
+/// The highlighted row is the list's one tab stop. A row taking focus becomes the highlight, so
+/// hovering an enabled row highlights it. Up and Down move the highlight and focus over the
+/// enabled rows. Enter or Space, or a click on an enabled row, calls `on_choose` with the row's
+/// index, and Left and Right call `on_sideways`.
+#[component]
+pub(crate) fn ListBody(
+    rows: Vec<PopupRow>,
+    highlight: Signal<Option<usize>>,
+    #[prop(default)] min_width: u16,
+    on_choose: Callback<usize>,
+    #[prop(default)] on_sideways: Callback<Sideways>,
+) -> View {
+    let shape = use_shape();
+    // Callbacks are not Copy; in signals, every row's handler can share them.
+    let on_choose = state(on_choose);
+    let on_sideways = state(on_sideways);
+    let choose = move |index: usize| {
+        if let Some(on_choose) = on_choose.try_get() {
+            on_choose.call(index);
+        }
+    };
 
     let enabled = move |i: usize| rows.get().get(i).is_some_and(|row| !row.disabled);
-    let highlight = state(first_enabled(&rows.get(), initial.get()));
     let list = node_ref();
     let step = move |forward: bool| {
         let Some(from) = highlight.get() else {
@@ -96,99 +157,67 @@ pub(crate) fn PopupList(
         }
     };
     let widest_detail = derived(move || rows.get().iter().map(|r| r.detail.width()).max());
-    let doc = use_document();
-    let anchor_width = move || {
-        let rect = match placement.get() {
-            Some(PopoverPlacement::Below(node) | PopoverPlacement::Above(node)) => {
-                doc.as_ref().and_then(|doc| doc.screen_rect(node))
-            }
-            _ => None,
-        };
-        rect.map_or(0, |rect| usize::from(rect.width))
-    };
-    // The engine has no minimum width, so the labels are padded out to the anchor's.
+    // The engine has no minimum width, so the labels are padded out to it.
     let widest = derived(move || {
-        let shape = shape.get();
-        let border = if shape.field == Surface::Bordered {
-            2
-        } else {
-            0
-        };
-        let around = 2 * usize::from(row_padding(&shape)) + border;
-        let fill = anchor_width().saturating_sub(around + widest_detail.get().unwrap_or(0));
+        let around = usize::from(frame_width(&shape.get()));
+        let fill =
+            usize::from(min_width.get()).saturating_sub(around + widest_detail.get().unwrap_or(0));
         let widest = rows.get().iter().map(|r| r.label.width()).max();
         widest.map(|widest| widest.max(fill))
     });
     let frame = derived(move || list_style(&shape.get()));
 
     view! {
-        match placement.get() {
-            Some(placement) => Popover {
-                placement: placement,
-                offset: (0, -i32::from(lift.get())),
-                pass_through: pass_through.get(),
-                on_dismiss: move |reason| close(match reason {
-                    PopoverDismiss::Escape => Close::Escape,
-                    PopoverDismiss::PressOutside { x, y } => Close::PressOutside { x, y },
-                }),
-                on_hover_outside: move |point| {
-                    if let Some(callback) = on_hover_outside.try_get() {
-                        callback.call(point);
+        box {
+            ref: list,
+            style: frame.get(),
+            on_key_press: move |ev| {
+                match ev.code {
+                    KeyCode::Up => step(false),
+                    KeyCode::Down => step(true),
+                    KeyCode::Enter | KeyCode::Char(' ') => {
+                        if let Some(index) = highlight.get().filter(|&i| enabled(i)) {
+                            choose(index);
+                        }
                     }
+                    KeyCode::Left | KeyCode::Right => {
+                        let side = if ev.code == KeyCode::Left {
+                            Sideways::Left
+                        } else {
+                            Sideways::Right
+                        };
+                        if let Some(callback) = on_sideways.try_get() {
+                            callback.call(side);
+                        }
+                    }
+                    _ => return,
+                }
+                ev.prevent_default();
+                ev.stop_propagation();
+            },
+            each i, row in rows.get() key = (i, row.clone()) {
+                if row.separated {
+                    box { style: separator(&shape.get()) }
                 },
                 box {
-                    ref: list,
-                    style: frame.get(),
-                    on_key_press: move |ev| {
-                        match ev.code {
-                            KeyCode::Up => step(false),
-                            KeyCode::Down => step(true),
-                            KeyCode::Enter | KeyCode::Char(' ') => {
-                                if let Some(index) = highlight.get().filter(|&i| enabled(i)) {
-                                    choose(index);
-                                }
-                            }
-                            KeyCode::Left | KeyCode::Right => {
-                                let side = if ev.code == KeyCode::Left {
-                                    Sideways::Left
-                                } else {
-                                    Sideways::Right
-                                };
-                                if let Some(callback) = on_sideways.try_get() {
-                                    callback.call(side);
-                                }
-                            }
-                            _ => return,
-                        }
-                        ev.prevent_default();
-                        ev.stop_propagation();
-                    },
-                    each i, row in rows.get() key = (i, row.clone()) {
-                        if row.separated {
-                            box { style: separator(&shape.get()) }
-                        },
-                        box {
-                            item: i,
-                            focusable: !row.disabled,
-                            tab_stop: highlight.get() == Some(i),
-                            style: row_style(highlight.get() == Some(i), &shape.get()),
-                            on_focus: move |_| highlight.set(Some(i)),
-                            on_click: move |_| {
-                                if !row.disabled {
-                                    choose(i);
-                                }
-                            },
-                            text(padded(&row.label, widest.get().unwrap_or(0))) {
-                                style: label_text(row.disabled, highlight.get() == Some(i))
-                            },
-                            text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
-                                style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i))
-                            },
+                    item: i,
+                    focusable: !row.disabled,
+                    tab_stop: highlight.get() == Some(i),
+                    style: row_style(highlight.get() == Some(i), &shape.get()),
+                    on_focus: move |_| highlight.set(Some(i)),
+                    on_click: move |_| {
+                        if !row.disabled {
+                            choose(i);
                         }
                     },
-                },
+                    text(padded(&row.label, widest.get().unwrap_or(0))) {
+                        style: label_text(row.disabled, highlight.get() == Some(i))
+                    },
+                    text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
+                        style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i))
+                    },
+                }
             },
-            None => { fragment(Vec::new()) },
         }
     }
 }
