@@ -15,7 +15,8 @@ use crate::theme::use_shape;
 /// A filter input above the `rows` its query matches, best match first, in a [`ListBody`].
 ///
 /// The query starts as `initial_query`, and `placeholder` shows while it is empty. Each change
-/// to it moves the highlight to the first enabled match. Up and Down in the input move the
+/// to it moves the highlight to the first enabled match, or while it is empty to `initial`, an
+/// index into `rows`, when that row is enabled. Up and Down in the input move the
 /// highlight while the input keeps focus, and Enter picks the highlighted match; a pick calls
 /// `on_choose` with the row's index in `rows`. A row hovered into focus keeps the rows' own keys,
 /// but a character, Space or Backspace there edits the query and gives the input focus back.
@@ -26,6 +27,7 @@ pub(crate) fn FilteredList(
     rows: Vec<PopupRow>,
     #[prop(default)] initial_query: String,
     #[prop(default)] placeholder: String,
+    initial: Option<usize>,
     max_rows: Option<u16>,
     #[prop(default)] min_width: u16,
     on_choose: Callback<usize>,
@@ -52,7 +54,13 @@ pub(crate) fn FilteredList(
             .collect::<Vec<_>>()
     });
     let highlight = state(None);
-    effect(move || highlight.set(first_enabled(&shown.get(), 0)));
+    effect(move || {
+        let start = initial
+            .get()
+            .filter(|_| query.with(String::is_empty))
+            .and_then(|initial| order.with(|order| order.iter().position(|&i| i == initial)));
+        highlight.set(first_enabled(&shown.get(), start.unwrap_or(0)));
+    });
     let width = derived(move || min_width.get().max(list_width(&rows.get(), &shape.get())));
 
     let choose = move |index: usize| {

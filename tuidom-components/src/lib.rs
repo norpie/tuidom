@@ -7,10 +7,10 @@
 mod button;
 mod checkbox;
 mod choice;
+mod combobox;
 mod context_menu;
 mod divider;
 mod field;
-#[cfg_attr(not(test), allow(dead_code))]
 mod filtered_list;
 mod fuzzy;
 mod label;
@@ -43,6 +43,7 @@ mod tree;
 
 pub use button::{Button, ButtonProps, ButtonVariant};
 pub use checkbox::{Checkbox, CheckboxProps};
+pub use combobox::{Combobox, ComboboxProps};
 pub use context_menu::{ContextMenu, ContextMenuProps};
 pub use divider::{Divider, DividerProps, Orientation};
 pub use label::{Label, LabelProps, LabelTone};
