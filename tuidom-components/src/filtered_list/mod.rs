@@ -21,7 +21,8 @@ use crate::theme::use_shape;
 /// `on_choose` with the row's index in `rows`. A row hovered into focus keeps the rows' own keys,
 /// but a character, Space or Backspace there edits the query and gives the input focus back.
 /// Separators show only while the query is empty, and "No matches" when nothing matches. The list
-/// is at least `min_width` columns wide and as wide as its widest row, matched or not.
+/// is at least `min_width` columns wide and as wide as its widest row, matched or not. `framed`
+/// is passed on to the list.
 #[component]
 pub(crate) fn FilteredList(
     rows: Vec<PopupRow>,
@@ -30,6 +31,7 @@ pub(crate) fn FilteredList(
     initial: Option<usize>,
     max_rows: Option<u16>,
     #[prop(default)] min_width: u16,
+    #[prop(default = true)] framed: bool,
     on_choose: Callback<usize>,
 ) -> View {
     let shape = use_shape();
@@ -99,6 +101,7 @@ pub(crate) fn FilteredList(
                 min_width: width.get(),
                 max_rows: max_rows.get(),
                 filtered: true,
+                framed: framed.get(),
                 empty: "No matches".to_string(),
                 on_choose: Callback::new(choose),
                 header: view! {

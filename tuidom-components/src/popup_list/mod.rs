@@ -133,7 +133,8 @@ pub(crate) fn PopupList(
 ///
 /// `header` is drawn inside the frame above the rows, and keys pressed in it are left alone.
 /// `empty`, when set, is drawn in `--muted-foreground` in place of the rows while there are none.
-/// A `filtered` list is typed into: Space is not a pick key, and no row is a tab stop.
+/// A `filtered` list is typed into: Space is not a pick key, and no row is a tab stop. Without
+/// `framed`, the list draws no frame or fill of its own, for a surface that already has one.
 #[component]
 pub(crate) fn ListBody(
     rows: Vec<PopupRow>,
@@ -141,6 +142,7 @@ pub(crate) fn ListBody(
     #[prop(default)] min_width: u16,
     max_rows: Option<u16>,
     #[prop(default)] filtered: bool,
+    #[prop(default = true)] framed: bool,
     #[prop(default)] empty: String,
     on_choose: Callback<usize>,
     #[prop(default)] on_sideways: Callback<Sideways>,
@@ -169,22 +171,33 @@ pub(crate) fn ListBody(
         parent.is_some() && parent == list.node()
     };
     let widest_detail = derived(move || rows.get().iter().map(|r| r.detail.width()).max());
+    let overflows = derived(move || {
+        max_rows
+            .get()
+            .is_some_and(|cap| line_count(&rows.get()) > usize::from(cap))
+    });
     // The engine has no minimum width, so the labels are padded out to it.
     let widest = derived(move || {
-        let around = usize::from(frame_width(&shape.get()));
+        let shape = shape.get();
+        let frame = if framed.get() {
+            frame_width(&shape)
+        } else {
+            2 * row_padding(&shape)
+        };
+        let around = usize::from(frame) + usize::from(overflows.get());
         let fill =
             usize::from(min_width.get()).saturating_sub(around + widest_detail.get().unwrap_or(0));
         let widest = rows.get().iter().map(|r| r.label.width()).max();
         widest.map(|widest| widest.max(fill))
     });
-    let frame = derived(move || list_style(&shape.get()));
-    let scroller = derived(move || {
-        scroll_style(
-            max_rows
-                .get()
-                .filter(|&cap| line_count(&rows.get()) > usize::from(cap)),
-        )
+    let frame = derived(move || {
+        if framed.get() {
+            list_style(&shape.get())
+        } else {
+            bare_list_style()
+        }
     });
+    let scroller = derived(move || scroll_style(max_rows.get().filter(|_| overflows.get())));
     let reveal = move || {
         let (Some(cap), Some(index), Some(offset)) =
             (max_rows.get(), highlight.get(), list.scroll_offset())
@@ -343,6 +356,13 @@ fn list_style(shape: &Shape) -> Style {
         }
         Surface::Flat => style.padding(EdgeInsets::symmetric(0, 1)),
     }
+    style
+}
+
+fn bare_list_style() -> Style {
+    let mut style = Style::new();
+    style.selectable(false);
+    style.flex_direction(FlexDirection::Column);
     style
 }
 
