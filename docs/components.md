@@ -370,6 +370,30 @@ skipped. The pointer half rests on the engine's
 [hover outside](focus-and-selection.md#a-hover-outside-the-context): the open list traps focus, so
 the other triggers are inert and only hear the pointer through it.
 
+`ContextMenu` wraps content and opens its items over it on a right press, with the list's corner
+at the pressed cell. Shift-F10, or the Menu key where the terminal reports it, opens the list
+below the focused node inside instead. `on_open` hears the pressed or focused node before the
+list shows, so the items can depend on what was pressed; with no items, nothing opens:
+
+```rust
+let items = state(Vec::new());
+view! {
+    ContextMenu {
+        items: items.get(),
+        on_open: move |_| items.set(actions_for(selected.get())),
+        on_select: move |i: usize| run(i),
+        Table { /* ... */ },
+    }
+}
+```
+
+The list behaves as `Menu`'s, and the innermost context menu takes the press, so one nested in
+another opens alone. A right press while the list is open closes it and goes on to what is under
+the pointer, opening a menu there if that is inside a context menu. This is `Popover`'s
+`pass_through`, set for the right button. A right press keeps any text selection, so an item can
+act on it, and in a `List`, `Table` or `Tree` it selects the row first, so the actions can read
+the component's `selected`.
+
 `StatusBar` is a bar in `--muted` with a `left` and a `right` slot, and `KeyHint` draws a key
 and what it does. The bar does not pin itself, so make it the last child of a full-height column.
 

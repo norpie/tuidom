@@ -641,9 +641,12 @@ What stays true here regardless of the macro:
 - [x] Inputs: `TextInput`, `Checkbox`, `RadioGroup`, `Select`, `Slider`
 - [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `Scrollable`
 - [x] Feedback: `Spinner`, `ProgressBar`, `Toaster` and toasts, `Tooltip`
-- [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `StatusBar` and
-      `KeyHint`
+- [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `ContextMenu`;
+      `StatusBar` and `KeyHint`
   - [x] A menu bar moving between menus from the keyboard and pointer
+  - [x] `ContextMenu`, opened by a right press at the pointer or Shift-F10 below the focused
+        node, and reopened where a later right press lands
+  - [x] A right press selects a `List`, `Table` or `Tree` row, so a context menu acts on it
 - [x] Data: `List`, `Tree` and `Table`, virtualized
   - [x] `Table` cells update when a signal they read changes
   - [x] `Table` windows its columns as well as its rows
