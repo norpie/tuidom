@@ -154,7 +154,7 @@ look in those [pseudo-states](styling.md#pseudo-states).
 
 ## Popups and the palette
 
-`Popover`, `Select`, `Menu`, `Tooltip`, `Modal` and the toasts draw over everything, so they mount
+`Popover`, `Select`, `Combobox`, `Menu`, `Tooltip`, `Modal` and the toasts draw over everything, so they mount
 through a [portal](reactive-ui.md#portals) under the document root. Color variables follow the
 node tree, so a palette declared by a `ThemeScope` around the field does not reach a list
 mounted under the root. Each popup therefore declares the nearest theme's palette on its own
@@ -168,7 +168,7 @@ A trapping popover can let some outside presses through instead: with
 `pass_through: vec![MouseButton::Right]`, a right press that dismisses it goes on to what is under
 the pointer, so a right press elsewhere can open another context menu there. That needs
 `on_dismiss` to unmount the popover, since a press on content that is still inert is consumed.
-`Menu` and `Select` use it for their lists; `Tooltip` shares its placement and theme handling
+`Menu`, `Select` and `Combobox` use it for their lists; `Tooltip` shares its placement and theme handling
 without taking focus or dismissing on a press.
 
 These surfaces use [adaptive placement](layout.md#adaptive-placement): they try their preferred
@@ -203,7 +203,11 @@ The components share a few rules, so they combine without fighting over keys:
   tab, moves focus on as spatial navigation would, instead of doing nothing.
 - An open menu or select list holds the keyboard. Up and Down move its highlight, as hovering a row does,
   Enter or Space picks, and Escape or a press outside closes it. Focus goes back to the control
-  that opened it.
+  that opened it. A list longer than its limit, eight options in a select, scrolls to keep the
+  highlight in view.
+- A list filtered by typing, in a combobox or the command palette, keeps focus in its filter input.
+  Up, Down and Enter work from there. Hovering a row still focuses it, so typing a character,
+  Space or Backspace while one is hovered edits the query and puts focus back in the input.
 - A modal traps focus until it closes, then gives it back.
 - Hovering focuses, so tooltips show on hover as well as focus.
 - A control's own text is [not selectable](focus-and-selection.md#text-that-cannot-be-selected),
@@ -243,6 +247,7 @@ let name = state(String::new());
 let subscribe = state(true);
 let plan = state(0_usize);
 let size = state(1_usize);
+let language = state(None::<usize>);
 let volume = state(40.0);
 
 view! {
@@ -255,6 +260,12 @@ view! {
         Checkbox { checked: subscribe, label: "Subscribe".to_string() },
         RadioGroup { options: plans(), selected: plan },
         Select { options: sizes(), selected: size, label: "Size".to_string() },
+        Combobox {
+            options: languages(),
+            selected: language,
+            label: "Language".to_string(),
+            placeholder: "Pick a language".to_string(),
+        },
         Slider { value: volume, step: 5.0 },
     }
 }
@@ -264,7 +275,15 @@ view! {
 `RadioGroup` and `Select` bind an index into their options. `Slider` binds an `f64` between
 `min` and `max`, snapped to `step`. Each takes `disabled`.
 
-`TextInput` and `Select` take an optional `label`, drawn in bold on the row above the field and
+`Combobox` is a select whose options are filtered by typing. It binds an `Option<usize>`, `None`
+until something is picked, and shows `placeholder` until then. Its list opens with a filter input
+at the top, and typing a character into the closed field opens it with that character already
+typed. Matches are ranked: the start of the option, then the start of a word, then the initials of
+its words, then the query unbroken anywhere, then its letters in order. Case and spaces are
+ignored. Escape or a press outside closes it without changing the selection, so the value is
+always one of the options.
+
+`TextInput`, `Select` and `Combobox` take an optional `label`, drawn in bold on the row above the field and
 muted while it is disabled. A click on the label focuses the field. Left empty, which is the
 default, there is no label row and the field is mounted on its own, so a field without one lays
 out exactly as before.
@@ -289,9 +308,32 @@ view! {
 ```
 
 `Modal` centers a panel over a dimmed, inert screen while its `open` signal is true. Escape or
-a press outside closes it unless `dismissible` is false. `Scrollable` is a focusable area that
-scrolls its children along one axis, with keyboard scrolling; it needs a size from its style or
-its container.
+a press outside closes it unless `dismissible` is false.
+
+`CommandPalette` is a modal holding a list of `MenuItem` commands filtered by typing, ranked as a
+combobox's are, with their hints. Picking one closes it and calls `on_select` with the command's
+index in `commands`. It keeps one size as the matches narrow, room for ten commands, so the input
+does not move; `style` resizes it. Opening it is up to the app, usually from a key handler on the
+root:
+
+```rust
+let palette = state(false);
+doc.on_key_press(doc.root(), move |key| {
+    if key.code == KeyCode::Char('p') && key.modifiers == KeyModifiers::CONTROL {
+        palette.set(true);
+    }
+})?;
+view! {
+    CommandPalette {
+        open: palette,
+        commands: vec![MenuItem::new("New task").hint("n"), MenuItem::new("Quit").hint("q")],
+        on_select: move |i: usize| run(i),
+    }
+}
+```
+
+`Scrollable` is a focusable area that scrolls its children along one axis, with keyboard
+scrolling; it needs a size from its style or its container.
 
 ### Feedback
 
