@@ -835,6 +835,58 @@ impl HoverEvent {
     }
 }
 
+/// A mouse press that landed outside the active focus context.
+///
+/// Dispatched only to that context's node, and it does not bubble. Positions are screen cells,
+/// like a mouse event's.
+#[derive(Debug, Clone)]
+pub struct PressOutsideEvent {
+    /// X coordinate in terminal cells.
+    pub x: i32,
+    /// Y coordinate in terminal cells.
+    pub y: i32,
+    /// Mouse button pressed.
+    pub button: MouseButton,
+    /// Modifier keys held during the press.
+    pub modifiers: KeyModifiers,
+    metadata: TargetedMetadata,
+    passed_through: bool,
+}
+
+impl PressOutsideEvent {
+    pub(crate) fn new(press: &MouseEvent) -> Self {
+        Self {
+            x: press.x,
+            y: press.y,
+            button: press.button,
+            modifiers: press.modifiers,
+            metadata: TargetedMetadata::pending(),
+            passed_through: false,
+        }
+    }
+
+    /// Let the press go on to the node under the pointer once the listeners have run.
+    ///
+    /// It goes on only if that node is no longer inert by then, which in practice means a
+    /// listener closed the focus context. The press is then handled as if no context had been
+    /// open: mouse down, selection press, click and selection drag all follow. Mouse-down
+    /// capture listeners already saw it and do not see it again. Otherwise, or without this
+    /// call, the press and its release are consumed.
+    pub fn pass_through(&mut self) {
+        self.passed_through = true;
+    }
+
+    /// Whether a listener asked for the press to go on to its target.
+    pub fn passed_through(&self) -> bool {
+        self.passed_through
+    }
+
+    /// The focus context's node.
+    pub fn target(&self) -> NodeId {
+        self.metadata.target
+    }
+}
+
 /// A document selection change.
 ///
 /// Document-level like resize: selection is document state, so the event has no
@@ -1110,6 +1162,18 @@ impl TargetedEvent for HoverEvent {
     }
 }
 
+impl TargetedEvent for PressOutsideEvent {
+    fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
+        self.metadata
+            .set_dispatch_state(target, current_target, phase);
+    }
+
+    // Press-outside events do not bubble, so propagation can never be observed mid-flight.
+    fn propagation_stopped(&self) -> bool {
+        false
+    }
+}
+
 impl TargetedEvent for InputEvent {
     fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
         self.metadata
@@ -1160,6 +1224,8 @@ pub(crate) type MouseEventHandler = Arc<dyn Fn(&mut MouseEvent) + Send + Sync + 
 pub(crate) type MouseEventObserver = Arc<dyn Fn(&MouseEvent) + Send + Sync + 'static>;
 pub(crate) type DragEventHandler = Arc<dyn Fn(&mut DragEvent) + Send + Sync + 'static>;
 pub(crate) type HoverEventHandler = Arc<dyn Fn(&mut HoverEvent) + Send + Sync + 'static>;
+pub(crate) type PressOutsideEventHandler =
+    Arc<dyn Fn(&mut PressOutsideEvent) + Send + Sync + 'static>;
 pub(crate) type WheelEventHandler = Arc<dyn Fn(&mut WheelEvent) + Send + Sync + 'static>;
 pub(crate) type ScrollEventHandler = Arc<dyn Fn(&mut ScrollEvent) + Send + Sync + 'static>;
 pub(crate) type SizeChangeEventHandler = Arc<dyn Fn(&mut SizeChangeEvent) + Send + Sync + 'static>;
@@ -1223,7 +1289,7 @@ pub(crate) enum ListenerKind {
     /// Mouse click listener.
     Click(MouseEventHandler),
     /// Listener for a press outside an open focus context.
-    PressOutside(MouseEventHandler),
+    PressOutside(PressOutsideEventHandler),
     /// Listener for an unpressed pointer move outside an open focus context.
     HoverOutside(HoverEventHandler),
     /// Drag listener.

@@ -63,8 +63,8 @@ use tuidom::animation::TransitionConfig;
 use tuidom::canvas::CanvasBuffer;
 use tuidom::event::{
     AnimationEndEvent, AnimationIterationEvent, DragEvent, FocusEvent, HoverEvent, InputEvent,
-    KeyEvent, ListenerHandle, MouseEvent, ScrollEvent, SelectionPressEvent, SizeChangeEvent,
-    TransitionEndEvent, WheelEvent,
+    KeyEvent, ListenerHandle, MouseEvent, PressOutsideEvent, ScrollEvent, SelectionPressEvent,
+    SizeChangeEvent, TransitionEndEvent, WheelEvent,
 };
 use tuidom::image::{ImageData, ImageFit};
 use tuidom::style::{FlexDirection, Length, Overflow, Position, Style};
@@ -1184,8 +1184,8 @@ element_events! {
     on_blur: FocusEvent;
     /// Register a listener for a press outside this element while it is the innermost focus
     /// trap. It does not bubble, and the press is consumed, so closing the trap here does not
-    /// let the release click what was underneath.
-    on_press_outside: MouseEvent;
+    /// let the release click what was underneath, unless the listener calls `pass_through`.
+    on_press_outside: PressOutsideEvent;
     /// Register a listener for an unpressed pointer move outside this element while it is the
     /// innermost focus trap. It fires on every such move and does not bubble.
     on_hover_outside: HoverEvent;

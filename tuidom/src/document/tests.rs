@@ -7637,33 +7637,32 @@ fn a_press_outside_the_focus_context_is_reported_on_the_context() {
     assert_eq!(*presses.lock().unwrap(), vec![(0, 0, modal), (1, 1, modal)]);
 }
 
+/// Counts the mouse downs, mouse ups and clicks `node` receives.
+fn count_pointer_events(doc: &Document, node: NodeId) -> Arc<AtomicUsize> {
+    let count = Arc::new(AtomicUsize::new(0));
+    let seen = count.clone();
+    doc.on_mouse_down(node, move |_| {
+        seen.fetch_add(1, Ordering::SeqCst);
+    })
+    .unwrap();
+    let seen = count.clone();
+    doc.on_mouse_up(node, move |_| {
+        seen.fetch_add(1, Ordering::SeqCst);
+    })
+    .unwrap();
+    let seen = count.clone();
+    doc.on_click(node, move |_| {
+        seen.fetch_add(1, Ordering::SeqCst);
+    })
+    .unwrap();
+    count
+}
+
 #[test]
 fn a_press_outside_is_consumed_even_once_the_context_closes() {
     let doc = Document::new().unwrap();
     let (background, modal, _) = modal_scene(&doc);
-
-    let background_events = Arc::new(AtomicUsize::new(0));
-    {
-        let background_events = background_events.clone();
-        doc.on_mouse_down(background, move |_| {
-            background_events.fetch_add(1, Ordering::SeqCst);
-        })
-        .unwrap();
-    }
-    {
-        let background_events = background_events.clone();
-        doc.on_mouse_up(background, move |_| {
-            background_events.fetch_add(1, Ordering::SeqCst);
-        })
-        .unwrap();
-    }
-    {
-        let background_events = background_events.clone();
-        doc.on_click(background, move |_| {
-            background_events.fetch_add(1, Ordering::SeqCst);
-        })
-        .unwrap();
-    }
+    let background_events = count_pointer_events(&doc, background);
     let d = doc.clone();
     doc.on_press_outside(modal, move |_| {
         d.pop_focus_context().unwrap();
@@ -7682,6 +7681,81 @@ fn a_press_outside_is_consumed_even_once_the_context_closes() {
 
     runtime.simulate_click(0, 0);
     assert_eq!(background_events.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn a_passed_through_press_reaches_its_target_once_the_context_closes() {
+    let doc = Document::new().unwrap();
+    let (background, modal, _) = modal_scene(&doc);
+    let background_events = count_pointer_events(&doc, background);
+    let d = doc.clone();
+    doc.on_press_outside(modal, move |event| {
+        d.pop_focus_context().unwrap();
+        event.pass_through();
+    })
+    .unwrap();
+
+    let mut runtime = HeadlessRuntime::new(doc.clone(), 4, 2);
+    runtime.render().unwrap();
+    doc.push_focus_context(modal).unwrap();
+
+    runtime.simulate_click(0, 0);
+    assert_eq!(doc.focus_context_depth(), 1);
+    assert_eq!(background_events.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn a_passed_through_press_is_consumed_while_the_context_stays_open() {
+    let doc = Document::new().unwrap();
+    let (background, modal, _) = modal_scene(&doc);
+    let background_events = count_pointer_events(&doc, background);
+    doc.on_press_outside(modal, |event| event.pass_through())
+        .unwrap();
+
+    let mut runtime = HeadlessRuntime::new(doc.clone(), 4, 2);
+    runtime.render().unwrap();
+    doc.push_focus_context(modal).unwrap();
+
+    runtime.simulate_click(0, 0);
+    assert_eq!(doc.focus_context_depth(), 2);
+    assert_eq!(background_events.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_press_outside_carries_its_button_through() {
+    let doc = Document::new().unwrap();
+    let (background, modal, _) = modal_scene(&doc);
+    let outside = Arc::new(Mutex::new(Vec::new()));
+    let seen = outside.clone();
+    let d = doc.clone();
+    doc.on_press_outside(modal, move |event| {
+        seen.lock().unwrap().push(event.button);
+        // Only a right press goes on, as a context menu passes them.
+        if event.button == MouseButton::Right {
+            d.pop_focus_context().unwrap();
+            event.pass_through();
+        }
+    })
+    .unwrap();
+    let downs = Arc::new(Mutex::new(Vec::new()));
+    let seen = downs.clone();
+    doc.on_mouse_down(background, move |event| {
+        seen.lock().unwrap().push(event.button);
+    })
+    .unwrap();
+
+    let mut runtime = HeadlessRuntime::new(doc.clone(), 4, 2);
+    runtime.render().unwrap();
+    doc.push_focus_context(modal).unwrap();
+
+    runtime.simulate_click(0, 0);
+    runtime.simulate_mouse_down(0, 0, MouseButton::Right);
+    runtime.simulate_mouse_up(0, 0, MouseButton::Right);
+    assert_eq!(
+        *outside.lock().unwrap(),
+        vec![MouseButton::Left, MouseButton::Right]
+    );
+    assert_eq!(*downs.lock().unwrap(), vec![MouseButton::Right]);
 }
 
 #[test]

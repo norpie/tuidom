@@ -184,7 +184,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Inert** — State that blocks interaction outside the active focus context. Unlike disabled, it merges no style. See [inert versus disabled](focus-and-selection.md#inert-versus-disabled).
 
-**Press Outside** — A mouse down landing outside the active focus context, reported on the context node by `on_press_outside` since the inert node it hit swallows it. Consumed with its release. See [a press outside the context](focus-and-selection.md#a-press-outside-the-context).
+**Press Outside** — A mouse down landing outside the active focus context, reported on the context node by `on_press_outside` since the inert node it hit swallows it. Consumed with its release unless a handler calls `pass_through` and the context has closed. See [a press outside the context](focus-and-selection.md#a-press-outside-the-context).
 
 **Hover Outside** — An unpressed pointer move landing outside the active focus context, reported on the context node by `on_hover_outside` since inert nodes take no hover focus. Fires on every such move. See [a hover outside the context](focus-and-selection.md#a-hover-outside-the-context).
 

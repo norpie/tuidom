@@ -180,11 +180,29 @@ It fires on mouse down, for any button, when the press lands outside the active 
 subtree, on an inert node or on empty space. Only the innermost context hears it, and it does not
 bubble, so a dropdown open over a modal closes without taking the modal with it.
 
-The press is consumed whatever the handler does. Closing the context makes the node under the
-pointer live again before the release arrives, and without this the release would complete a
+The press is consumed unless the handler says otherwise. Closing the context makes the node under
+the pointer live again before the release arrives, and without this the release would complete a
 click there: a press on the dropdown's own trigger would close the list and then reopen it, and a
 press on a button behind it would close the list and press the button. So that press starts no
 selection drag or scrollbar grab, and its release delivers no mouse up or click.
+
+Sometimes the press should go on. A right press elsewhere while a context menu is open is meant to
+open a menu there, so the press has to reach whatever is under the pointer. The handler asks for
+that with `pass_through`:
+
+```rust
+doc.on_press_outside(menu, move |event| {
+    close_menu();
+    if event.button == MouseButton::Right {
+        event.pass_through();
+    }
+})?;
+```
+
+The engine checks the pressed node again once the handlers return. If closing the context left it
+live, the press carries on as an ordinary one: mouse down, a selection press, and on release a
+click. If the context is still open, the press is consumed anyway, since the node is still inert.
+Mouse-down capture listeners have already seen the press and do not see it twice.
 
 ### A hover outside the context
 

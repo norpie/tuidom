@@ -9,7 +9,8 @@ use crate::document::Document;
 use crate::document::selection::PendingSelection;
 use crate::event::{
     DragEvent, DragPhase, HoverEvent, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
-    PostFrameEvent, ResizeEvent, ScrollEvent, SelectionEndEvent, SelectionPressEvent, WheelEvent,
+    PostFrameEvent, PressOutsideEvent, ResizeEvent, ScrollEvent, SelectionEndEvent,
+    SelectionPressEvent, WheelEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -302,16 +303,22 @@ fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut Runtime
             state.scrollbar_drag = None;
             state.pending_click = None;
             state.pointer_drag = None;
+            state.press_outside = false;
 
             doc.dispatch_mouse_down_capture_to(target, &mut mouse);
 
             // Checked before dispatch: the handler usually closes the context, after which the
             // node under the pointer is live and would take the rest of this press.
-            state.press_outside = doc.is_inert_unlocked(target);
-            if state.press_outside {
+            if doc.is_inert_unlocked(target) {
                 set_active_node(doc, None);
-                doc.dispatch_press_outside(&mut mouse);
-                return;
+                let mut outside = PressOutsideEvent::new(&mouse);
+                doc.dispatch_press_outside(&mut outside);
+                state.press_outside = !outside.passed_through()
+                    || !doc.inner.nodes.contains_key(&target)
+                    || doc.is_inert_unlocked(target);
+                if state.press_outside {
+                    return;
+                }
             }
 
             // The pressed node is the node that would take focus from this hit, so

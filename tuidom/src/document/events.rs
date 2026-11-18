@@ -7,9 +7,9 @@ use crate::error::{Result, TuidomError};
 use crate::event::{
     AnimationEndEvent, AnimationIterationEvent, DragEvent, EventPhase, FocusEvent, HoverEvent,
     InputEvent, KeyEvent, Listener, ListenerHandle, ListenerKind, MouseEvent, PostFrameEvent,
-    ResizeEvent, ScrollEvent, SelectionChangeEvent, SelectionEndEvent, SelectionPressEvent,
-    SizeChangeEvent, TargetedEvent, TargetedEventKind, TerminalInfoEvent, TransitionEndEvent,
-    WheelEvent, WindowBlurEvent, WindowFocusEvent,
+    PressOutsideEvent, ResizeEvent, ScrollEvent, SelectionChangeEvent, SelectionEndEvent,
+    SelectionPressEvent, SizeChangeEvent, TargetedEvent, TargetedEventKind, TerminalInfoEvent,
+    TransitionEndEvent, WheelEvent, WindowBlurEvent, WindowFocusEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -137,14 +137,16 @@ impl Document {
     /// it does not bubble, so a dropdown open over a modal closes without dismissing the modal.
     ///
     /// The event carries the press's position, button, and modifiers. The press is consumed
-    /// whatever the handler does: it starts no selection drag or scrollbar grab, and its
-    /// release delivers no mouse up or click, even once the handler has closed the context and
-    /// the node under the pointer is no longer inert.
+    /// unless a handler calls [`pass_through`](PressOutsideEvent::pass_through): it starts no
+    /// selection drag or scrollbar grab, and its release delivers no mouse up or click, even
+    /// once the handler has closed the context and the node under the pointer is no longer
+    /// inert. With `pass_through`, a press whose handler closed the context goes on to that
+    /// node, so a right press elsewhere can close one context menu and open another.
     ///
     /// Returns a handle that can be passed to [`remove_listener`](Self::remove_listener).
     pub fn on_press_outside<F>(&self, node: NodeId, handler: F) -> Result<ListenerHandle>
     where
-        F: Fn(&mut MouseEvent) + Send + Sync + 'static,
+        F: Fn(&mut PressOutsideEvent) + Send + Sync + 'static,
     {
         self.register_targeted_listener(
             node,
@@ -732,7 +734,7 @@ impl Document {
 
     /// Dispatch a press outside the active focus context to the context node, target phase
     /// only.
-    pub(crate) fn dispatch_press_outside(&self, event: &mut MouseEvent) {
+    pub(crate) fn dispatch_press_outside(&self, event: &mut PressOutsideEvent) {
         let context = self.active_focus_context();
         let listeners = lock::mutex(&self.inner.targeted_listeners)
             .get(&(context, TargetedEventKind::PressOutside))
