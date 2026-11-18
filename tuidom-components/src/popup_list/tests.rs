@@ -1,0 +1,125 @@
+use tuidom::NodeId;
+use tuidom::event::KeyCode;
+use tuidom::style::{AlignItems, Style};
+use tuidom_ui::testing::Harness;
+use tuidom_ui::{Signal, state, view};
+
+use super::*;
+use crate::theme::{Theme, install_theme};
+
+fn items(count: usize) -> Vec<PopupRow> {
+    (0..count)
+        .map(|i| PopupRow {
+            label: format!("Item {i}"),
+            ..PopupRow::default()
+        })
+        .collect()
+}
+
+/// `rows` in a list body at its own width, capped at `max_rows`.
+fn harness(
+    rows: Vec<PopupRow>,
+    highlight: Signal<Option<usize>>,
+    max_rows: Option<u16>,
+) -> Harness {
+    Harness::new(20, 16, move || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        view! {
+            box {
+                test_id: "host",
+                style: host.clone(),
+                ListBody {
+                    rows: rows.clone(),
+                    highlight: highlight,
+                    max_rows: max_rows,
+                    on_choose: |_| {},
+                },
+            }
+        }
+    })
+}
+
+fn frame(h: &mut Harness) -> NodeId {
+    let host = h.find_attr("test_id", "host").unwrap();
+    h.document().get_node(host).unwrap().children[0]
+}
+
+fn focus_row(h: &mut Harness, index: usize) {
+    let frame = frame(h);
+    let doc = h.document();
+    let rows = doc.get_node(frame).unwrap().children[0];
+    let row = doc
+        .get_children(rows)
+        .into_iter()
+        .find(|&row| doc.get_attr(row, "item").unwrap().as_deref() == Some(&*index.to_string()))
+        .unwrap();
+    h.focus(row);
+}
+
+fn shown(h: &mut Harness, count: usize) -> Vec<usize> {
+    (0..count)
+        .filter(|i| h.find_text(&format!("Item {i} ")).is_some())
+        .collect()
+}
+
+#[test]
+fn a_capped_list_shows_only_max_rows_lines() {
+    let mut h = harness(items(12), state(Some(0)), Some(4));
+    assert_eq!(shown(&mut h, 12), vec![0, 1, 2, 3]);
+}
+
+#[test]
+fn moving_the_highlight_past_an_edge_scrolls_it_back_into_view() {
+    let highlight = state(Some(0));
+    let mut h = harness(items(12), highlight, Some(4));
+    focus_row(&mut h, 0);
+    for _ in 0..4 {
+        h.press(KeyCode::Down);
+    }
+    assert_eq!(highlight.get(), Some(4));
+    assert_eq!(shown(&mut h, 12), vec![1, 2, 3, 4]);
+
+    for _ in 0..4 {
+        h.press(KeyCode::Up);
+    }
+    assert_eq!(shown(&mut h, 12), vec![0, 1, 2, 3]);
+}
+
+#[test]
+fn a_highlight_set_before_the_first_layout_is_scrolled_to() {
+    let mut h = harness(items(12), state(Some(10)), Some(4));
+    assert_eq!(shown(&mut h, 12), vec![7, 8, 9, 10]);
+}
+
+#[test]
+fn a_separator_takes_a_line_of_the_cap() {
+    let mut rows = items(6);
+    rows[2].separated = true;
+    let highlight = state(Some(0));
+    let mut h = harness(rows, highlight, Some(4));
+    assert_eq!(shown(&mut h, 6), vec![0, 1, 2]);
+
+    highlight.set(Some(3));
+    assert_eq!(shown(&mut h, 6), vec![1, 2, 3]);
+}
+
+#[test]
+fn only_a_list_over_its_cap_leaves_a_column_for_the_scrollbar() {
+    let width = drawn_width(&mut harness(items(3), state(Some(0)), None));
+    assert_eq!(
+        drawn_width(&mut harness(items(3), state(Some(0)), Some(4))),
+        width
+    );
+    assert_eq!(
+        drawn_width(&mut harness(items(5), state(Some(0)), Some(4))),
+        width + 1
+    );
+}
+
+fn drawn_width(h: &mut Harness) -> u16 {
+    let _ = h.screen();
+    let frame = frame(h);
+    h.document().screen_rect(frame).unwrap().width
+}

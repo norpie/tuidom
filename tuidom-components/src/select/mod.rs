@@ -18,7 +18,8 @@ use crate::theme::use_shape;
 /// everything else in `--popover`. While it is open it holds the keyboard: Up and Down, or
 /// hovering, move a highlight in `--accent`, Enter or Space picks the highlighted option and closes it, and Escape
 /// or a press anywhere outside closes it without changing the selection. Below is preferred, but
-/// the list flips above when that shows more. The field is framed like
+/// the list flips above when that shows more. Past eight options it scrolls, keeping the
+/// highlight in view. The field is framed like
 /// a [`TextInput`](crate::TextInput), and it and the list are both as wide as the widest option,
 /// so a field stretched wider than that is wider than its list. `label`, when set, is drawn in
 /// bold above the field, and a click on it focuses the field. `disabled` keeps it closed and
@@ -89,6 +90,7 @@ pub fn Select(
                         rows: rows(&options.get(), selected.get()),
                         placement: trigger.node().map(PopoverPlacement::Below),
                         initial: selected.get(),
+                        max_rows: Some(MAX_ROWS),
                         on_choose: move |index| {
                             selected.set(index);
                             open.set(false);
@@ -101,6 +103,9 @@ pub fn Select(
     });
     labeled(label, disabled, trigger, Style::new(), field)
 }
+
+/// The most options the open list shows at once before it scrolls.
+const MAX_ROWS: u16 = 8;
 
 /// The options as list rows, with a check beside the selected one.
 fn rows(options: &[String], selected: usize) -> Vec<PopupRow> {

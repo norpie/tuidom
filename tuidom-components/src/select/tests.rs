@@ -127,7 +127,8 @@ fn the_highlight_starts_on_the_selection_in_the_accent() {
     open(&mut h);
     let popover = list(&mut h).unwrap();
     let doc = h.document();
-    let list = doc.get_node(popover).unwrap().children[0];
+    let frame = doc.get_node(popover).unwrap().children[0];
+    let list = doc.get_node(frame).unwrap().children[0];
     let rows: Vec<NodeId> = doc
         .get_node(list)
         .unwrap()
@@ -287,4 +288,27 @@ fn a_label_sits_above_the_field_and_the_list_opens_below_the_field() {
     h.press(KeyCode::Enter);
     assert!(list(&mut h).is_some());
     assert_eq!(h.row(3).trim_end(), " Small  ✓");
+}
+
+#[test]
+fn a_long_list_shows_eight_options_and_scrolls_to_the_selection() {
+    let options: Vec<String> = (0..20).map(|i| format!("Option {i:02}")).collect();
+    let mut h = Harness::new(24, 16, move || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        view! {
+            box {
+                test_id: "host",
+                style: host.clone(),
+                Select { options: options.clone(), selected: state(15) },
+            }
+        }
+    });
+    open(&mut h);
+    let below = h.screen().lines().skip(1).collect::<Vec<_>>().join("\n");
+    let shown: Vec<usize> = (0..20)
+        .filter(|i| below.contains(&format!("Option {i:02}")))
+        .collect();
+    assert_eq!(shown, (8..16).collect::<Vec<_>>());
 }

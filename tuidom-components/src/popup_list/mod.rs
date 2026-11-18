@@ -1,7 +1,11 @@
+#[cfg(test)]
+mod tests;
+
 use tuidom::event::{KeyCode, MouseButton};
-use tuidom::style::{Border, Color, EdgeInsets, FlexDirection, Sides, Style};
+use tuidom::style::{Border, Color, EdgeInsets, FlexDirection, Length, Overflow, Sides, Style};
 use tuidom_ui::{
-    Callback, Signal, View, component, derived, fragment, node_ref, state, use_document, view,
+    Callback, Signal, View, component, derived, effect, fragment, node_ref, state, use_document,
+    view,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -39,7 +43,7 @@ pub(crate) enum Sideways {
 /// `rows` drawn at `placement` over everything else, holding the keyboard while mounted, or
 /// nothing while `placement` is `None`. The list flips when the other side shows more. Placed
 /// below or above a node, it is at least as wide as that node. `lift` moves it that many rows
-/// up, overlapping a node it opens below when space permits.
+/// up, overlapping a node it opens below when space permits. Past `max_rows` lines it scrolls.
 ///
 /// The rows behave as [`ListBody`]'s, the highlight starting on the first enabled row at or after
 /// `initial`. Escape or a press outside calls `on_close`, and a pointer move outside the list
@@ -51,6 +55,7 @@ pub(crate) fn PopupList(
     placement: Option<PopoverPlacement>,
     #[prop(default)] lift: u16,
     #[prop(default)] initial: usize,
+    max_rows: Option<u16>,
     on_choose: Callback<usize>,
     on_close: Callback<Close>,
     #[prop(default)] on_sideways: Callback<Sideways>,
@@ -97,6 +102,7 @@ pub(crate) fn PopupList(
                     rows: rows.get(),
                     highlight: highlight,
                     min_width: anchor_width.get(),
+                    max_rows: max_rows.get(),
                     on_choose: move |index| {
                         if let Some(callback) = on_choose.try_get() {
                             callback.call(index);
@@ -121,11 +127,15 @@ pub(crate) fn PopupList(
 /// hovering an enabled row highlights it. Up and Down move the highlight and focus over the
 /// enabled rows. Enter or Space, or a click on an enabled row, calls `on_choose` with the row's
 /// index, and Left and Right call `on_sideways`.
+///
+/// With more lines than `max_rows`, separators included, the rows scroll inside the frame, which
+/// keeps the highlighted row in view and leaves a column at the right for the scrollbar.
 #[component]
 pub(crate) fn ListBody(
     rows: Vec<PopupRow>,
     highlight: Signal<Option<usize>>,
     #[prop(default)] min_width: u16,
+    max_rows: Option<u16>,
     on_choose: Callback<usize>,
     #[prop(default)] on_sideways: Callback<Sideways>,
 ) -> View {
@@ -166,10 +176,34 @@ pub(crate) fn ListBody(
         widest.map(|widest| widest.max(fill))
     });
     let frame = derived(move || list_style(&shape.get()));
+    let scroller = derived(move || {
+        scroll_style(
+            max_rows
+                .get()
+                .filter(|&cap| line_count(&rows.get()) > usize::from(cap)),
+        )
+    });
+    let reveal = move || {
+        let (Some(cap), Some(index), Some(offset)) =
+            (max_rows.get(), highlight.get(), list.scroll_offset())
+        else {
+            return;
+        };
+        let line = line_of(&rows.get(), index);
+        let top = usize::from(offset.y);
+        let target = if line < top {
+            line
+        } else if line >= top + usize::from(cap) {
+            line + 1 - usize::from(cap)
+        } else {
+            return;
+        };
+        list.scroll_to(0, u16::try_from(target).unwrap_or(u16::MAX));
+    };
+    effect(reveal);
 
     view! {
         box {
-            ref: list,
             style: frame.get(),
             on_key_press: move |ev| {
                 match ev.code {
@@ -195,31 +229,48 @@ pub(crate) fn ListBody(
                 ev.prevent_default();
                 ev.stop_propagation();
             },
-            each i, row in rows.get() key = (i, row.clone()) {
-                if row.separated {
-                    box { style: separator(&shape.get()) }
+            box {
+                ref: list,
+                style: scroller.get(),
+                // Scrolling needs a layout, which the first reveal ran before.
+                on_size_change: move || reveal(),
+                each i, row in rows.get() key = (i, row.clone()) {
+                    if row.separated {
+                        box { style: separator(&shape.get()) }
+                    },
+                    box {
+                        item: i,
+                        focusable: !row.disabled,
+                        tab_stop: highlight.get() == Some(i),
+                        style: row_style(highlight.get() == Some(i), &shape.get()),
+                        on_focus: move |_| highlight.set(Some(i)),
+                        on_click: move |_| {
+                            if !row.disabled {
+                                choose(i);
+                            }
+                        },
+                        text(padded(&row.label, widest.get().unwrap_or(0))) {
+                            style: label_text(row.disabled, highlight.get() == Some(i))
+                        },
+                        text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
+                            style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i))
+                        },
+                    }
                 },
-                box {
-                    item: i,
-                    focusable: !row.disabled,
-                    tab_stop: highlight.get() == Some(i),
-                    style: row_style(highlight.get() == Some(i), &shape.get()),
-                    on_focus: move |_| highlight.set(Some(i)),
-                    on_click: move |_| {
-                        if !row.disabled {
-                            choose(i);
-                        }
-                    },
-                    text(padded(&row.label, widest.get().unwrap_or(0))) {
-                        style: label_text(row.disabled, highlight.get() == Some(i))
-                    },
-                    text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
-                        style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i))
-                    },
-                }
             },
         }
     }
+}
+
+/// The lines `rows` take, a separated row taking two.
+fn line_count(rows: &[PopupRow]) -> usize {
+    rows.len() + rows.iter().filter(|row| row.separated).count()
+}
+
+/// The line row `index` is drawn on.
+fn line_of(rows: &[PopupRow], index: usize) -> usize {
+    line_count(&rows[..index.min(rows.len())])
+        + usize::from(rows.get(index).is_some_and(|row| row.separated))
 }
 
 fn first_enabled(rows: &[PopupRow], from: usize) -> Option<usize> {
@@ -258,6 +309,21 @@ fn list_style(shape: &Shape) -> Style {
             style.padding(EdgeInsets::symmetric(0, 1));
         }
         Surface::Flat => style.padding(EdgeInsets::symmetric(0, 1)),
+    }
+    style
+}
+
+/// The box holding the rows: capped at `cap` lines and scrolling past them, with a column of
+/// padding the scrollbar draws in.
+fn scroll_style(cap: Option<u16>) -> Style {
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    if let Some(cap) = cap {
+        style.max_height(Length::Cells(cap));
+        style.overflow_y(Overflow::Scroll);
+        style.padding(EdgeInsets::new(0, 1, 0, 0));
+        style.scrollbar_track_color(Color::var("--muted"));
+        style.scrollbar_thumb_color(Color::var("--muted-foreground"));
     }
     style
 }
