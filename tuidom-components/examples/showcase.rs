@@ -8,6 +8,7 @@
 //! Left / Right      — collapse or expand a tree node while the tree is focused
 //! Left / Right      — scroll the table a column at a time while it is focused
 //! Mouse drag        — move the split's divider
+//! Right press       — open the context menu in Navigation
 //! Click a toast     — dismiss it
 //! Click a field's label — focus the field
 //! t                 — switch between the dark and light themes (outside a text field)
@@ -17,14 +18,14 @@ use std::collections::HashSet;
 use tuidom::event::KeyCode;
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
-    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Divider, DividerProps,
-    KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, Menu, MenuBar,
-    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
-    PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
-    ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
-    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput,
-    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
-    TreeNode, TreeProps, install_theme, use_toaster,
+    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, ContextMenu,
+    ContextMenuProps, Divider, DividerProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
+    List, ListProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal,
+    ModalProps, Orientation, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup,
+    RadioGroupProps, Scrollable, ScrollableProps, Select, SelectProps, Side, Slider, SliderProps,
+    Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs,
+    TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip,
+    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -468,6 +469,14 @@ fn edit_items() -> Vec<MenuItem> {
     ]
 }
 
+fn context_items() -> Vec<MenuItem> {
+    vec![
+        MenuItem::new("Cut"),
+        MenuItem::new("Copy").hint("c"),
+        MenuItem::new("Paste").separated(),
+    ]
+}
+
 fn navigation(chosen: Signal<String>) -> View {
     let menus = || {
         vec![
@@ -496,6 +505,17 @@ fn navigation(chosen: Signal<String>) -> View {
                         items: file_items(),
                         variant: ButtonVariant::Secondary,
                         on_select: move |i: usize| chosen.set(format!("Actions › {}", file_items()[i].label)),
+                    },
+                },
+            },
+            Group {
+                title: "Context menu".to_string(),
+                ContextMenu {
+                    items: context_items(),
+                    on_select: move |i: usize| chosen.set(format!("Context › {}", context_items()[i].label)),
+                    Label {
+                        text: "Right-press anywhere in this text, or select some first.".to_string(),
+                        tone: LabelTone::Muted,
                     },
                 },
             },

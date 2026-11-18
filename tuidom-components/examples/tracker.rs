@@ -5,6 +5,7 @@
 //! Up / Down, PageUp / PageDown, Home / End — move through the projects or the tasks
 //! Left / Right      — collapse or expand a project group; switch tabs while the tab strip is focused
 //! Enter             — open the highlighted task in Details
+//! Right press, Shift-F10 — open, finish or delete a task from its row
 //! Mouse drag        — move the divider between the projects and the tasks
 //! n                 — new task (outside a text field)
 //! ?                 — the key list (outside a text field)
@@ -15,12 +16,13 @@ use std::iter;
 use tuidom::event::KeyCode;
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Style};
 use tuidom_components::{
-    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, KeyHint, KeyHintProps,
-    Label, LabelProps, LabelTone, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, Modal, ModalProps,
-    Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Select,
-    SelectProps, Side, Split, SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs,
-    TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterHandle, ToasterProps, Tone,
-    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, ContextMenu,
+    ContextMenuProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone, MenuBar, MenuBarMenu,
+    MenuBarProps, MenuItem, Modal, ModalProps, Panel, PanelProps, ProgressBar, ProgressBarProps,
+    RadioGroup, RadioGroupProps, Select, SelectProps, Side, Split, SplitProps, StatusBar,
+    StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput, TextInputProps, Theme, Toast,
+    Toaster, ToasterHandle, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
+    install_theme, use_toaster,
 };
 use tuidom_ui::{
     App, Derived, Signal, View, component, derived, effect, fragment, state, use_document, view,
@@ -326,14 +328,29 @@ impl Tracker {
         self.notify(format!("Saved T-{id}"), Tone::Success);
     }
 
-    fn delete(&self) {
-        let Some(id) = self.editing.get() else {
+    fn delete(&self, id: u32) {
+        self.tasks.update(|tasks| tasks.retain(|t| t.id != id));
+        if self.editing.get() == Some(id) {
+            self.editing.set(None);
+            self.tab.set(0);
+        }
+        self.notify(format!("Deleted T-{id}"), Tone::Destructive);
+    }
+
+    fn mark_done(&self, row: usize) {
+        let Some(task) = self.task_at(row) else {
             return;
         };
-        self.tasks.update(|tasks| tasks.retain(|t| t.id != id));
-        self.editing.set(None);
-        self.tab.set(0);
-        self.notify(format!("Deleted T-{id}"), Tone::Destructive);
+        self.tasks.update(|tasks| {
+            if let Some(task) = tasks.iter_mut().find(|t| t.id == task.id) {
+                task.status = DONE;
+            }
+        });
+        // Saving the open form would otherwise put the old status back.
+        if self.editing.get() == Some(task.id) {
+            self.details.status.set(DONE);
+        }
+        self.notify(format!("Marked T-{} done", task.id), Tone::Success);
     }
 
     fn start_new(&self) {
@@ -427,6 +444,12 @@ fn grow() -> Style {
     style
 }
 
+fn grow_column() -> Style {
+    let mut style = grow();
+    style.flex_direction(FlexDirection::Column);
+    style
+}
+
 fn file_items() -> Vec<MenuItem> {
     vec![
         MenuItem::new("New task").hint("n"),
@@ -440,6 +463,23 @@ fn task_items(editing: bool) -> Vec<MenuItem> {
         if editing { item } else { item.disabled() }
     };
     vec![item("Save"), item("Delete")]
+}
+
+/// The actions on a task row, none when no task was pressed.
+fn row_items(task: Option<Task>) -> Vec<MenuItem> {
+    let Some(task) = task else {
+        return Vec::new();
+    };
+    let done = MenuItem::new("Mark done");
+    vec![
+        MenuItem::new("Open").hint("enter"),
+        if task.status == DONE {
+            done.disabled()
+        } else {
+            done
+        },
+        MenuItem::new("Delete").separated(),
+    ]
 }
 
 fn help_items() -> Vec<MenuItem> {
@@ -477,6 +517,7 @@ fn form(form: Form) -> View {
 }
 
 fn tasks_pane(app: Tracker) -> View {
+    let actions = state(Vec::new());
     view! {
         box {
             style: pane(),
@@ -489,13 +530,31 @@ fn tasks_pane(app: Tracker) -> View {
                 ),
                 tone: LabelTone::Muted,
             },
-            Table {
-                columns: task_columns(),
-                count: app.visible.get().len(),
-                cell: move |(row, column): (usize, usize)| app.cell(row, column),
-                selected: app.row,
-                on_activate: move |row: usize| app.open(row),
-                style: grow(),
+            // A right press selects its row before the menu opens, so the actions use `app.row`.
+            ContextMenu {
+                items: actions.get(),
+                on_open: move |_| actions.set(row_items(app.task_at(app.row.get()))),
+                on_select: move |action: usize| {
+                    let row = app.row.get();
+                    match action {
+                        0 => app.open(row),
+                        1 => app.mark_done(row),
+                        _ => {
+                            if let Some(task) = app.task_at(row) {
+                                app.delete(task.id);
+                            }
+                        }
+                    }
+                },
+                style: grow_column(),
+                Table {
+                    columns: task_columns(),
+                    count: app.visible.get().len(),
+                    cell: move |(row, column): (usize, usize)| app.cell(row, column),
+                    selected: app.row,
+                    on_activate: move |row: usize| app.open(row),
+                    style: grow(),
+                },
             },
         }
     }
@@ -526,7 +585,7 @@ fn details_pane(app: Tracker) -> View {
                             Button {
                                 label: "Delete".to_string(),
                                 variant: ButtonVariant::Destructive,
-                                on_press: move |_| app.delete(),
+                                on_press: move |_| app.delete(id),
                             },
                         },
                     },
@@ -565,6 +624,7 @@ fn help_modal(app: Tracker) -> View {
         "Up / Down         move through projects or tasks",
         "Left / Right      collapse or expand a group, or switch tabs",
         "Enter             open the highlighted task",
+        "Right press       task actions, or Shift-F10",
         "n                 new task",
         "q                 quit",
     ];
@@ -647,7 +707,11 @@ fn Screen() -> View {
                         (0, 0) => app.start_new(),
                         (0, _) => quit.quit(),
                         (1, 0) => app.save(),
-                        (1, _) => app.delete(),
+                        (1, _) => {
+                            if let Some(id) = app.editing.get() {
+                                app.delete(id);
+                            }
+                        }
                         _ => app.help.set(true),
                     },
                 },
@@ -735,5 +799,23 @@ mod tests {
 
         progress.set((0, 0));
         assert_eq!(status(&mut h), (format!("{hints}{gap}0/0 done"), 0));
+    }
+
+    #[test]
+    fn a_task_rows_context_menu_marks_it_done() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let y = (0..40)
+            .find(|&y| h.row(y).contains("Todo"))
+            .expect("a task still to do");
+        let line = h.row(y);
+        let x = line[..line.find("T-").unwrap()].chars().count();
+
+        h.right_click(x as i32, i32::from(y));
+        h.click_text("Mark done");
+        assert!(h.row(y).contains("Done"));
+        assert!(!h.row(y).contains("Todo"));
     }
 }
