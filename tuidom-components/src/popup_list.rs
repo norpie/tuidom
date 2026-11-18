@@ -1,5 +1,4 @@
-use tuidom::NodeId;
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, MouseButton};
 use tuidom::style::{Border, Color, EdgeInsets, FlexDirection, Sides, Style};
 use tuidom_ui::{
     Callback, View, component, derived, fragment, node_ref, state, use_document, view,
@@ -37,26 +36,29 @@ pub(crate) enum Sideways {
     Right,
 }
 
-/// `rows` drawn beside `anchor` over everything else, holding the keyboard while mounted. Below
-/// is preferred; the list flips above when that shows more. It is at least as wide as `anchor`,
-/// and `lift` overlaps that many rows of the anchor when space permits.
+/// `rows` drawn at `placement` over everything else, holding the keyboard while mounted, or
+/// nothing while `placement` is `None`. The list flips when the other side shows more. Placed
+/// below or above a node, it is at least as wide as that node. `lift` moves it that many rows
+/// up, overlapping a node it opens below when space permits.
 ///
 /// Up and Down move a highlight in `--accent` over the enabled rows, starting from the first
 /// enabled row at or after `initial`. The highlighted row holds focus, so hovering an enabled row
 /// highlights it too. Enter or Space, or a click on an enabled row, calls
 /// `on_choose` with the row's index; Escape or a press outside calls `on_close`. Left and Right
 /// call `on_sideways`, and a pointer move outside the list calls `on_hover_outside` with its
-/// position.
+/// position. An outside press with a button in `pass_through` goes on to its target once
+/// `on_close` has unmounted the list.
 #[component]
 pub(crate) fn PopupList(
     rows: Vec<PopupRow>,
-    anchor: Option<NodeId>,
+    placement: Option<PopoverPlacement>,
     #[prop(default)] lift: u16,
     #[prop(default)] initial: usize,
     on_choose: Callback<usize>,
     on_close: Callback<Close>,
     #[prop(default)] on_sideways: Callback<Sideways>,
     #[prop(default)] on_hover_outside: Callback<(i32, i32)>,
+    #[prop(default)] pass_through: Vec<MouseButton>,
 ) -> View {
     let shape = use_shape();
     // Callbacks are not Copy; in signals, every row's handler can share them.
@@ -96,9 +98,12 @@ pub(crate) fn PopupList(
     let widest_detail = derived(move || rows.get().iter().map(|r| r.detail.width()).max());
     let doc = use_document();
     let anchor_width = move || {
-        let rect = anchor
-            .get()
-            .and_then(|anchor| doc.as_ref()?.screen_rect(anchor));
+        let rect = match placement.get() {
+            Some(PopoverPlacement::Below(node) | PopoverPlacement::Above(node)) => {
+                doc.as_ref().and_then(|doc| doc.screen_rect(node))
+            }
+            _ => None,
+        };
         rect.map_or(0, |rect| usize::from(rect.width))
     };
     // The engine has no minimum width, so the labels are padded out to the anchor's.
@@ -117,10 +122,11 @@ pub(crate) fn PopupList(
     let frame = derived(move || list_style(&shape.get()));
 
     view! {
-        match anchor.get() {
-            Some(anchor) => Popover {
-                placement: PopoverPlacement::Below(anchor),
+        match placement.get() {
+            Some(placement) => Popover {
+                placement: placement,
                 offset: (0, -i32::from(lift.get())),
+                pass_through: pass_through.get(),
                 on_dismiss: move |reason| close(match reason {
                     PopoverDismiss::Escape => Close::Escape,
                     PopoverDismiss::PressOutside { x, y } => Close::PressOutside { x, y },

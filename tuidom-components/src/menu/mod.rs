@@ -5,6 +5,7 @@ use tuidom::style::{Length, Style};
 use tuidom_ui::{Callback, View, component, derived, node_ref, state, view};
 
 use crate::button::{Button, ButtonProps, ButtonVariant};
+use crate::popover::PopoverPlacement;
 use crate::popup_list::{PopupList, PopupListProps, PopupRow, list_width};
 use crate::theme::{Surface, use_shape};
 
@@ -104,7 +105,7 @@ pub fn Menu(
             if open.get() {
                 PopupList {
                     rows: rows(&items.get()),
-                    anchor: trigger.node(),
+                    placement: trigger.node().map(PopoverPlacement::Below),
                     lift: lift(),
                     on_choose: move |index| {
                         open.set(false);

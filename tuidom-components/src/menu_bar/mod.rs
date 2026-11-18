@@ -6,6 +6,7 @@ use tuidom::style::{AlignItems, Color, EdgeInsets, Length, Style};
 use tuidom_ui::{Callback, View, component, derived, fragment, node_ref, state, view};
 
 use crate::menu::{MenuItem, rows};
+use crate::popover::PopoverPlacement;
 use crate::popup_list::{Close, PopupList, PopupListProps, Sideways, list_width};
 use crate::roving::{ITEM, focus_item, item_node};
 use crate::theme::{Density, FocusMark, Shape, use_shape};
@@ -182,7 +183,7 @@ pub fn MenuBar(
             match open.get() {
                 Some(menu) => PopupList {
                         rows: rows(&menus.get().get(menu).map(|m| m.items.clone()).unwrap_or_default()),
-                        anchor: item_node(row, menu),
+                        placement: item_node(row, menu).map(PopoverPlacement::Below),
                         on_choose: move |index| {
                             close(menu);
                             if let Some(on_select) = on_select.try_get() {

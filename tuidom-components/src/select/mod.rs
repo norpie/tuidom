@@ -7,6 +7,7 @@ use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, vie
 use unicode_width::UnicodeWidthStr;
 
 use crate::field::{FieldLook, labeled};
+use crate::popover::PopoverPlacement;
 use crate::popup_list::{PopupList, PopupListProps, PopupRow, padded};
 use crate::theme::use_shape;
 
@@ -86,7 +87,7 @@ pub fn Select(
                 if open.get() {
                     PopupList {
                         rows: rows(&options.get(), selected.get()),
-                        anchor: trigger.node(),
+                        placement: trigger.node().map(PopoverPlacement::Below),
                         initial: selected.get(),
                         on_choose: move |index| {
                             selected.set(index);
