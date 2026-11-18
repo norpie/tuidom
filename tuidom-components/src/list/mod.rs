@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, MouseButton};
 use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
@@ -16,7 +16,8 @@ use tuidom_ui::{
 /// Up and Down move the selection a row, PageUp and PageDown a screenful, and Home and End to
 /// either end, scrolling as little as needed to keep it in view; at the first or last row, Up
 /// or Down moves focus on as usual. Enter calls `on_activate` with the selected index, and a
-/// click selects a row. The selected row is filled with `--accent` while the list is focused
+/// click selects a row, as does a right press, so a surrounding
+/// [`ContextMenu`](crate::ContextMenu) acts on the row it opened over. The selected row is filled with `--accent` while the list is focused
 /// and `--muted` otherwise; plain text in it takes the matching foreground.
 ///
 /// `style` is merged over the list's own and must bound its height for the list to scroll; see
@@ -71,6 +72,12 @@ pub fn List(
                         on_click: move |_| {
                             select(i);
                             frame_ref.focus();
+                        },
+                        on_mouse_down: move |ev| {
+                            if ev.button == MouseButton::Right {
+                                select(i);
+                                frame_ref.focus();
+                            }
                         },
                         { content }
                     }

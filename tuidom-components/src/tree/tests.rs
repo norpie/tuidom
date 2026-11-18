@@ -156,6 +156,17 @@ fn a_click_on_a_label_selects_without_toggling() {
 }
 
 #[test]
+fn a_right_press_selects_without_toggling_or_activating() {
+    let mut f = fixture();
+    let (x, y) = f.h.find_text("view").unwrap();
+    f.h.right_click(x, y);
+    assert_eq!(selected(&f).as_deref(), Some("view"));
+    assert_eq!(f.h.document().focused(), Some(tree(&mut f.h)));
+    assert!(!f.expanded.get().contains("view"));
+    assert!(f.activated.get().is_empty());
+}
+
+#[test]
 fn growing_in_a_bounded_column_stays_inside_it() {
     let mut h = Harness::new(16, 8, move || {
         install_theme(Theme::dark());

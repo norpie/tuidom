@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, MouseButton};
 use tuidom::style::{Border, Color, FlexDirection, Length, Overflow, ScrollbarShow, Sides, Style};
 use tuidom::virtualize::Window;
 use tuidom_ui::{
@@ -149,6 +149,12 @@ pub fn Table(
                     on_click: move |_| {
                         select(i);
                         frame_ref.focus();
+                    },
+                    on_mouse_down: move |ev| {
+                        if ev.button == MouseButton::Right {
+                            select(i);
+                            frame_ref.focus();
+                        }
                     },
                     { cells }
                 }

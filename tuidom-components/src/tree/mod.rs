@@ -3,7 +3,7 @@ mod tests;
 
 use std::collections::HashSet;
 
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, MouseButton};
 use tuidom::style::{Color, FlexDirection, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
@@ -49,7 +49,8 @@ impl TreeNode {
 /// Down, PageUp, PageDown, Home and End move the selection over the rows shown, as in a
 /// [`List`](crate::List). Right expands the selected node, or moves to its first child once
 /// expanded; Left collapses it, or moves to its parent. Enter calls `on_activate` with the
-/// selected id. A click selects a row, and a click on its marker also expands or collapses it.
+/// selected id. A click or a right press selects a row, and a click on its marker also expands or
+/// collapses it.
 /// The selected row is drawn like a list's.
 ///
 /// `style` is merged over the tree's own and must bound its height, as a list's must.
@@ -109,6 +110,12 @@ pub fn Tree(
                         on_click: move |_| {
                             select(i);
                             frame_ref.focus();
+                        },
+                        on_mouse_down: move |ev| {
+                            if ev.button == MouseButton::Right {
+                                select(i);
+                                frame_ref.focus();
+                            }
                         },
                         text("  ".repeat(row().depth)),
                         box {

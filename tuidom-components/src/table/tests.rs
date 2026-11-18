@@ -116,6 +116,17 @@ fn the_header_stays_while_the_selection_scrolls_the_rows() {
 }
 
 #[test]
+fn a_right_press_selects_and_focuses_without_activating() {
+    let (selected, activated) = (state(0), state(Vec::new()));
+    let mut h = harness(24, state("file_0".to_string()), selected, activated);
+    let (x, y) = h.find_text("file_2").unwrap();
+    h.right_click(x, y);
+    assert_eq!(selected.get(), 2);
+    assert_eq!(h.document().focused(), Some(table(&mut h)));
+    assert!(activated.get().is_empty());
+}
+
+#[test]
 fn the_header_follows_the_rows_sideways_and_back() {
     let mut h = harness(10, state("file_0".to_string()), state(0), state(Vec::new()));
     let (header, body) = parts(&mut h);

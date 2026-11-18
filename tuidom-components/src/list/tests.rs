@@ -165,6 +165,17 @@ fn enter_activates_the_selection_and_a_click_selects_and_focuses() {
 }
 
 #[test]
+fn a_right_press_selects_and_focuses_without_activating() {
+    let (selected, activated) = (state(0), state(Vec::new()));
+    let mut h = harness(20, selected, activated);
+    let (x, y) = h.find_text("item 3").unwrap();
+    h.right_click(x, y);
+    assert_eq!(selected.get(), 3);
+    assert_eq!(h.document().focused(), Some(list(&mut h)));
+    assert!(activated.get().is_empty());
+}
+
+#[test]
 fn taller_rows_page_by_how_many_fit() {
     let selected = state(0);
     let mut h = Harness::new(12, 6, move || {
