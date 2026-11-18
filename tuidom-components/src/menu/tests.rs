@@ -62,7 +62,7 @@ fn item_rows(h: &mut Harness) -> Vec<NodeId> {
     let popover = list(h).unwrap();
     let doc = h.document();
     let frame = doc.get_node(popover).unwrap().children[0];
-    let list = doc.get_node(frame).unwrap().children[0];
+    let list = *doc.get_node(frame).unwrap().children.last().unwrap();
     doc.get_node(list)
         .unwrap()
         .children

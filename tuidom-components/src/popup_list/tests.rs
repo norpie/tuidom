@@ -49,7 +49,7 @@ fn frame(h: &mut Harness) -> NodeId {
 fn focus_row(h: &mut Harness, index: usize) {
     let frame = frame(h);
     let doc = h.document();
-    let rows = doc.get_node(frame).unwrap().children[0];
+    let rows = *doc.get_node(frame).unwrap().children.last().unwrap();
     let row = doc
         .get_children(rows)
         .into_iter()

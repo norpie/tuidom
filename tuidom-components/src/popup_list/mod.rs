@@ -4,8 +4,8 @@ mod tests;
 use tuidom::event::{KeyCode, MouseButton};
 use tuidom::style::{Border, Color, EdgeInsets, FlexDirection, Length, Overflow, Sides, Style};
 use tuidom_ui::{
-    Callback, Signal, View, component, derived, effect, fragment, node_ref, state, use_document,
-    view,
+    Callback, Children, Signal, View, component, derived, effect, fragment, node_ref, state,
+    use_document, view,
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -130,14 +130,21 @@ pub(crate) fn PopupList(
 ///
 /// With more lines than `max_rows`, separators included, the rows scroll inside the frame, which
 /// keeps the highlighted row in view and leaves a column at the right for the scrollbar.
+///
+/// `header` is drawn inside the frame above the rows, and keys pressed in it are left alone.
+/// `empty`, when set, is drawn in `--muted-foreground` in place of the rows while there are none.
+/// A `filtered` list is typed into: Space is not a pick key, and no row is a tab stop.
 #[component]
 pub(crate) fn ListBody(
     rows: Vec<PopupRow>,
     highlight: Signal<Option<usize>>,
     #[prop(default)] min_width: u16,
     max_rows: Option<u16>,
+    #[prop(default)] filtered: bool,
+    #[prop(default)] empty: String,
     on_choose: Callback<usize>,
     #[prop(default)] on_sideways: Callback<Sideways>,
+    #[prop(default)] header: Children,
 ) -> View {
     let shape = use_shape();
     // Callbacks are not Copy; in signals, every row's handler can share them.
@@ -152,19 +159,14 @@ pub(crate) fn ListBody(
     let enabled = move |i: usize| rows.get().get(i).is_some_and(|row| !row.disabled);
     let list = node_ref();
     let step = move |forward: bool| {
-        let Some(from) = highlight.get() else {
-            return;
-        };
-        let count = rows.get().len();
-        let next = if forward {
-            (from + 1..count).find(|&i| enabled(i))
-        } else {
-            (0..from).rev().find(|&i| enabled(i))
-        };
-        if let Some(next) = next {
-            highlight.set(Some(next));
+        if let Some(next) = step_highlight(&rows.get(), highlight, forward) {
             focus_item(list, next);
         }
+    };
+    let doc = use_document();
+    let is_row = move |node| {
+        let parent = doc.as_ref().and_then(|doc| doc.get_parent(node));
+        parent.is_some() && parent == list.node()
     };
     let widest_detail = derived(move || rows.get().iter().map(|r| r.detail.width()).max());
     // The engine has no minimum width, so the labels are padded out to it.
@@ -206,9 +208,13 @@ pub(crate) fn ListBody(
         box {
             style: frame.get(),
             on_key_press: move |ev| {
+                if !is_row(ev.target()) {
+                    return;
+                }
                 match ev.code {
                     KeyCode::Up => step(false),
                     KeyCode::Down => step(true),
+                    KeyCode::Char(' ') if filtered.get() => return,
                     KeyCode::Enter | KeyCode::Char(' ') => {
                         if let Some(index) = highlight.get().filter(|&i| enabled(i)) {
                             choose(index);
@@ -229,6 +235,13 @@ pub(crate) fn ListBody(
                 ev.prevent_default();
                 ev.stop_propagation();
             },
+            { header },
+            if rows.with(Vec::is_empty) && !empty.with(String::is_empty) {
+                box {
+                    style: row_style(false, &shape.get()),
+                    text(empty.get()) { style: muted() },
+                }
+            },
             box {
                 ref: list,
                 style: scroller.get(),
@@ -241,7 +254,7 @@ pub(crate) fn ListBody(
                     box {
                         item: i,
                         focusable: !row.disabled,
-                        tab_stop: highlight.get() == Some(i),
+                        tab_stop: !filtered.get() && highlight.get() == Some(i),
                         style: row_style(highlight.get() == Some(i), &shape.get()),
                         on_focus: move |_| highlight.set(Some(i)),
                         on_click: move |_| {
@@ -262,6 +275,26 @@ pub(crate) fn ListBody(
     }
 }
 
+/// Move `highlight` to the next enabled row after it, or the previous one before it, returning
+/// the row it moved to.
+pub(crate) fn step_highlight(
+    rows: &[PopupRow],
+    highlight: Signal<Option<usize>>,
+    forward: bool,
+) -> Option<usize> {
+    let from = highlight.get()?;
+    let enabled = |i: &usize| rows.get(*i).is_some_and(|row| !row.disabled);
+    let next = if forward {
+        (from + 1..rows.len()).find(enabled)
+    } else {
+        (0..from).rev().find(enabled)
+    };
+    if next.is_some() {
+        highlight.set(next);
+    }
+    next
+}
+
 /// The lines `rows` take, a separated row taking two.
 fn line_count(rows: &[PopupRow]) -> usize {
     rows.len() + rows.iter().filter(|row| row.separated).count()
@@ -273,7 +306,7 @@ fn line_of(rows: &[PopupRow], index: usize) -> usize {
         + usize::from(rows.get(index).is_some_and(|row| row.separated))
 }
 
-fn first_enabled(rows: &[PopupRow], from: usize) -> Option<usize> {
+pub(crate) fn first_enabled(rows: &[PopupRow], from: usize) -> Option<usize> {
     let from = from.min(rows.len().saturating_sub(1));
     (from..rows.len())
         .chain(0..from)
@@ -329,7 +362,7 @@ fn scroll_style(cap: Option<u16>) -> Style {
 }
 
 /// A row, padded like a field so a select's options line up with it.
-fn row_style(highlighted: bool, shape: &Shape) -> Style {
+pub(crate) fn row_style(highlighted: bool, shape: &Shape) -> Style {
     let mut style = Style::new();
     style.padding(EdgeInsets::symmetric(row_padding(shape), 0));
     if highlighted {
@@ -365,10 +398,16 @@ fn row_padding(shape: &Shape) -> u16 {
 }
 
 /// A line across the list, drawn as a top border so it takes the theme's charset.
-fn separator(shape: &Shape) -> Style {
+pub(crate) fn separator(shape: &Shape) -> Style {
     let mut style = Style::new();
     style.border(Border::new(shape.border).with_sides(Sides::new(true, false, false, false)));
     style.border_color(Color::var("--border"));
+    style
+}
+
+pub(crate) fn muted() -> Style {
+    let mut style = Style::new();
+    style.color(Color::var("--muted-foreground"));
     style
 }
 

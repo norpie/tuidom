@@ -128,7 +128,7 @@ fn the_highlight_starts_on_the_selection_in_the_accent() {
     let popover = list(&mut h).unwrap();
     let doc = h.document();
     let frame = doc.get_node(popover).unwrap().children[0];
-    let list = doc.get_node(frame).unwrap().children[0];
+    let list = *doc.get_node(frame).unwrap().children.last().unwrap();
     let rows: Vec<NodeId> = doc
         .get_node(list)
         .unwrap()

@@ -10,7 +10,8 @@ mod choice;
 mod context_menu;
 mod divider;
 mod field;
-#[cfg_attr(not(test), expect(dead_code))]
+#[cfg_attr(not(test), allow(dead_code))]
+mod filtered_list;
 mod fuzzy;
 mod label;
 mod list;
