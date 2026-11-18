@@ -119,6 +119,12 @@ impl Harness {
         self.act(|rt| rt.simulate_click(x, y));
     }
 
+    /// Press and release the right button at `(x, y)`, settling after each.
+    pub fn right_click(&mut self, x: i32, y: i32) {
+        self.act(|rt| rt.simulate_mouse_down(x, y, MouseButton::Right));
+        self.act(|rt| rt.simulate_mouse_up(x, y, MouseButton::Right));
+    }
+
     /// Move the pointer to `(x, y)` with no button held.
     pub fn hover(&mut self, x: i32, y: i32) {
         self.act(|rt| rt.simulate_mouse_move(x, y));

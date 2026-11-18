@@ -108,3 +108,37 @@ fn nontrapping_dismissal_precedes_a_target_that_stops_propagation() {
     assert!(!open.get());
     assert_eq!(clicks.get(), 1);
 }
+
+#[test]
+fn trapped_popover_passes_listed_buttons_through_once_dismissed() {
+    let (open, downs) = (state(true), state(Vec::new()));
+    let mut h = Harness::new(20, 6, move || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                box {
+                    on_mouse_down: move |ev| downs.update(|all| all.push(ev.button)),
+                    text("outside"),
+                },
+                if open.get() {
+                    Popover {
+                        placement: PopoverPlacement::Cell { x: 2, y: 2 },
+                        pass_through: vec![MouseButton::Right],
+                        on_dismiss: move |_| open.set(false),
+                        box { focusable: true, text("inside") },
+                    }
+                },
+            }
+        }
+    });
+    let (x, y) = h.find_text("outside").unwrap();
+    h.click(x, y);
+    assert!(!open.get());
+    assert!(downs.get().is_empty());
+
+    open.set(true);
+    let _ = h.screen();
+    h.right_click(x, y);
+    assert!(!open.get());
+    assert_eq!(downs.get(), vec![MouseButton::Right]);
+}

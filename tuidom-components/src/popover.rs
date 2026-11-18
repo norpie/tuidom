@@ -5,7 +5,7 @@ mod tests;
 
 use tuidom::Document;
 use tuidom::NodeId;
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, MouseButton};
 use tuidom::style::{AnchorAxis, AnchorEdge, Color, PlacementTarget, Position, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, node_ref, on_cleanup, on_mount, state,
@@ -59,8 +59,10 @@ pub enum PopoverDismiss {
 /// Mount this component while it should be open. It draws through a portal and takes the nearest
 /// theme's popover palette. It traps focus by default, restoring previous focus when unmounted.
 /// Escape and a press outside call `on_dismiss`; the caller unmounts it to close. A trapping
-/// popover consumes the outside press. With `trap_focus: false`, the press also reaches its
-/// original target and focus is not moved or restored.
+/// popover consumes the outside press unless its button is in `pass_through` and `on_dismiss`
+/// unmounted the popover, in which case the press goes on to what is under the pointer. With
+/// `trap_focus: false`, every outside press reaches its original target and focus is not moved
+/// or restored.
 ///
 /// The preferred side flips when the opposite side shows more of the surface. Across that side,
 /// the surface shifts into the screen when it fits. `offset` moves the preferred placement in
@@ -72,6 +74,7 @@ pub fn Popover(
     #[prop(default = true)] trap_focus: bool,
     #[prop(default)] style: Style,
     #[prop(default)] on_dismiss: Callback<PopoverDismiss>,
+    #[prop(default)] pass_through: Vec<MouseButton>,
     #[prop(default)] on_hover_outside: Callback<(i32, i32)>,
     children: Children,
 ) -> View {
@@ -132,8 +135,13 @@ pub fn Popover(
                 trap_focus: trapped,
                 style: frame.get(),
                 on_press_outside: move |ev| {
+                    // Read first: unmounting in `on_dismiss` disposes the prop.
+                    let passes = pass_through.with(|buttons| buttons.contains(&ev.button));
                     if trapped && let Some(callback) = on_dismiss.try_get() {
                         callback.call(PopoverDismiss::PressOutside { x: ev.x, y: ev.y });
+                    }
+                    if passes {
+                        ev.pass_through();
                     }
                 },
                 on_hover_outside: move |ev| {

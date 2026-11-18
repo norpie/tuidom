@@ -164,6 +164,10 @@ root node. A select inside a light scope opens a light list over a dark screen.
 while open, and unmount it in `on_dismiss` after Escape or a press outside. It traps focus by
 default, returning focus to where it was on close and consuming an outside press. With
 `trap_focus: false`, it leaves focus alone and the outside press reaches its original target.
+A trapping popover can let some outside presses through instead: with
+`pass_through: vec![MouseButton::Right]`, a right press that dismisses it goes on to what is under
+the pointer, so a right press elsewhere can open another context menu there. That needs
+`on_dismiss` to unmount the popover, since a press on content that is still inert is consumed.
 `Menu` and `Select` use it for their lists; `Tooltip` shares its placement and theme handling
 without taking focus or dismissing on a press.
 
