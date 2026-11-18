@@ -7,6 +7,7 @@
 mod button;
 mod checkbox;
 mod choice;
+mod context_menu;
 mod divider;
 mod field;
 mod label;
@@ -39,6 +40,7 @@ mod tree;
 
 pub use button::{Button, ButtonProps, ButtonVariant};
 pub use checkbox::{Checkbox, CheckboxProps};
+pub use context_menu::{ContextMenu, ContextMenuProps};
 pub use divider::{Divider, DividerProps, Orientation};
 pub use label::{Label, LabelProps, LabelTone};
 pub use list::{List, ListProps};
