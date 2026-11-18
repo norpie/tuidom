@@ -2,34 +2,38 @@
 //!
 //! Tab / Shift-Tab   — move focus (hovering focuses too)
 //! Left / Right      — switch sections while the tab strip is focused
-//! Enter / Space     — press a button, toggle a checkbox, open or pick in a select or menu
+//! Enter / Space     — press a button, toggle a checkbox, open or pick in a select, combobox or menu
+//! Typing            — filter a combobox's options or the command palette's commands
 //! Arrows            — move a radio selection, a slider, a list's highlight, or a split
 //! PageUp / PageDown, Home / End — move through a list, tree, or table
 //! Left / Right      — collapse or expand a tree node while the tree is focused
 //! Left / Right      — scroll the table a column at a time while it is focused
 //! Mouse drag        — move the split's divider
 //! Right press       — open the context menu in Navigation
+//! Ctrl-P            — open the command palette
 //! Click a toast     — dismiss it
 //! Click a field's label — focus the field
 //! t                 — switch between the dark and light themes (outside a text field)
 //! q                 — quit (outside a text field)
 
 use std::collections::HashSet;
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
-    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, ContextMenu,
-    ContextMenuProps, Divider, DividerProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
-    List, ListProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal,
-    ModalProps, Orientation, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup,
-    RadioGroupProps, Scrollable, ScrollableProps, Select, SelectProps, Side, Slider, SliderProps,
-    Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs,
-    TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip,
-    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Combobox, ComboboxProps,
+    CommandPalette, CommandPaletteProps, ContextMenu, ContextMenuProps, Divider, DividerProps,
+    KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, Menu, MenuBar,
+    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
+    PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
+    ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
+    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput,
+    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
+    TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
-    App, Children, Signal, View, component, fragment, state, text, use_document, view,
+    App, Callback, Children, Signal, View, component, effect, fragment, state, text, use_document,
+    view,
 };
 
 fn screen() -> Style {
@@ -154,6 +158,53 @@ fn plans() -> Vec<String> {
     ["Free", "Pro", "Team"].map(String::from).to_vec()
 }
 
+fn languages() -> Vec<String> {
+    [
+        "Ada",
+        "C",
+        "C#",
+        "C++",
+        "Clojure",
+        "COBOL",
+        "Dart",
+        "Elixir",
+        "Erlang",
+        "F#",
+        "Fortran",
+        "Go",
+        "Haskell",
+        "Java",
+        "JavaScript",
+        "Julia",
+        "Kotlin",
+        "Lua",
+        "OCaml",
+        "Perl",
+        "PHP",
+        "Python",
+        "Ruby",
+        "Rust",
+        "Scala",
+        "Swift",
+        "TypeScript",
+        "Zig",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+/// "Go to" each section, then theme, modal and quit.
+fn palette_commands() -> Vec<MenuItem> {
+    let mut commands: Vec<MenuItem> = sections()
+        .into_iter()
+        .map(|section| MenuItem::new(format!("Go to {section}")))
+        .collect();
+    commands.push(MenuItem::new("Switch theme").hint("t").separated());
+    commands.push(MenuItem::new("Open modal"));
+    commands.push(MenuItem::new("Quit").hint("q").separated());
+    commands
+}
+
 fn sizes() -> Vec<String> {
     ["Small", "Medium", "Large", "Extra large"]
         .map(String::from)
@@ -228,6 +279,7 @@ struct Fields {
     subscribe: Signal<bool>,
     plan: Signal<usize>,
     size: Signal<usize>,
+    language: Signal<Option<usize>>,
     volume: Signal<f64>,
 }
 
@@ -238,6 +290,7 @@ fn inputs(fields: Fields) -> View {
         subscribe,
         plan,
         size,
+        language,
         volume,
     } = fields;
     let summary = move || {
@@ -245,8 +298,11 @@ fn inputs(fields: Fields) -> View {
             name if name.is_empty() => "No name".to_string(),
             name => name,
         };
+        let language = language
+            .get()
+            .map_or_else(|| "no language".to_string(), |i| languages()[i].clone());
         format!(
-            "{name} · {}-character password · {} · {} plan · {} · volume {}",
+            "{name} · {}-character password · {} · {} plan · {} · {language} · volume {}",
             password.get().chars().count(),
             if subscribe.get() {
                 "subscribed"
@@ -291,7 +347,16 @@ fn inputs(fields: Fields) -> View {
                     title: "Radio group".to_string(),
                     RadioGroup { options: plans(), selected: plan },
                 },
-                Select { options: sizes(), selected: size, label: "Size".to_string() },
+                box {
+                    style: form(20),
+                    Select { options: sizes(), selected: size, label: "Size".to_string() },
+                    Combobox {
+                        options: languages(),
+                        selected: language,
+                        label: "Language".to_string(),
+                        placeholder: "Pick a language".to_string(),
+                    },
+                },
             },
             Group {
                 title: "Slider".to_string(),
@@ -302,7 +367,7 @@ fn inputs(fields: Fields) -> View {
     }
 }
 
-fn containers(ratio: Signal<f64>, modal: Signal<bool>) -> View {
+fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) -> View {
     view! {
         box {
             style: section(),
@@ -336,10 +401,16 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>) -> View {
                                 },
                             },
                             box {
+                                style: row(),
                                 Button {
                                     label: "Open modal".to_string(),
                                     variant: ButtonVariant::Secondary,
                                     on_press: move |_| modal.set(true),
+                                },
+                                Button {
+                                    label: "Open command palette".to_string(),
+                                    variant: ButtonVariant::Secondary,
+                                    on_press: move |_| palette.set(true),
                                 },
                             },
                         },
@@ -698,11 +769,13 @@ fn showcase() -> View {
         subscribe: state(true),
         plan: state(0),
         size: state(1),
+        language: state(None),
         volume: state(40.0),
     };
     let ratio = state(0.4);
     let progress = state(60.0);
     let modal = state(false);
+    let palette = state(false);
     let chosen = state(String::from("nothing yet"));
     let data_state = Data {
         item: state(0),
@@ -714,21 +787,44 @@ fn showcase() -> View {
 
     let doc = use_document().expect("an App body has a document");
     let quit = doc.clone();
+    let switch_theme = move || {
+        let next = !dark.get();
+        dark.set(next);
+        theme.set(if next { Theme::dark() } else { Theme::light() });
+    };
     doc.on_key_press(doc.root(), move |key| {
+        if key.code == KeyCode::Char('p') && key.modifiers == KeyModifiers::CONTROL {
+            palette.set(true);
+            return;
+        }
         if key.edits_input() {
             return;
         }
         match key.code {
-            KeyCode::Char('t') => {
-                let next = !dark.get();
-                dark.set(next);
-                theme.set(if next { Theme::dark() } else { Theme::light() });
-            }
+            KeyCode::Char('t') => switch_theme(),
             KeyCode::Char('q') => quit.quit(),
             _ => {}
         }
     })
     .expect("registering the key handler");
+    let quitting = state(false);
+    effect(move || {
+        if quitting.get() {
+            doc.quit();
+        }
+    });
+    let run_command = move |index: usize| {
+        let sections = sections().len();
+        match index.checked_sub(sections) {
+            None => tab.set(index),
+            Some(0) => switch_theme(),
+            Some(1) => {
+                tab.set(2);
+                modal.set(true);
+            }
+            Some(_) => quitting.set(true),
+        }
+    };
 
     view! {
         Toaster {
@@ -751,7 +847,7 @@ fn showcase() -> View {
                         match tab.get() {
                             0 => { buttons(last) },
                             1 => { inputs(fields) },
-                            2 => { containers(ratio, modal) },
+                            2 => { containers(ratio, modal, palette) },
                             3 => Feedback { progress: progress },
                             4 => { navigation(chosen) },
                             5 => { data(data_state) },
@@ -764,9 +860,16 @@ fn showcase() -> View {
                         view! { KeyHint { key: "tab".to_string(), label: "focus".to_string() } },
                         view! { KeyHint { key: "←/→".to_string(), label: "sections".to_string() } },
                         view! { KeyHint { key: "t".to_string(), label: "theme".to_string() } },
+                        view! { KeyHint { key: "ctrl-p".to_string(), label: "commands".to_string() } },
                         view! { KeyHint { key: "q".to_string(), label: "quit".to_string() } },
                     ]),
                     right: view! { text(if dark.get() { "dark theme" } else { "light theme" }) },
+                },
+                CommandPalette {
+                    open: palette,
+                    commands: palette_commands(),
+                    placeholder: "Type a command".to_string(),
+                    on_select: Callback::new(run_command),
                 },
             }
         }

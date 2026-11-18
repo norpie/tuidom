@@ -7,25 +7,28 @@
 //! Enter             — open the highlighted task in Details
 //! Right press, Shift-F10 — open, finish or delete a task from its row
 //! Mouse drag        — move the divider between the projects and the tasks
+//! Ctrl-P            — the command palette: tasks, projects to show, keys, quit
 //! n                 — new task (outside a text field)
 //! ?                 — the key list (outside a text field)
 //! q                 — quit (outside a text field)
 
 use std::collections::HashSet;
 use std::iter;
-use tuidom::event::KeyCode;
+use tuidom::Document;
+use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Style};
 use tuidom_components::{
-    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, ContextMenu,
-    ContextMenuProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone, MenuBar, MenuBarMenu,
-    MenuBarProps, MenuItem, Modal, ModalProps, Panel, PanelProps, ProgressBar, ProgressBarProps,
-    RadioGroup, RadioGroupProps, Select, SelectProps, Side, Split, SplitProps, StatusBar,
-    StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput, TextInputProps, Theme, Toast,
-    Toaster, ToasterHandle, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
-    install_theme, use_toaster,
+    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, CommandPalette,
+    CommandPaletteProps, ContextMenu, ContextMenuProps, KeyHint, KeyHintProps, Label, LabelProps,
+    LabelTone, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, Modal, ModalProps, Panel, PanelProps,
+    ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Select, SelectProps, Side, Split,
+    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput,
+    TextInputProps, Theme, Toast, Toaster, ToasterHandle, ToasterProps, Tone, Tooltip,
+    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 use tuidom_ui::{
-    App, Derived, Signal, View, component, derived, effect, fragment, state, use_document, view,
+    App, Callback, Derived, Signal, View, component, derived, effect, fragment, state,
+    use_document, view,
 };
 
 const GROUPS: [(&str, &[&str]); 3] = [
@@ -226,6 +229,7 @@ struct Tracker {
     draft: Form,
     creating: Signal<bool>,
     help: Signal<bool>,
+    palette: Signal<bool>,
     ratio: Signal<f64>,
     toaster: Option<ToasterHandle>,
 }
@@ -269,6 +273,7 @@ impl Tracker {
             draft: Form::new(),
             creating: state(false),
             help: state(false),
+            palette: state(false),
             ratio: state(0.22),
             toaster,
         }
@@ -482,6 +487,34 @@ fn row_items(task: Option<Task>) -> Vec<MenuItem> {
     ]
 }
 
+/// Every scope the tree can select, all projects first, then each group and its projects.
+fn scopes() -> Vec<Option<String>> {
+    iter::once(None)
+        .chain(GROUPS.iter().flat_map(|(group, projects)| {
+            iter::once(Some(slug(group))).chain(projects.iter().map(|p| Some(project_id(group, p))))
+        }))
+        .collect()
+}
+
+/// The palette's commands: the task actions, a "Show" for each scope, then keys and quit.
+fn palette_commands(editing: bool) -> Vec<MenuItem> {
+    let mut commands = vec![MenuItem::new("New task").hint("n")];
+    commands.extend(task_items(editing).into_iter().map(|item| {
+        let label = format!("{} task", item.label);
+        MenuItem { label, ..item }
+    }));
+    for (i, scope) in scopes().iter().enumerate() {
+        let item = MenuItem::new(format!(
+            "Show {}",
+            name_of(&scope.clone().unwrap_or_default())
+        ));
+        commands.push(if i == 0 { item.separated() } else { item });
+    }
+    commands.push(MenuItem::new("Keys").hint("?").separated());
+    commands.push(MenuItem::new("Quit").hint("q"));
+    commands
+}
+
 fn help_items() -> Vec<MenuItem> {
     vec![MenuItem::new("Keys").hint("?")]
 }
@@ -626,6 +659,7 @@ fn help_modal(app: Tracker) -> View {
         "Enter             open the highlighted task",
         "Right press       task actions, or Shift-F10",
         "n                 new task",
+        "Ctrl-P            the command palette",
         "q                 quit",
     ];
     view! {
@@ -636,6 +670,34 @@ fn help_modal(app: Tracker) -> View {
                 Label { text: line.to_string() }
             },
             Button { label: "Close".to_string(), on_press: move |_| app.help.set(false) },
+        }
+    }
+}
+
+fn command_palette(app: Tracker, doc: Document) -> View {
+    let scopes = scopes();
+    let first_scope = 3;
+    let run = move |index: usize| match index {
+        0 => app.start_new(),
+        1 => app.save(),
+        2 => {
+            if let Some(id) = app.editing.get() {
+                app.delete(id);
+            }
+        }
+        i if i < first_scope + scopes.len() => {
+            app.scope.set(scopes[i - first_scope].clone());
+            app.tab.set(0);
+        }
+        i if i == first_scope + scopes.len() => app.help.set(true),
+        _ => doc.quit(),
+    };
+    view! {
+        CommandPalette {
+            open: app.palette,
+            commands: palette_commands(app.editing.get().is_some()),
+            placeholder: "Type a command".to_string(),
+            on_select: Callback::new(run),
         }
     }
 }
@@ -679,7 +741,14 @@ fn Screen() -> View {
     let doc = use_document().expect("a component body has a document");
     let keys = doc.clone();
     doc.on_key_press(doc.root(), move |key| {
-        if key.edits_input() || app.creating.get() || app.help.get() {
+        if app.creating.get() || app.help.get() {
+            return;
+        }
+        if key.code == KeyCode::Char('p') && key.modifiers == KeyModifiers::CONTROL {
+            app.palette.set(true);
+            return;
+        }
+        if key.edits_input() {
             return;
         }
         match key.code {
@@ -749,6 +818,7 @@ fn Screen() -> View {
             StatusLine { progress: app.progress },
             { new_task_modal(app) },
             { help_modal(app) },
+            { command_palette(app, doc.clone()) },
         }
     }
 }
@@ -817,5 +887,19 @@ mod tests {
         h.click_text("Mark done");
         assert!(h.row(y).contains("Done"));
         assert!(!h.row(y).contains("Todo"));
+    }
+
+    #[test]
+    fn the_command_palette_shows_another_project() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        assert!(h.find_text("Design › Docs").is_none());
+
+        h.press_with(KeyCode::Char('p'), KeyModifiers::CONTROL);
+        h.type_text("docs");
+        h.press(KeyCode::Enter);
+        assert!(h.find_text("Design › Docs ·").is_some());
     }
 }

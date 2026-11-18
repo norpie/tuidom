@@ -147,4 +147,3 @@ fn reopening_starts_with_an_empty_query() {
     assert_eq!(query(&mut h), "");
     assert!(h.find_text("Open file").is_some());
 }
-
