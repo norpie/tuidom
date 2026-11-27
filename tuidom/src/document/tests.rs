@@ -14,7 +14,7 @@ use crate::event::{
 };
 use crate::headless::{HeadlessRuntime, ScreenCell, ScreenColor, ScreenImageCell};
 use crate::image::{ImageData, ImageDrawing, ImageFit, ImageProtocol};
-use crate::node::{LayoutRect, NodeKindView, NodeLayout};
+use crate::node::{LayoutRect, NodeKindView, NodeLayout, ScrollOffset};
 use crate::paint_order::paint_order;
 use crate::performance::{PerformanceDetail, count_allocations};
 use crate::render::grid::ClipRect;
@@ -1820,8 +1820,6 @@ fn create_input_node_is_focusable_by_default() {
             selection: None,
             multiline: false,
             mask: None,
-            scroll_x: 0,
-            scroll_y: 0,
             cursor_at_row_end: false,
         } if value == "hello"
     ));
@@ -10800,10 +10798,7 @@ fn a_wrapping_input_paints_its_rows_and_places_the_cursor_on_them() {
     runtime.render().unwrap();
     // A full last row leaves the cursor on its last column, and nothing scrolls sideways.
     assert_eq!(cursor_cell(&mut runtime), (9, 1));
-    assert!(matches!(
-        doc.get_node(input).unwrap().kind,
-        NodeKindView::Input { scroll_x: 0, .. }
-    ));
+    assert_eq!(doc.scroll_offset(input).x, 0);
 }
 
 #[test]
@@ -10921,4 +10916,63 @@ fn a_single_line_input_ignores_text_wrap() {
     runtime.render().unwrap();
     assert_eq!(row_text(&runtime, 0, 10), "one two th");
     assert_eq!(row_text(&runtime, 1, 10), "          ");
+}
+
+/// A focused multiline input two rows tall, at the top left of a ten-by-four screen.
+fn two_row_input(value: &str) -> (HeadlessRuntime, NodeId) {
+    let doc = Document::new().unwrap();
+    doc.update_style(doc.root(), |style| {
+        style.align_items(AlignItems::FlexStart);
+    })
+    .unwrap();
+    let input = doc.create_input(value).unwrap();
+    doc.append_child(doc.root(), input).unwrap();
+    doc.set_input_multiline(input, true).unwrap();
+    let mut style = Style::new();
+    style.width(Length::Cells(6));
+    style.height(Length::Cells(2));
+    doc.set_style(input, &style).unwrap();
+    doc.focus(input).unwrap();
+    let mut runtime = HeadlessRuntime::new(doc, 10, 4);
+    runtime.render().unwrap();
+    (runtime, input)
+}
+
+#[test]
+fn an_input_following_its_cursor_reports_the_scroll() {
+    let (mut runtime, input) = two_row_input("a\nb");
+    let doc = runtime.document().clone();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    doc.on_scroll(input, move |event| {
+        sink.lock().unwrap().push((event.x, event.y))
+    })
+    .unwrap();
+
+    // Both keys land before any layout, so the second row has to scroll in on content the
+    // last layout never saw.
+    runtime.simulate_key(KeyCode::Enter);
+    runtime.simulate_text("c");
+    assert_eq!(doc.scroll_offset(input), ScrollOffset { x: 0, y: 1 });
+    assert_eq!(*seen.lock().unwrap(), [(0, 1)]);
+
+    runtime.render().unwrap();
+    assert_eq!(row_text(&runtime, 0, 6), "b     ");
+    assert_eq!(row_text(&runtime, 1, 6), "c     ");
+    assert_eq!(doc.scroll_offset(input), ScrollOffset { x: 0, y: 1 });
+}
+
+#[test]
+fn an_unfocused_inputs_scroll_clamps_when_its_content_shrinks() {
+    let (mut runtime, input) = two_row_input("a\nb\nc\nd");
+    let doc = runtime.document().clone();
+    doc.set_input_cursor(input, 7).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(doc.scroll_offset(input), ScrollOffset { x: 0, y: 2 });
+
+    doc.blur();
+    doc.set_input_value(input, "a\nb\nc").unwrap();
+    runtime.render().unwrap();
+    assert_eq!(doc.scroll_offset(input), ScrollOffset { x: 0, y: 1 });
+    assert_eq!(row_text(&runtime, 0, 6), "b     ");
 }

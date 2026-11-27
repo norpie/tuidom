@@ -8,7 +8,7 @@ use crate::document::selection::{display_to_value_offset, value_to_display_offse
 use crate::error::{Result, TuidomError};
 use crate::event::{InputEvent, KeyCode, KeyModifiers};
 use crate::id::NodeId;
-use crate::node::{InputState, NodeKind, input_display_content};
+use crate::node::{InputState, NodeKind, ScrollOffset, input_display_content};
 use crate::text::{Row, VisualLine, input_lines, row_at, rows};
 
 impl Document {
@@ -409,13 +409,19 @@ impl Document {
         }
         let wrap = resolved.wrap_width(content.width);
 
-        let mut data = self
-            .inner
-            .nodes
-            .get_mut(&node)
-            .ok_or(TuidomError::NodeNotFound { id: node })?;
-        let state = input_state_mut(&mut data.kind, node)?;
-        keep_cursor_visible(state, content.width, content.height, wrap);
+        let current = self.scroll_offset(node);
+        let target = {
+            let data = self
+                .inner
+                .nodes
+                .get(&node)
+                .ok_or(TuidomError::NodeNotFound { id: node })?;
+            let state = input_state(&data.kind, node)?;
+            cursor_scroll(state, current, content.width, content.height, wrap)
+        };
+        // Not clamped to the last layout's range: an edit can grow the content before the
+        // next layout publishes it, and the new row has to come into view now.
+        self.store_scroll_offset(node, target, &resolved);
         Ok(())
     }
 }
@@ -783,36 +789,68 @@ fn delete_selection_or_next_grapheme(state: &mut InputState) -> bool {
     true
 }
 
-fn keep_cursor_visible(state: &mut InputState, width: u16, height: u16, wrap: Option<u16>) {
+/// The scroll offset nearest `current` that shows the cursor in a content box `width` by
+/// `height`.
+fn cursor_scroll(
+    state: &InputState,
+    current: ScrollOffset,
+    width: u16,
+    height: u16,
+    wrap: Option<u16>,
+) -> ScrollOffset {
     let wrap = wrap.filter(|_| state.multiline);
     let position =
         input_cursor_position(&state.content, state.cursor, CursorLayout::of(state, wrap));
-
-    if wrap.is_some() {
-        state.scroll_x = 0;
-    } else if position.x < state.scroll_x {
-        state.scroll_x = position.x;
+    let cursor_right = position.x.saturating_add(u16::from(position.width));
+    let x = if wrap.is_some() {
+        0
+    } else if position.x < current.x {
+        position.x
+    } else if cursor_right > current.x.saturating_add(width) {
+        cursor_right.saturating_sub(width)
     } else {
-        let right = state.scroll_x.saturating_add(width);
-        let cursor_right = position.x.saturating_add(u16::from(position.width));
-        if cursor_right > right {
-            state.scroll_x = cursor_right.saturating_sub(width);
-        }
-    }
-
-    if state.multiline {
-        if position.y < state.scroll_y {
-            state.scroll_y = position.y;
-        } else {
-            let bottom = state.scroll_y.saturating_add(height);
-            let cursor_bottom = position.y.saturating_add(1);
-            if cursor_bottom > bottom {
-                state.scroll_y = cursor_bottom.saturating_sub(height);
-            }
-        }
+        current.x
+    };
+    let y = if !state.multiline {
+        0
+    } else if position.y < current.y {
+        position.y
+    } else if position.y >= current.y.saturating_add(height) {
+        position.y.saturating_add(1).saturating_sub(height)
     } else {
-        state.scroll_y = 0;
-    }
+        current.y
+    };
+    ScrollOffset { x, y }
+}
+
+/// How far an Input's display `content` can scroll in a content box `width` by `height`,
+/// wrapping at `wrap`. The horizontal range has room for the cursor past a line's end.
+pub(crate) fn input_scroll_range(
+    content: &str,
+    single_line: bool,
+    wrap: Option<u16>,
+    width: u16,
+    height: u16,
+) -> (u16, u16) {
+    let (widest, count) = rows(input_lines(content), wrap).fold((0, 0), |(widest, count), row| {
+        let line = VisualLine::new(row.text);
+        (widest.max(line.column_of(row.text.len())), count + 1)
+    });
+    let x = if wrap.is_some() {
+        0
+    } else {
+        u16::try_from(widest.saturating_add(1))
+            .unwrap_or(u16::MAX)
+            .saturating_sub(width)
+    };
+    let y = if single_line {
+        0
+    } else {
+        u16::try_from(count)
+            .unwrap_or(u16::MAX)
+            .saturating_sub(height)
+    };
+    (x, y)
 }
 
 /// Where an Input's cursor is drawn in its display content, before the input scrolls: the

@@ -30,6 +30,9 @@ pub(crate) struct PaintEntry {
     /// subtree, so the bar overlays the content it scrolls but stays under anything that
     /// paints over the container later. Hit-testing a strip resolves to the container.
     pub scrollbar: Option<ScrollbarPaint>,
+    /// The node's own scroll offset, which an Input paints its content by. Zero for every
+    /// other kind, whose scrolling moves its children instead.
+    pub scroll: ScrollOffset,
 }
 
 /// Geometry of one scrollbar strip, computed against the container's viewport.
@@ -260,6 +263,10 @@ impl Walk<'_> {
         let mut painted = None;
         if !culled && let Some(kind) = doc.kind_view(node_id, self.now) {
             painted = Some(entries.len());
+            let scroll = match kind {
+                NodeKindView::Input { .. } => doc.scroll_offset(node_id),
+                _ => ScrollOffset::default(),
+            };
             entries.push(PaintEntry {
                 id: node_id,
                 kind,
@@ -268,6 +275,7 @@ impl Walk<'_> {
                 opacity,
                 clip,
                 scrollbar: None,
+                scroll,
             });
         }
 
@@ -412,6 +420,7 @@ fn strip_entry(entry: &PaintEntry, layout: LayoutRect, bar: ScrollbarPaint) -> P
         opacity: entry.opacity,
         clip: entry.clip,
         scrollbar: Some(bar),
+        scroll: ScrollOffset::default(),
     }
 }
 

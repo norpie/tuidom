@@ -12,7 +12,7 @@ use crate::document::input::clamp_to_grapheme_boundary;
 use crate::event::{KeyCode, KeyModifiers, SelectionChangeEvent};
 use crate::id::NodeId;
 use crate::lock;
-use crate::node::{NodeKind, NodeKindView, input_display_content};
+use crate::node::{NodeKind, NodeKindView, ScrollOffset, input_display_content};
 use crate::paint_order::{PaintEntry, entry_at, paint_order};
 use crate::text::{Row, VisualLine, input_lines, lines, row_at, rows};
 
@@ -552,19 +552,17 @@ impl Document {
     /// outside the input clamp to its nearest visible line and column. Also says whether the
     /// offset is at the end of a wrapped row, which a cell past that row's last glyph is.
     fn input_offset_at(&self, node: NodeId, x: i32, y: i32) -> Option<(usize, bool)> {
-        let (value, multiline, mask, scroll_x, scroll_y) = {
+        let (value, multiline, mask) = {
             let data = self.inner.nodes.get(&node)?;
             let NodeKind::Input { state } = &data.kind else {
                 return None;
             };
-            (
-                state.content.clone(),
-                state.multiline,
-                state.mask,
-                state.scroll_x,
-                state.scroll_y,
-            )
+            (state.content.clone(), state.multiline, state.mask)
         };
+        let ScrollOffset {
+            x: scroll_x,
+            y: scroll_y,
+        } = self.scroll_offset(node);
 
         let resolved = self.resolved_style(node).ok()?;
         let rect = lock::rw_read(&self.inner.layout_snapshot)

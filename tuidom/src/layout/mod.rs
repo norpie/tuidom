@@ -14,6 +14,7 @@ use taffy::prelude::*;
 use unicode_width::UnicodeWidthStr;
 
 use crate::document::Document;
+use crate::document::input::input_scroll_range;
 use crate::error::{Result, TuidomError};
 use crate::id::NodeId;
 use crate::image::{ASSUMED_CELL_PIXELS, intrinsic_cells};
@@ -306,6 +307,46 @@ impl LayoutEngine {
 
         let absolute_x = parent_x + layout.location.x;
         let absolute_y = parent_y + layout.location.y;
+        // How far content extends beyond the box, from the same taffy pass as the rect.
+        // Published unconditionally — whether an axis is *scrollable* is the overflow
+        // style's call, made where offsets are clamped.
+        let (max_scroll_x, max_scroll_y) = match self.taffy.get_node_context(taffy_id) {
+            // taffy measures a leaf within its own box, so an Input's overhang comes from
+            // its rows instead.
+            Some(MeasureContext::Text {
+                content,
+                wrap,
+                single_line,
+                input: true,
+            }) => {
+                let content_box = |size: f32, insets: [f32; 4]| {
+                    rounded_taffy_size_to_u16(size - insets.iter().sum::<f32>())
+                };
+                let width = content_box(
+                    layout.size.width,
+                    [
+                        layout.padding.left,
+                        layout.padding.right,
+                        layout.border.left,
+                        layout.border.right,
+                    ],
+                );
+                let height = content_box(
+                    layout.size.height,
+                    [
+                        layout.padding.top,
+                        layout.padding.bottom,
+                        layout.border.top,
+                        layout.border.bottom,
+                    ],
+                );
+                input_scroll_range(content, *single_line, wrap.then_some(width), width, height)
+            }
+            _ => (
+                rounded_taffy_size_to_u16(layout.scroll_width()),
+                rounded_taffy_size_to_u16(layout.scroll_height()),
+            ),
+        };
         out.push((
             node_id,
             NodeLayout {
@@ -315,11 +356,8 @@ impl LayoutEngine {
                     width: rounded_taffy_size_to_u16(layout.size.width),
                     height: rounded_taffy_size_to_u16(layout.size.height),
                 },
-                // How far content extends beyond the box, from the same taffy pass as the
-                // rect. Published unconditionally — whether an axis is *scrollable* is the
-                // overflow style's call, made where offsets are clamped.
-                max_scroll_x: rounded_taffy_size_to_u16(layout.scroll_width()),
-                max_scroll_y: rounded_taffy_size_to_u16(layout.scroll_height()),
+                max_scroll_x,
+                max_scroll_y,
             },
         ));
 
@@ -374,6 +412,7 @@ enum MeasureContext {
         content: Arc<str>,
         wrap: bool,
         single_line: bool,
+        input: bool,
     },
     /// Frame-cycling content: measured on the largest frame, so cycling never
     /// reflows the layout around it.
@@ -391,11 +430,13 @@ fn measure_context_for(kind: &NodeKind, resolved: &ResolvedStyle) -> Option<Meas
             content: content.clone(),
             wrap: wraps(resolved),
             single_line: false,
+            input: false,
         }),
         NodeKind::Input { state } => Some(MeasureContext::Text {
             content: state.display_content().into(),
             wrap: state.multiline && wraps(resolved),
             single_line: !state.multiline,
+            input: true,
         }),
         NodeKind::Frames { frames, .. } => Some(MeasureContext::Frames {
             frames: frames.clone(),

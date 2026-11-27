@@ -6,6 +6,7 @@ use crate::event::{KeyCode, KeyModifiers, ScrollEvent, ScrollKeys, WheelAxis, Wh
 use crate::id::NodeId;
 use crate::lock;
 use crate::node::ScrollOffset;
+use crate::style::resolution::ResolvedStyle;
 use crate::style::{Overflow, ScrollbarShow};
 
 /// What `WhenScrolling` bars need from the render loop right now.
@@ -110,11 +111,21 @@ impl Document {
             x: x.min(max_x),
             y: y.min(max_y),
         };
+        self.store_scroll_offset(node, clamped, &resolved);
+        Ok(())
+    }
 
+    /// Set a node's scroll offset as given, already clamped, and report the change.
+    pub(crate) fn store_scroll_offset(
+        &self,
+        node: NodeId,
+        clamped: ScrollOffset,
+        resolved: &ResolvedStyle,
+    ) {
         let mut offsets = lock::mutex(&self.inner.scroll_offsets);
         let current = offsets.get(&node).copied().unwrap_or_default();
         if clamped == current {
-            return Ok(());
+            return;
         }
         if clamped == ScrollOffset::default() {
             offsets.remove(&node);
@@ -130,7 +141,6 @@ impl Document {
         self.request_frame();
         let mut event = ScrollEvent::new(clamped.x, clamped.y);
         self.dispatch_scroll_to(node, &mut event);
-        Ok(())
     }
 
     /// Scroll a node by a relative amount, clamped to its scrollable range.

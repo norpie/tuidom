@@ -150,10 +150,6 @@ pub(crate) struct InputState {
     pub multiline: bool,
     /// Optional display mask for password-like fields.
     pub mask: Option<char>,
-    /// Horizontal scroll offset in terminal cells.
-    pub scroll_x: u16,
-    /// Vertical scroll offset in terminal rows.
-    pub scroll_y: u16,
     /// Display column a run of vertical motion is trying to hold, in terminal cells.
     ///
     /// Set by the first vertical motion and cleared by anything else. Without it, moving
@@ -178,8 +174,6 @@ impl InputState {
             selection_anchor: None,
             multiline: false,
             mask: None,
-            scroll_x: 0,
-            scroll_y: 0,
             goal_column: None,
             cursor_at_row_end: false,
         }
@@ -418,10 +412,6 @@ pub enum NodeKindView {
         multiline: bool,
         /// Optional display mask for password-like fields.
         mask: Option<char>,
-        /// Horizontal scroll offset in terminal cells.
-        scroll_x: u16,
-        /// Vertical scroll offset in terminal rows.
-        scroll_y: u16,
         /// Whether a cursor where a wrapped row ends is drawn at the end of that row rather
         /// than the start of the next.
         cursor_at_row_end: bool,
@@ -466,8 +456,6 @@ impl NodeKind {
                 selection: state.selection.clone(),
                 multiline: state.multiline,
                 mask: state.mask,
-                scroll_x: state.scroll_x,
-                scroll_y: state.scroll_y,
                 cursor_at_row_end: state.cursor_at_row_end,
             },
             NodeKind::Frames {

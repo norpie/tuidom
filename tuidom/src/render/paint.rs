@@ -320,8 +320,6 @@ fn paint_entry(
             selection,
             multiline,
             mask,
-            scroll_x,
-            scroll_y,
             cursor_at_row_end,
         } => {
             let input_format_start = profile.enabled.then(Instant::now);
@@ -329,7 +327,7 @@ fn paint_entry(
             if let Some(start) = input_format_start {
                 profile.input_format_time += start.elapsed();
             }
-            let scroll = (*scroll_x, *scroll_y);
+            let scroll = (node.scroll.x, node.scroll.y);
             paint_text(grid, node, fg_rgb, alpha, &content, scroll, profile);
             // The selection highlight is gated on focus like the cursor: an input's
             // selection is editing state, meaningful while the input is being edited.
@@ -352,8 +350,8 @@ fn paint_entry(
                             wrap: wraps(node).then_some(content_width(node)),
                             at_row_end: *cursor_at_row_end,
                         },
-                        scroll_x: *scroll_x,
-                        scroll_y: *scroll_y,
+                        scroll_x: node.scroll.x,
+                        scroll_y: node.scroll.y,
                     },
                     fg_rgb,
                 )
@@ -783,12 +781,7 @@ fn paint_input_selection(
         .selection_bg
         .map(|c| resolve_rgb(rgb_cache, c, profile));
 
-    let (scroll_x, scroll_y) = match &node.kind {
-        NodeKindView::Input {
-            scroll_x, scroll_y, ..
-        } => (i32::from(*scroll_x), i32::from(*scroll_y)),
-        _ => (0, 0),
-    };
+    let (scroll_x, scroll_y) = (i32::from(node.scroll.x), i32::from(node.scroll.y));
 
     let wrap = wraps(node).then_some(rect.width);
     for (index, line) in rows(input_lines(display), wrap).enumerate() {
