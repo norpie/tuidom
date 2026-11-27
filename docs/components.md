@@ -244,6 +244,7 @@ component.
 
 ```rust
 let name = state(String::new());
+let submitted = state(false);
 let subscribe = state(true);
 let plan = state(0_usize);
 let size = state(1_usize);
@@ -256,6 +257,11 @@ view! {
             value: name,
             label: "Name".to_string(),
             placeholder: "Ada Lovelace".to_string(),
+            error: if submitted.get() && name.get().is_empty() {
+                "Required".to_string()
+            } else {
+                String::new()
+            },
         },
         Checkbox { checked: subscribe, label: "Subscribe".to_string() },
         RadioGroup { options: plans(), selected: plan },
@@ -283,10 +289,19 @@ its words, then the query unbroken anywhere, then its letters in order. Case and
 ignored. Escape or a press outside closes it without changing the selection, so the value is
 always one of the options.
 
-`TextInput`, `Select` and `Combobox` take an optional `label`, drawn in bold on the row above the field and
-muted while it is disabled. A click on the label focuses the field. Left empty, which is the
-default, there is no label row and the field is mounted on its own, so a field without one lays
-out exactly as before.
+`TextInput`, `Select` and `Combobox` take an optional `label`, drawn in bold on the row above the
+field and muted while it is disabled. A click on the label focuses the field. Below the field
+they take a `description` in `--muted-foreground` and an `error` in `--destructive`, which takes
+the description's place while it is set, so a field with a description does not grow when it
+turns invalid. An error also marks the field's edge in `--destructive`, or tints a flat field's
+fill toward it, though a focus ring still shows on a focused field. Each of the three is left out
+while empty, and a message longer than the field's row is cut rather than widening it.
+
+The field never decides it is invalid: the caller derives `error` from its own signals, as in the
+example above, which shows it only after a first submit. Since the field is always mounted in
+the same column box, an error appearing or going while the user types leaves the field, its
+focus and its cursor alone. Layout properties in `style` apply to the field inside that box, and
+the field grows to fill the box when its container stretches it.
 
 ### Containers
 

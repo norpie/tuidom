@@ -641,6 +641,7 @@ What stays true here regardless of the macro:
 - [x] Inputs: `TextInput`, `Checkbox`, `RadioGroup`, `Select`, `Combobox`, `Slider`
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] Popup lists scroll past a row limit, eight in a select or combobox
+  - [x] Labels, descriptions and error text on `TextInput`, `Select` and `Combobox`
 - [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `CommandPalette`, `Scrollable`
 - [x] Feedback: `Spinner`, `ProgressBar`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `ContextMenu`;

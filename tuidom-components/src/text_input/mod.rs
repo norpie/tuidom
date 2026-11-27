@@ -13,14 +13,15 @@ use crate::theme::use_shape;
 /// `label`, when set, is drawn in bold above the field, muted while it is disabled, and a click on
 /// it focuses the field. `description`, when set, is drawn in `--muted-foreground` below the field,
 /// and `error`, when set, takes its place in `--destructive` and marks the field's edge, or tints
-/// a flat field's fill, in `--destructive` too; a focus ring still outranks it. Either is cut at
-/// the field's width. `placeholder` shows in `--muted-foreground` while the value is empty. `mask`
-/// draws every character as the given one, for passwords. `disabled` blocks focus and editing and mutes the
-/// text. The frame follows the theme's [`Shape`](crate::Shape): edged in `--input`, which turns
-/// `--ring` while focused, and filled with `--input` where the surface has no border. A field
-/// with no edge at all tints its fill toward `--ring` while focused instead. It fills its
-/// container's width unless `style` sets one, and scrolls a value too long to show. Stretched
-/// taller by its container, it keeps its text on the middle row.
+/// a flat field's fill, in `--destructive` too; a focus ring still outranks it. Either is cut
+/// where its row ends instead of widening it. `placeholder` shows in `--muted-foreground` while
+/// the value is empty. `mask` draws every character as the given one, for passwords. `disabled`
+/// blocks focus and editing and mutes the text. The frame follows the theme's
+/// [`Shape`](crate::Shape): edged in `--input`, which turns `--ring` while focused, and filled
+/// with `--input` where the surface has no border. A field with no edge at all tints its fill
+/// toward `--ring` while focused instead. It fills its container's width unless `style` sets one,
+/// and scrolls a value too long to show. Stretched taller by its container, it keeps its text on
+/// the middle row.
 ///
 /// `style` is merged over the field's frame.
 #[component]
