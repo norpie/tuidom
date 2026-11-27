@@ -4,15 +4,18 @@ mod tests;
 use tuidom::style::{Color, Length, Position, Style};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
-use crate::field::{FieldLook, labeled};
+use crate::field::{FieldLook, FieldText, field_column};
 use crate::theme::use_shape;
 
 /// A single-line text field bound to `value`: typing writes the caller's signal, and writing the
 /// signal updates the field.
 ///
 /// `label`, when set, is drawn in bold above the field, muted while it is disabled, and a click on
-/// it focuses the field. `placeholder` shows in `--muted-foreground` while the value is empty. `mask` draws every
-/// character as the given one, for passwords. `disabled` blocks focus and editing and mutes the
+/// it focuses the field. `description`, when set, is drawn in `--muted-foreground` below the field,
+/// and `error`, when set, takes its place in `--destructive` and marks the field's edge, or tints
+/// a flat field's fill, in `--destructive` too; a focus ring still outranks it. Either is cut at
+/// the field's width. `placeholder` shows in `--muted-foreground` while the value is empty. `mask`
+/// draws every character as the given one, for passwords. `disabled` blocks focus and editing and mutes the
 /// text. The frame follows the theme's [`Shape`](crate::Shape): edged in `--input`, which turns
 /// `--ring` while focused, and filled with `--input` where the surface has no border. A field
 /// with no edge at all tints its fill toward `--ring` while focused instead. It fills its
@@ -24,6 +27,8 @@ use crate::theme::use_shape;
 pub fn TextInput(
     value: Signal<String>,
     #[prop(default)] label: String,
+    #[prop(default)] description: String,
+    #[prop(default)] error: String,
     #[prop(default)] placeholder: String,
     mask: Option<char>,
     #[prop(default)] disabled: bool,
@@ -35,6 +40,7 @@ pub fn TextInput(
     let look = derived(move || FieldLook {
         disabled: disabled.get(),
         focused: focused.get(),
+        invalid: !error.with(String::is_empty),
         shape: shape.get(),
     });
     let frame = derived(move || {
@@ -76,7 +82,17 @@ pub fn TextInput(
             }
         }
     });
-    labeled(label, disabled, field, full_width(), input)
+    field_column(
+        FieldText {
+            label,
+            description,
+            error,
+        },
+        disabled,
+        field,
+        full_width(),
+        input,
+    )
 }
 
 fn full_width() -> Style {

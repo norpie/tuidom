@@ -5,6 +5,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
+use crate::test_support::field_of;
 use crate::theme::{Theme, install_theme};
 
 fn fruits() -> Vec<String> {
@@ -36,7 +37,7 @@ fn harness(options: Vec<String>, selected: Signal<Option<usize>>, disabled: bool
 
 fn trigger(h: &mut Harness) -> NodeId {
     let host = h.find_attr("test_id", "host").unwrap();
-    h.document().get_node(host).unwrap().children[0]
+    field_of(h, host)
 }
 
 /// The open list's popover: the last child of the root, where the portal put it.
@@ -166,4 +167,30 @@ fn the_list_is_at_least_as_wide_as_the_field() {
     let list = h.document().screen_rect(list).unwrap();
     assert_eq!(field.width, 24);
     assert!(list.width >= field.width);
+}
+
+#[test]
+fn a_description_and_an_error_show_below_the_field() {
+    let error = state(String::new());
+    let mut h = Harness::new(30, 4, move || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                test_id: "host",
+                Combobox {
+                    options: fruits(),
+                    selected: state(None),
+                        description: "Any fruit".to_string(),
+                    error: error.get(),
+                },
+            }
+        }
+    });
+    let trigger = trigger(&mut h);
+    let field = h.document().screen_rect(trigger).unwrap();
+    let below = field.y + i32::from(field.height);
+    assert_eq!(h.find_text("Any fruit"), Some((0, below)));
+    error.set("Required".to_string());
+    assert_eq!(h.find_text("Required"), Some((0, below)));
+    assert!(h.find_text("Any fruit").is_none());
 }

@@ -6,7 +6,7 @@ use tuidom::style::Style;
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 use unicode_width::UnicodeWidthStr;
 
-use crate::field::{FieldLook, labeled};
+use crate::field::{FieldLook, FieldText, field_column};
 use crate::filtered_list::{FilteredList, FilteredListProps};
 use crate::popover::{Popover, PopoverPlacement, PopoverProps};
 use crate::popup_list::{PopupRow, muted, padded};
@@ -29,8 +29,9 @@ const MAX_ROWS: u16 = 8;
 ///
 /// The field is framed like a [`TextInput`](crate::TextInput) and is as wide as the widest option
 /// or `placeholder`, which it shows in `--muted-foreground` while nothing is selected. `label`,
-/// when set, is drawn in bold above the field, and a click on it focuses the field. `disabled`
-/// keeps it closed and mutes it and its label.
+/// when set, is drawn in bold above the field, and a click on it focuses the field. `description`
+/// and `error` are drawn below it as a [`TextInput`](crate::TextInput)'s are. `disabled` keeps it
+/// closed and mutes it and its label.
 ///
 /// `style` is merged over the field's frame.
 #[component]
@@ -38,6 +39,8 @@ pub fn Combobox(
     options: Vec<String>,
     selected: Signal<Option<usize>>,
     #[prop(default)] label: String,
+    #[prop(default)] description: String,
+    #[prop(default)] error: String,
     #[prop(default)] placeholder: String,
     #[prop(default)] disabled: bool,
     #[prop(default)] style: Style,
@@ -51,6 +54,7 @@ pub fn Combobox(
     let look = derived(move || FieldLook {
         disabled: disabled.get(),
         focused: focused.get(),
+        invalid: !error.with(String::is_empty),
         shape: shape.get(),
     });
     let frame = derived(move || {
@@ -130,7 +134,17 @@ pub fn Combobox(
             }
         }
     });
-    labeled(label, disabled, trigger, Style::new(), field)
+    field_column(
+        FieldText {
+            label,
+            description,
+            error,
+        },
+        disabled,
+        trigger,
+        Style::new(),
+        field,
+    )
 }
 
 /// The options as list rows, with a check beside the selected one.

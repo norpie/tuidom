@@ -5,7 +5,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::test_support::literal;
+use crate::test_support::{field_of, literal};
 use crate::theme::{Palette, Shape, Surface, Theme, ThemeScope, ThemeScopeProps, install_theme};
 
 fn sizes() -> Vec<String> {
@@ -39,7 +39,7 @@ fn harness_in(theme: Theme, selected: Signal<usize>, clicks: Signal<u32>) -> Har
 
 fn trigger(h: &mut Harness) -> NodeId {
     let host = h.find_attr("test_id", "host").unwrap();
-    h.document().get_node(host).unwrap().children[0]
+    field_of(h, host)
 }
 
 /// The open list: the last child of the root, where the portal put it.
@@ -311,4 +311,26 @@ fn a_long_list_shows_eight_options_and_scrolls_to_the_selection() {
         .filter(|i| below.contains(&format!("Option {i:02}")))
         .collect();
     assert_eq!(shown, (8..16).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_long_error_is_cut_at_the_fields_width_instead_of_widening_it() {
+    let mut h = Harness::new(30, 4, || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        view! {
+            box {
+                style: host.clone(),
+                Select {
+                    options: sizes(),
+                    selected: state(0),
+                    error: "Pick a size before saving".to_string(),
+                },
+                text("beside"),
+            }
+        }
+    });
+    assert_eq!(h.row(0).trim_end(), " Small  ▾ beside");
+    assert_eq!(h.row(1).trim_end(), "Pick a siz");
 }

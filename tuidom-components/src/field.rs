@@ -1,7 +1,9 @@
-//! The frame a single-line field draws, and the label above it, shared by the text input and the
-//! select trigger.
+//! The frame a single-line field draws, the label above it and the message below it, shared by
+//! the text input, the select and the combobox.
 
-use tuidom::style::{AlignItems, Border, Color, EdgeInsets, FlexDirection, Sides, Style};
+use tuidom::style::{
+    AlignItems, Border, Color, EdgeInsets, FlexDirection, Length, Overflow, Position, Sides, Style,
+};
 use tuidom_ui::{Children, NodeRef, Signal, View, derived, effect, state, untracked, view};
 
 use crate::theme::{Density, FocusMark, Shape, Surface};
@@ -11,11 +13,12 @@ use crate::theme::{Density, FocusMark, Shape, Surface};
 pub(crate) struct FieldLook {
     pub(crate) disabled: bool,
     pub(crate) focused: bool,
+    pub(crate) invalid: bool,
     pub(crate) shape: Shape,
 }
 
-/// How far a focused flat field's fill moves toward `--ring`.
-const FOCUS_TINT: f64 = 0.3;
+/// How far a focused or invalid flat field's fill moves toward `--ring` or `--destructive`.
+const TINT: f64 = 0.3;
 
 impl FieldLook {
     fn mark(&self) -> Option<FocusMark> {
@@ -23,7 +26,7 @@ impl FieldLook {
     }
 
     /// Background and foreground, after the focus mark changes them. A flat field has no edge to
-    /// ring, so a ring tints its fill instead.
+    /// ring or mark invalid, so a ring or an error tints its fill instead.
     fn fill_and_text(&self) -> (Option<Color>, Color) {
         let fill = match self.shape.field {
             Surface::Bordered => None,
@@ -40,16 +43,23 @@ impl FieldLook {
                 Color::var(fill.unwrap_or("--background")),
             ),
             (Some(FocusMark::Ring), Surface::Flat) => (
-                fill.map(|fill| Color::var(fill).mix(Color::var("--ring"), FOCUS_TINT)),
+                fill.map(|fill| Color::var(fill).mix(Color::var("--ring"), TINT)),
+                Color::var(text),
+            ),
+            (_, Surface::Flat) if self.invalid => (
+                fill.map(|fill| Color::var(fill).mix(Color::var("--destructive"), TINT)),
                 Color::var(text),
             ),
             _ => (fill.map(Color::var), Color::var(text)),
         }
     }
 
+    /// A ring outranks an error, so focus stays visible on an invalid field.
     fn edge(&self) -> Color {
         if self.mark() == Some(FocusMark::Ring) {
             Color::var("--ring")
+        } else if self.invalid {
+            Color::var("--destructive")
         } else if self.disabled {
             Color::var("--border")
         } else {
@@ -57,9 +67,11 @@ impl FieldLook {
         }
     }
 
-    /// Fill, edge, and padding. Stretched taller than its content, it centers it vertically.
+    /// Fill, edge, and padding. It grows to fill its column, so a column stretched taller by its
+    /// container stretches the field, which centers its content vertically.
     pub(crate) fn frame(&self) -> Style {
         let mut style = Style::new();
+        style.flex_grow(1.0);
         if let (Some(fill), _) = self.fill_and_text() {
             style.background(fill);
         }
@@ -76,7 +88,7 @@ impl FieldLook {
             }
             Surface::HalfBlock => {
                 style.half_block_edges(Sides::new(false, true, false, true));
-                if self.mark() == Some(FocusMark::Ring) {
+                if self.mark() == Some(FocusMark::Ring) || self.invalid {
                     style.half_block_inner_color(self.edge());
                 }
             }
@@ -96,25 +108,45 @@ impl FieldLook {
     }
 }
 
-/// `field` under `label` when the label is set, or alone, adding no box, when it is empty. A click
-/// on the label focuses `target` unless the field is disabled. `column` is the style of the box
-/// holding the two.
-pub(crate) fn labeled(
-    label: Signal<String>,
+/// The text drawn around a field. Each is left out while empty.
+#[derive(Clone, Copy)]
+pub(crate) struct FieldText {
+    pub(crate) label: Signal<String>,
+    pub(crate) description: Signal<String>,
+    pub(crate) error: Signal<String>,
+}
+
+/// `field` in a column, under its label and over its message: the error, or the description
+/// while there is none. The field is always in the column, so text appearing or going never
+/// remounts it. A click on the label focuses `target` unless the field is disabled. `column` is
+/// the column's style.
+pub(crate) fn field_column(
+    text: FieldText,
     disabled: Signal<bool>,
     target: NodeRef,
     column: Style,
     field: Children,
 ) -> View {
-    // A signal skips equal writes, so renaming the label redraws its text without remounting the
-    // field; a derived would rerun the block on every change.
-    let has_label = state(untracked(|| !label.get().is_empty()));
-    effect(move || has_label.set(!label.get().is_empty()));
-    let column = derived(move || labeled_column(&column));
+    let FieldText {
+        label,
+        description,
+        error,
+    } = text;
+    let message = derived(move || {
+        let error = error.get();
+        if error.is_empty() {
+            (description.get(), false)
+        } else {
+            (error, true)
+        }
+    });
+    let has_label = present(move || !label.get().is_empty());
+    let has_message = present(move || !message.get().0.is_empty());
+    let column = derived(move || field_column_style(&column));
     view! {
-        if has_label.get() {
-            box {
-                style: column.get(),
+        box {
+            style: column.get(),
+            if has_label.get() {
                 box {
                     style: label_row(),
                     on_click: move || {
@@ -123,16 +155,29 @@ pub(crate) fn labeled(
                         }
                     },
                     text(label.get()) { style: label_text(disabled.get()) },
-                },
-                { field },
-            }
-        } else {
-            { field }
+                }
+            },
+            { field },
+            if has_message.get() {
+                box {
+                    style: message_row(),
+                    text(message.get().0) { style: message_text(message.get().1) },
+                }
+            },
         }
     }
 }
 
-fn labeled_column(column: &Style) -> Style {
+/// Whether `test` holds, as a signal. A signal skips equal writes, so a change to the text that
+/// keeps it non-empty redraws the text without rebuilding its row; a derived would rerun the
+/// block on every change.
+fn present(test: impl Fn() -> bool + Send + Sync + 'static) -> Signal<bool> {
+    let present = state(untracked(&test));
+    effect(move || present.set(test()));
+    present
+}
+
+fn field_column_style(column: &Style) -> Style {
     let mut style = Style::new();
     style.flex_direction(FlexDirection::Column);
     style.merge(column);
@@ -152,6 +197,27 @@ fn label_text(disabled: bool) -> Style {
         "--muted-foreground"
     } else {
         "--foreground"
+    }));
+    style
+}
+
+/// One row, clipped. Its text is out of flow, so a message longer than the field is cut at the
+/// field's width instead of widening the column.
+fn message_row() -> Style {
+    let mut style = Style::new();
+    style.height(Length::Cells(1));
+    style.overflow_x(Overflow::Clip);
+    style.selectable(false);
+    style
+}
+
+fn message_text(error: bool) -> Style {
+    let mut style = Style::new();
+    style.position(Position::Absolute { x: 0, y: 0 });
+    style.color(Color::var(if error {
+        "--destructive"
+    } else {
+        "--muted-foreground"
     }));
     style
 }

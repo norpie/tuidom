@@ -1,10 +1,11 @@
+use tuidom::event::KeyCode;
 use tuidom::style::{AlignItems, Length, ResolvedStyle, Style};
 use tuidom::{NodeId, NodeKindView};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::test_support::literal;
+use crate::test_support::{field_of, literal};
 use crate::theme::{Palette, Shape, Surface, Theme, install_theme};
 
 /// A full-width host that does not stretch the field vertically.
@@ -31,8 +32,8 @@ fn surfaced(surface: Surface) -> Theme {
 /// The field's frame and its input node.
 fn nodes(h: &mut Harness) -> (NodeId, NodeId) {
     let host = h.find_attr("test_id", "host").unwrap();
+    let frame = field_of(h, host);
     let doc = h.document();
-    let frame = doc.get_node(host).unwrap().children[0];
     let line = doc.get_node(frame).unwrap().children[0];
     let input = *doc.get_node(line).unwrap().children.last().unwrap();
     (frame, input)
@@ -272,4 +273,129 @@ fn renaming_the_label_keeps_the_field_and_its_focus() {
     label.set("Full name".to_string());
     assert_eq!(h.row(0).trim_end(), "Full name");
     assert_eq!(focused_input(&mut h), Some(input));
+}
+
+fn checked(
+    value: Signal<String>,
+    error: Signal<String>,
+) -> impl Fn() -> View + Send + Sync + 'static {
+    move || {
+        view! {
+            TextInput {
+                value: value,
+                description: "Your full name".to_string(),
+                error: error.get(),
+            }
+        }
+    }
+}
+
+#[test]
+fn the_description_shows_muted_below_and_an_error_replaces_it_in_destructive() {
+    let error = state(String::new());
+    let mut h = harness(
+        surfaced(Surface::Bordered),
+        checked(state(String::new()), error),
+    );
+    assert_eq!(h.row(3).trim_end(), "Your full na");
+    let description = text_node(&mut h, "Your full name");
+    assert_eq!(
+        resolved(&h, description).color,
+        literal(&Palette::dark().muted_foreground)
+    );
+
+    error.set("Required".to_string());
+    assert_eq!(h.row(3).trim_end(), "Required");
+    let message = text_node(&mut h, "Required");
+    assert_eq!(
+        resolved(&h, message).color,
+        literal(&Palette::dark().destructive)
+    );
+
+    error.set(String::new());
+    assert_eq!(h.row(3).trim_end(), "Your full na");
+}
+
+#[test]
+fn a_field_with_no_text_around_it_has_no_message_row() {
+    let error = state(String::new());
+    let mut h = harness(surfaced(Surface::Bordered), move || {
+        view! { TextInput { value: state(String::new()), error: error.get() } }
+    });
+    assert_eq!(h.row(3).trim_end(), "");
+    error.set("Required".to_string());
+    assert_eq!(h.row(3).trim_end(), "Required");
+}
+
+#[test]
+fn an_error_coming_and_going_while_typing_keeps_the_input_and_its_focus() {
+    let value = state(String::new());
+    let mut h = harness(Theme::dark(), move || {
+        view! {
+            TextInput {
+                value: value,
+                error: if value.get().is_empty() { "Required".to_string() } else { String::new() },
+            }
+        }
+    });
+    let (_, input) = nodes(&mut h);
+    h.focus(input);
+    h.type_text("a");
+    assert!(h.find_text("Required").is_none());
+    h.press(KeyCode::Backspace);
+    assert!(h.find_text("Required").is_some());
+    h.type_text("b");
+    assert_eq!(h.document().focused(), Some(input));
+    assert_eq!(value.get(), "b");
+}
+
+#[test]
+fn an_error_marks_the_edge_and_a_focus_ring_outranks_it() {
+    let error = state("Required".to_string());
+    let mut h = harness(
+        surfaced(Surface::Bordered),
+        checked(state(String::new()), error),
+    );
+    let (frame, input) = nodes(&mut h);
+    let dark = Palette::dark();
+    assert_eq!(
+        resolved(&h, frame).border_color,
+        Some(literal(&dark.destructive))
+    );
+    h.focus(input);
+    assert_eq!(resolved(&h, frame).border_color, Some(literal(&dark.ring)));
+    h.document().blur();
+    error.set(String::new());
+    let _ = h.screen();
+    assert_eq!(resolved(&h, frame).border_color, Some(literal(&dark.input)));
+}
+
+#[test]
+fn an_error_colors_a_half_block_fields_inner_edge() {
+    let mut h = harness(surfaced(Surface::HalfBlock), move || {
+        view! { TextInput { value: state(String::new()), error: "Required".to_string() } }
+    });
+    let (frame, _) = nodes(&mut h);
+    assert_eq!(
+        resolved(&h, frame).half_block_inner_color,
+        Some(literal(&Palette::dark().destructive))
+    );
+}
+
+#[test]
+fn an_error_tints_a_flat_fields_fill_unless_it_is_focused() {
+    let fill = |error: &'static str, focus: bool| {
+        let mut h = harness(surfaced(Surface::Flat), move || {
+            view! { TextInput { value: state(String::new()), error: error.to_string() } }
+        });
+        if focus {
+            let (_, input) = nodes(&mut h);
+            h.focus(input);
+        }
+        h.cell(0, 0).unwrap().bg.unwrap()
+    };
+    let plain = fill("", false);
+    let invalid = fill("Required", false);
+    assert!(invalid.r > plain.r, "{invalid:?} invalid, {plain:?} not");
+    assert_eq!(fill("Required", true), fill("", true));
 }
