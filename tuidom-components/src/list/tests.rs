@@ -1,4 +1,6 @@
-use tuidom::event::KeyCode;
+use std::collections::HashSet;
+
+use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{Length, ResolvedColor, Style};
 use tuidom::{Document, NodeId, NodeKindView};
 use tuidom_ui::testing::Harness;
@@ -272,4 +274,108 @@ fn mounted_items(doc: &Document, node: NodeId) -> usize {
             .iter()
             .map(|&child| mounted_items(doc, child))
             .sum::<usize>()
+}
+
+/// A five-row list of eight items under a box counting the Escapes that reach it.
+fn marking(
+    selected: Signal<usize>,
+    marked: Signal<HashSet<usize>>,
+    escapes: Signal<u32>,
+) -> Harness {
+    Harness::new(12, 6, move || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                style: column(),
+                on_key_press: move |ev| {
+                    if ev.code == KeyCode::Esc {
+                        escapes.update(|n| *n += 1);
+                    }
+                },
+                box { test_id: "above", focusable: true, text("above") },
+                List {
+                    count: 8,
+                    selected: selected,
+                    marked: Some(marked),
+                    render: move |i| text(format!("item {i}")).into(),
+                    style: sized(5),
+                },
+            }
+        }
+    })
+}
+
+fn set(items: &[usize]) -> HashSet<usize> {
+    items.iter().copied().collect()
+}
+
+#[test]
+fn space_marks_and_unmarks_the_selected_row_in_its_gutter() {
+    let marked = state(HashSet::new());
+    let mut h = marking(state(1), marked, state(0));
+    focus_list(&mut h);
+    assert_eq!(text_at(&mut h, 2), "  item 1");
+    h.press(KeyCode::Char(' '));
+    assert_eq!(marked.get(), set(&[1]));
+    assert_eq!(text_at(&mut h, 2), "✓ item 1");
+    assert_eq!(text_at(&mut h, 1), "  item 0");
+    h.press(KeyCode::Char(' '));
+    assert!(marked.get().is_empty());
+}
+
+#[test]
+fn shift_moves_mark_the_rows_from_where_the_run_started() {
+    let marked = state(HashSet::new());
+    let mut h = marking(state(0), marked, state(0));
+    focus_list(&mut h);
+    h.press(KeyCode::Char(' '));
+    h.press(KeyCode::Down);
+    h.press(KeyCode::Down);
+    h.press_with(KeyCode::Down, KeyModifiers::SHIFT);
+    h.press_with(KeyCode::Down, KeyModifiers::SHIFT);
+    assert_eq!(marked.get(), set(&[0, 2, 3, 4]));
+
+    // Shrinking the range unmarks what it leaves, but not what was marked before the run.
+    h.press_with(KeyCode::Up, KeyModifiers::SHIFT);
+    h.press_with(KeyCode::Up, KeyModifiers::SHIFT);
+    h.press_with(KeyCode::Up, KeyModifiers::SHIFT);
+    assert_eq!(marked.get(), set(&[0, 1, 2]));
+
+    // A plain move ends the run, and the next starts from where the cursor is.
+    h.press(KeyCode::End);
+    h.press_with(KeyCode::Up, KeyModifiers::SHIFT);
+    assert_eq!(marked.get(), set(&[0, 1, 2, 6, 7]));
+}
+
+#[test]
+fn ctrl_a_marks_every_row_and_escape_clears_them_before_it_passes_on() {
+    let (marked, escapes) = (state(HashSet::new()), state(0));
+    let mut h = marking(state(0), marked, escapes);
+    focus_list(&mut h);
+    h.press_with(KeyCode::Char('a'), KeyModifiers::CONTROL);
+    assert_eq!(marked.get(), (0..8).collect());
+    h.press(KeyCode::Esc);
+    assert!(marked.get().is_empty());
+    assert_eq!(escapes.get(), 0);
+    h.press(KeyCode::Esc);
+    assert_eq!(escapes.get(), 1);
+}
+
+#[test]
+fn ctrl_click_marks_a_row_shift_click_marks_up_to_it_and_a_click_leaves_them() {
+    let (selected, marked) = (state(0), state(HashSet::new()));
+    let mut h = marking(selected, marked, state(0));
+    h.click_with(4, 3, KeyModifiers::CONTROL);
+    assert_eq!(marked.get(), set(&[2]));
+    assert_eq!(selected.get(), 2);
+
+    h.click_with(4, 5, KeyModifiers::SHIFT);
+    assert_eq!(marked.get(), set(&[2, 3, 4]));
+    assert_eq!(selected.get(), 4);
+
+    h.click(4, 1);
+    assert_eq!(marked.get(), set(&[2, 3, 4]));
+    assert_eq!(selected.get(), 0);
+    h.click_with(4, 3, KeyModifiers::CONTROL);
+    assert_eq!(marked.get(), set(&[3, 4]));
 }

@@ -17,6 +17,7 @@ mod filtered_list;
 mod fuzzy;
 mod label;
 mod list;
+mod marking;
 mod menu;
 mod menu_bar;
 mod modal;

@@ -1,12 +1,16 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::event::{KeyCode, MouseButton};
+use std::collections::HashSet;
+
+use tuidom::event::{KeyCode, KeyModifiers, MouseButton};
 use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
     virtual_list_ref,
 };
+
+use crate::marking::{Marking, gutter, gutter_style};
 
 /// A scrolling list of `count` rows, each built by `render` from its index, with one row
 /// selected: `selected` is that index, read and written.
@@ -17,8 +21,16 @@ use tuidom_ui::{
 /// either end, scrolling as little as needed to keep it in view; at the first or last row, Up
 /// or Down moves focus on as usual. Enter calls `on_activate` with the selected index, and a
 /// click selects a row, as does a right press, so a surrounding
-/// [`ContextMenu`](crate::ContextMenu) acts on the row it opened over. The selected row is filled with `--accent` while the list is focused
-/// and `--muted` otherwise; plain text in it takes the matching foreground.
+/// [`ContextMenu`](crate::ContextMenu) acts on the row it opened over. The selected row is filled
+/// with `--accent` while the list is focused and `--muted` otherwise; plain text in it takes the
+/// matching foreground.
+///
+/// Given `marked`, rows can also be marked for a bulk action, each marked index drawn with a `✓`
+/// in a two-cell column at the start of its row. Space marks or unmarks the selected row, Shift
+/// with a key that moves the selection marks every row from where the Shift run started, Ctrl-A
+/// marks every row, and Escape clears the marks while there are any. Ctrl+click marks or unmarks
+/// a row and Shift+click marks up to it, though many terminals keep Shift+click for their own text
+/// selection. A plain click leaves the marks as they are.
 ///
 /// `style` is merged over the list's own and must bound its height for the list to scroll; see
 /// [`virtual_list`](tuidom_ui::virtual_list).
@@ -28,10 +40,12 @@ pub fn List(
     render: Callback<usize, View>,
     selected: Signal<usize>,
     #[prop(default)] on_activate: Callback<usize>,
+    #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
     #[prop(default = 1)] row_height: u16,
     #[prop(default)] style: Style,
 ) -> View {
     let focused = state(false);
+    let marking = Marking::new(marked);
     let frame_ref = node_ref();
     let list = virtual_list_ref();
     let frame = derived(move || {
@@ -69,7 +83,8 @@ pub fn List(
                 view! {
                     box {
                         style: row_style(selected.get() == i, focused.get(), row_height.get()),
-                        on_click: move |_| {
+                        on_click: move |ev| {
+                            marking.clicked(selected.get(), i, ev.modifiers, Some);
                             select(i);
                             frame_ref.focus();
                         },
@@ -78,6 +93,9 @@ pub fn List(
                                 select(i);
                                 frame_ref.focus();
                             }
+                        },
+                        if marking.enabled() {
+                            text(gutter(marking.is_marked(&i))) { style: gutter_style() }
                         },
                         { content }
                     }
@@ -103,8 +121,15 @@ pub fn List(
                 let last = count - 1;
                 let current = selected.get().min(last);
                 match moved(ev.code, current, last, page()) {
-                    Some(next) => select(next),
+                    Some(next) => {
+                        let extend = ev.modifiers.contains(KeyModifiers::SHIFT);
+                        marking.moved(current, next, extend, Some);
+                        select(next);
+                    }
                     None if ev.code == KeyCode::Enter => on_activate.call(current),
+                    None if marking.key(ev.code, ev.modifiers, Some(current), || {
+                        (0..count).collect()
+                    }) => {}
                     None => return,
                 }
                 ev.prevent_default();
