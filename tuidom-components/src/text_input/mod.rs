@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::style::{AlignItems, Color, Length, Position, Style};
+use tuidom::style::{AlignItems, Color, Length, Position, Style, TextWrap};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
 use crate::field::{FieldLook, FieldText, field_column};
@@ -45,19 +45,21 @@ pub fn TextInput(
         placeholder,
         mask,
         rows: None,
+        wrap: state(false),
         disabled,
         style,
     })
 }
 
 /// What a [`TextInput`] or a [`TextArea`](crate::TextArea) is built from. `rows`, when set, makes
-/// it a multiline area that tall.
+/// it a multiline area that tall, and `wrap` wraps that area's lines.
 pub(crate) struct TextField {
     pub(crate) value: Signal<String>,
     pub(crate) text: FieldText,
     pub(crate) placeholder: Signal<String>,
     pub(crate) mask: Signal<Option<char>>,
     pub(crate) rows: Option<Signal<u16>>,
+    pub(crate) wrap: Signal<bool>,
     pub(crate) disabled: Signal<bool>,
     pub(crate) style: Signal<Style>,
 }
@@ -69,6 +71,7 @@ pub(crate) fn text_field(field: TextField) -> View {
         placeholder,
         mask,
         rows,
+        wrap,
         disabled,
         style,
     } = field;
@@ -95,6 +98,9 @@ pub(crate) fn text_field(field: TextField) -> View {
     let input_style = derived(move || {
         let mut style = look.get().text();
         style.merge(&overlay());
+        if wrap.get() {
+            style.text_wrap(TextWrap::Wrap);
+        }
         style
     });
 

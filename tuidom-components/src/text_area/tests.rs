@@ -20,6 +20,10 @@ fn bordered() -> Theme {
 
 /// A bordered area, `rows` tall, over a focusable box to tab to.
 fn harness(value: Signal<String>, rows: u16) -> Harness {
+    mount(value, rows, true)
+}
+
+fn mount(value: Signal<String>, rows: u16, wrap: bool) -> Harness {
     Harness::new(12, 10, move || {
         install_theme(bordered());
         let mut host = Style::new();
@@ -29,7 +33,12 @@ fn harness(value: Signal<String>, rows: u16) -> Harness {
         view! {
             box {
                 style: host.clone(),
-                TextArea { value: value, rows: rows, placeholder: "Notes".to_string() },
+                TextArea {
+                    value: value,
+                    rows: rows,
+                    wrap: wrap,
+                    placeholder: "Notes".to_string(),
+                },
                 box { test_id: "after", focusable: true, text("after") },
             }
         }
@@ -212,4 +221,34 @@ fn a_disabled_area_cannot_be_focused_or_edited() {
     assert_eq!(h.document().focused(), None);
     h.type_text("y");
     assert_eq!(value.get(), "x");
+}
+
+#[test]
+fn long_lines_wrap_at_the_areas_width() {
+    let value = state("one two three four".to_string());
+    let mut h = harness(value, 3);
+    let input = input(&mut h);
+    h.focus(input);
+    assert_eq!(
+        rows(&mut h, 1..4),
+        ["│ one two  │", "│ three    │", "│ four     │"]
+    );
+    h.press(KeyCode::Up);
+    h.press(KeyCode::End);
+    h.type_text("!");
+    // The space a row breaks after belongs to that row, so End lands past it.
+    assert_eq!(value.get(), "one two three !four");
+}
+
+#[test]
+fn without_wrap_long_lines_scroll_sideways() {
+    let value = state("one two three four".to_string());
+    let mut h = mount(value, 3, false);
+    let input = input(&mut h);
+    h.focus(input);
+    h.press(KeyCode::End);
+    assert_eq!(
+        rows(&mut h, 1..4),
+        ["│ ee four  │", "│          │", "│          │"]
+    );
 }

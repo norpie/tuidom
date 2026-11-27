@@ -12,16 +12,17 @@ use crate::text_input::{TextField, text_field};
 /// and `disabled` the same way.
 ///
 /// Enter inserts a line break, and Up and Down move between lines, staying put on the first and
-/// last instead of moving focus, so Tab and Shift-Tab are how the keyboard leaves it. Lines are
-/// not wrapped: the content scrolls both ways to keep the cursor in view. Stretched taller by its
-/// container, it shows more rows, its text kept at the top. It fills its container's width unless
-/// `style` sets one.
+/// last instead of moving focus, so Tab and Shift-Tab are how the keyboard leaves it. Lines wrap
+/// at the area's width, and the content scrolls to keep the cursor in view; with `wrap: false`
+/// they run on and the content scrolls sideways too. Stretched taller by its container, it shows
+/// more rows, its text kept at the top. It fills its container's width unless `style` sets one.
 ///
 /// `style` is merged over the field's frame.
 #[component]
 pub fn TextArea(
     value: Signal<String>,
     #[prop(default = 3)] rows: u16,
+    #[prop(default = true)] wrap: bool,
     #[prop(default)] label: String,
     #[prop(default)] description: String,
     #[prop(default)] error: String,
@@ -39,6 +40,7 @@ pub fn TextArea(
         placeholder,
         mask: state(None),
         rows: Some(rows),
+        wrap,
         disabled,
         style,
     })
