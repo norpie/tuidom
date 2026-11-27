@@ -338,7 +338,25 @@ view! {
 ```
 
 `Modal` centers a panel over a dimmed, inert screen while its `open` signal is true. Escape or
-a press outside closes it unless `dismissible` is false.
+a press outside closes it unless `dismissible` is false, and calls `on_dismiss`. Setting `open` to
+false from code does not, so `on_dismiss` tells a dismissal apart from the app closing it.
+
+`ConfirmDialog` is a modal asking a yes-or-no question: a `title`, a `message` that wraps within
+50 cells, and a cancel and a confirm button. It calls `on_result` once each time it is answered,
+with `true` for confirm and `false` for cancel, Escape or a press outside. Focus starts on cancel,
+so an Enter pressed in passing never confirms, and `destructive` draws the confirm button in
+`--destructive`:
+
+```rust
+ConfirmDialog {
+    open: confirming,
+    title: "Delete task?".to_string(),
+    message: "It is removed for good.".to_string(),
+    confirm_label: "Delete".to_string(),
+    destructive: true,
+    on_result: move |confirmed| if confirmed { delete() },
+}
+```
 
 `CommandPalette` is a modal holding a list of `MenuItem` commands filtered by typing, ranked as a
 combobox's are, with their hints. Picking one closes it and calls `on_select` with the command's

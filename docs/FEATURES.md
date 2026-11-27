@@ -658,7 +658,7 @@ What stays true here regardless of the macro:
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`
   - [x] `TextArea` wraps its lines unless `wrap: false`
   - [x] `TextArea` scrolls with the wheel and shows a bar in a column kept for it
-- [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `CommandPalette`, `Scrollable`
+- [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `ConfirmDialog`, `CommandPalette`, `Scrollable`
 - [x] Feedback: `Spinner`, `ProgressBar`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `ContextMenu`;
       `StatusBar` and `KeyHint`
