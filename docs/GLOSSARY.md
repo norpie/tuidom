@@ -30,7 +30,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Overflow** — Per-axis property for content exceeding a node's box: `Visible`, `Scroll`, or `Clip`. A `Scroll`/`Clip` axis also drops the content-size floor in layout. See [making something scroll](scrolling.md#making-something-scroll).
 
-**Scroll Offset** — How far a scroll container's content is shifted, in cells. Runtime state like focus, not style. See [scroll offset is runtime state](scrolling.md#scroll-offset-is-runtime-state).
+**Scroll Offset** — How far a scroll container's content is shifted, in cells. Runtime state like focus, not style. An Input moves its own to follow its cursor, whatever its overflow. See [scroll offset is runtime state](scrolling.md#scroll-offset-is-runtime-state) and [an Input scrolls itself](scrolling.md#an-input-scrolls-itself).
 
 **Scrollport** — The padding box of a scrolling or clipping node, bounding its descendants' painting and hit-testing per clipped axis. See [the scrollport](scrolling.md#the-scrollport).
 

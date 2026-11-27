@@ -255,11 +255,37 @@ To keep a press on a bar as an ordinary container press:
 doc.on_mouse_down(pane, |event| event.prevent_default())?;
 ```
 
+## An Input scrolls itself
+
+An Input keeps its cursor in view by moving its own scroll offset, the same one
+`scroll_offset` reads and `scroll_to` sets, and it does so whatever its overflow. A multiline
+Input scrolls on both axes, or only vertically when it [wraps](styling.md#wrapping-text); a
+single-line one scrolls sideways. Its range comes from its own rows rather than from layout:
+the rows past its height, and the widest line plus a cell for the cursor after it, past its
+width.
+
+Overflow decides only whether the user can scroll it as well. On an axis set to `Scroll` an
+Input takes the wheel, chaining to the container behind it once it reaches its end, and shows a
+bar. `Visible` and `Clip` mean the same thing on an Input: it never paints past its box either
+way, and scrolls only to follow its cursor and through `scroll_to`.
+
+```rust
+let mut notes = Style::new();
+notes.overflow_y(Overflow::Scroll);
+notes.padding(EdgeInsets::new(0, 1, 0, 0));   // the bar's column, so it covers no text
+```
+
+The wheel moves the view away from the cursor, which is not drawn while it is out of view, and
+the next edit or cursor motion brings the view back to it. The padded column matters most on a
+wrapping Input: its lines wrap at the content width, so the bar lands in the padding rather
+than on the last column of text, and the lines do not rewrap as the bar appears.
+
 ## Observing scrolls
 
 ```rust
 doc.on_scroll(pane, |event| {
-    // fires on any offset change: wheel, scroll_to, scroll_by, or a bar drag
+    // fires on any offset change: wheel, scroll_to, scroll_by, a bar drag, or an Input
+    // following its cursor
 })?;
 ```
 

@@ -297,8 +297,10 @@ its text kept at the top. Enter breaks the line, and Up and Down stay inside it,
 the first and last line, so Tab is how the keyboard leaves it. It has no submit key: Enter is
 taken, and most terminals report Ctrl+Enter only under the kitty keyboard protocol, so bind one
 such as Ctrl-S on an ancestor. Lines [wrap](styling.md#wrapping-text) at its width, and
-content past the visible rows scrolls to keep the cursor in view, with no scrollbar and no wheel
-scrolling. With `wrap: false` they run on, and the content scrolls sideways as well.
+content past the visible rows scrolls to keep the cursor in view, and with the wheel. Once there
+are more lines than rows a bar shows in its last column, which is kept free for it so it covers
+no text. With `wrap: false` lines run on, and the content also scrolls sideways to follow the
+cursor.
 
 `TextInput`, `TextArea`, `Select` and `Combobox` take an optional `label`, drawn in bold on the
 row above the field and muted while it is disabled. A click on the label focuses the field.

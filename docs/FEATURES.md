@@ -67,6 +67,8 @@
   - [x] `multiline: bool` (default false) — single-line vs textarea
   - [x] Soft wrap on a multiline input with `text_wrap: Wrap`: cursor motion, Home/End on the
         screen row, click, drag and the selection highlight all follow the wrapped rows
+  - [x] Scrolls through the document's scroll offset, so `on_scroll`, `scroll_to` and, with
+        `overflow: Scroll`, the wheel and a scrollbar work on it like on any container
     - [x] Which side of a soft break the cursor is drawn on is remembered, so End and a click
           past a row's end stay on that row
   - [x] `mask: Option<char>` (default None) — for password fields
@@ -155,6 +157,9 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 - [x] Scroll offset as document runtime state:
   - [x] `scroll_offset` / `scroll_to` / `scroll_by`, clamped to content minus viewport from the layout snapshot
   - [x] Relayout re-clamps stored offsets when content shrinks
+  - [x] An Input's offset is the same runtime state: it scrolls to follow its cursor whatever
+        its overflow, over a range measured from its own rows
+    - [x] `overflow: Scroll` on an Input axis adds the wheel, chaining and a bar
 - [x] Wheel routing: nearest scrollable ancestor on the wheel's axis that can still move (scroll chaining)
   - [x] `prevent_default()` on the wheel event suppresses the default scroll
   - [x] Horizontal wheel events (`ScrollLeft`/`ScrollRight`) route to `overflow_x` containers
@@ -652,6 +657,7 @@ What stays true here regardless of the macro:
   - [x] Popup lists scroll past a row limit, eight in a select or combobox
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`
   - [x] `TextArea` wraps its lines unless `wrap: false`
+  - [x] `TextArea` scrolls with the wheel and shows a bar in a column kept for it
 - [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `CommandPalette`, `Scrollable`
 - [x] Feedback: `Spinner`, `ProgressBar`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `ContextMenu`;
