@@ -6,6 +6,8 @@
 //! Left / Right      — collapse or expand a project group; switch tabs while the tab strip is focused
 //! Enter             — open the highlighted task in Details
 //! Right press, Shift-F10 — open, finish or delete a task from its row; deleting asks first
+//! Space, Shift+arrows — mark tasks, which the row menu can mark done together
+//! Ctrl-A / Escape   — mark every task in view, or clear the marks
 //! Mouse drag        — move the divider between the projects and the tasks
 //! Ctrl-P            — the command palette: tasks, projects to show, keys, quit
 //! n                 — new task (outside a text field)
@@ -237,6 +239,8 @@ struct Tracker {
     /// Tasks in scope that are done, and all of them.
     progress: Derived<(usize, usize)>,
     row: Signal<usize>,
+    /// Rows of the table marked for a bulk action, as indices into `visible`.
+    marked: Signal<HashSet<usize>>,
     tab: Signal<usize>,
     editing: Signal<Option<u32>>,
     details: Form,
@@ -284,6 +288,7 @@ impl Tracker {
             visible,
             progress,
             row: state(0),
+            marked: state(HashSet::new()),
             tab: state(0),
             editing: state(None),
             details: Form::new(),
@@ -381,6 +386,26 @@ impl Tracker {
             self.details.status.set(DONE);
         }
         self.notify(format!("Marked T-{} done", task.id), Tone::Success);
+    }
+
+    fn mark_marked_done(&self) {
+        let ids: HashSet<u32> = self
+            .marked
+            .get()
+            .into_iter()
+            .filter_map(|row| self.task_at(row))
+            .map(|task| task.id)
+            .collect();
+        self.tasks.update(|tasks| {
+            for task in tasks.iter_mut().filter(|t| ids.contains(&t.id)) {
+                task.status = DONE;
+            }
+        });
+        if self.editing.get().is_some_and(|id| ids.contains(&id)) {
+            self.details.status.set(DONE);
+        }
+        self.marked.set(HashSet::new());
+        self.notify(format!("Marked {} tasks done", ids.len()), Tone::Success);
     }
 
     fn start_new(&self) {
@@ -502,21 +527,26 @@ fn task_items(editing: bool) -> Vec<MenuItem> {
     vec![item("Save"), item("Delete")]
 }
 
-/// The actions on a task row, none when no task was pressed.
-fn row_items(task: Option<Task>) -> Vec<MenuItem> {
+/// The actions on a task row, none when no task was pressed, with one for the marked tasks
+/// while `marked` of them are.
+fn row_items(task: Option<Task>, marked: usize) -> Vec<MenuItem> {
     let Some(task) = task else {
         return Vec::new();
     };
     let done = MenuItem::new("Mark done");
-    vec![
+    let mut items = vec![
         MenuItem::new("Open").hint("enter"),
         if task.status == DONE {
             done.disabled()
         } else {
             done
         },
-        MenuItem::new("Delete").separated(),
-    ]
+    ];
+    if marked > 0 {
+        items.push(MenuItem::new(format!("Mark {marked} marked done")));
+    }
+    items.push(MenuItem::new("Delete").separated());
+    items
 }
 
 /// Every scope the tree can select, all projects first, then each group and its projects.
@@ -605,12 +635,17 @@ fn tasks_pane(app: Tracker) -> View {
             // A right press selects its row before the menu opens, so the actions use `app.row`.
             ContextMenu {
                 items: actions.get(),
-                on_open: move |_| actions.set(row_items(app.task_at(app.row.get()))),
+                on_open: move |_| {
+                    let marked = app.marked.with(HashSet::len);
+                    actions.set(row_items(app.task_at(app.row.get()), marked));
+                },
                 on_select: move |action: usize| {
                     let row = app.row.get();
+                    let bulk = !app.marked.with(HashSet::is_empty);
                     match action {
                         0 => app.open(row),
                         1 => app.mark_done(row),
+                        2 if bulk => app.mark_marked_done(),
                         _ => {
                             if let Some(task) = app.task_at(row) {
                                 app.ask_delete(task.id);
@@ -624,6 +659,7 @@ fn tasks_pane(app: Tracker) -> View {
                     count: app.visible.get().len(),
                     cell: move |(row, column): (usize, usize)| app.cell(row, column),
                     selected: app.row,
+                    marked: Some(app.marked),
                     on_activate: move |row: usize| app.open(row),
                     style: grow(),
                 },
@@ -798,6 +834,11 @@ fn Screen() -> View {
         app.scope.get();
         app.row.set(0);
     });
+    // The marks are row indices, which mean other tasks once the rows change.
+    effect(move || {
+        app.visible.get();
+        app.marked.set(HashSet::new());
+    });
 
     let doc = use_document().expect("a component body has a document");
     let keys = doc.clone();
@@ -949,6 +990,31 @@ mod tests {
         h.click_text("Mark done");
         assert!(h.row(y).contains("Done"));
         assert!(!h.row(y).contains("Todo"));
+    }
+
+    #[test]
+    fn marked_tasks_are_marked_done_together_from_the_row_menu() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let todo: Vec<u16> = (0..40)
+            .filter(|&y| h.row(y).contains("Todo"))
+            .take(2)
+            .collect();
+        assert_eq!(todo.len(), 2, "two tasks still to do");
+        let line = h.row(todo[0]);
+        let x = line[..line.find("T-").unwrap()].chars().count() as i32;
+        for &y in &todo {
+            h.click_with(x, i32::from(y), KeyModifiers::CONTROL);
+        }
+
+        h.right_click(x, i32::from(todo[0]));
+        h.click_text("Mark 2 marked done");
+        for &y in &todo {
+            assert!(h.row(y).contains("Done"), "{:?}", h.row(y));
+        }
+        assert!(!h.screen().contains('✓'));
     }
 
     #[test]

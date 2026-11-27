@@ -7,6 +7,7 @@
 //! Typing            — filter a combobox's options or the command palette's commands
 //! Arrows            — move a radio selection, a slider, a list's highlight, or a split
 //! PageUp / PageDown, Home / End — move through a list, tree, or table
+//! Space, Shift+arrows — mark rows of the list; Ctrl-A marks them all and Escape clears them
 //! Left / Right      — collapse or expand a tree node while the tree is focused
 //! Left / Right      — scroll the table a column at a time while it is focused
 //! Mouse drag        — move the split's divider
@@ -671,6 +672,7 @@ fn processes() -> Vec<Column> {
 #[derive(Clone, Copy)]
 struct Data {
     item: Signal<usize>,
+    marked: Signal<HashSet<usize>>,
     expanded: Signal<HashSet<String>>,
     node: Signal<Option<String>>,
     process: Signal<usize>,
@@ -680,6 +682,7 @@ struct Data {
 fn data(data: Data) -> View {
     let Data {
         item,
+        marked,
         expanded,
         node,
         process,
@@ -696,6 +699,7 @@ fn data(data: Data) -> View {
                     List {
                         count: 100_000,
                         selected: item,
+                        marked: Some(marked),
                         render: move |i| text(format!("Item {i}")).into(),
                         on_activate: move |i: usize| activated.set(format!("item {i}")),
                         style: grow(),
@@ -732,7 +736,11 @@ fn data(data: Data) -> View {
                 },
             },
             Label {
-                text: format!("Enter on a row activates it · last activated: {}", activated.get()),
+                text: format!(
+                    "Enter on a row activates it · last activated: {} · {} list rows marked",
+                    activated.get(),
+                    marked.with(HashSet::len),
+                ),
                 tone: LabelTone::Muted,
             },
         }
@@ -817,6 +825,7 @@ fn showcase() -> View {
     let chosen = state(String::from("nothing yet"));
     let data_state = Data {
         item: state(0),
+        marked: state(HashSet::new()),
         expanded: state(HashSet::from(["src".to_string()])),
         node: state(Some("src".to_string())),
         process: state(0),
