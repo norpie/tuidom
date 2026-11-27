@@ -31,6 +31,7 @@ mod slider;
 mod spinner;
 mod split;
 mod status_bar;
+mod switch;
 mod table;
 mod tabs;
 #[cfg(test)]
@@ -64,6 +65,7 @@ pub use slider::{Slider, SliderProps};
 pub use spinner::{Spinner, SpinnerProps};
 pub use split::{Split, SplitProps};
 pub use status_bar::{KeyHint, KeyHintProps, StatusBar, StatusBarProps};
+pub use switch::{Switch, SwitchProps};
 pub use table::{Column, Table, TableProps};
 pub use tabs::{Tabs, TabsProps};
 pub use text_area::{TextArea, TextAreaProps};

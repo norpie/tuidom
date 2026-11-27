@@ -2,7 +2,7 @@
 //!
 //! Tab / Shift-Tab   — move focus (hovering focuses too)
 //! Left / Right      — switch sections while the tab strip is focused
-//! Enter / Space     — press a button, toggle a checkbox, open or pick in a select, combobox or menu
+//! Enter / Space     — press a button, toggle a checkbox or switch, open or pick in a select, combobox or menu
 //! Enter             — break a line in the notes, where Up and Down stay inside and Tab leaves
 //! Typing            — filter a combobox's options or the command palette's commands
 //! Arrows            — move a radio selection, a slider, a list's highlight, or a split
@@ -27,9 +27,9 @@ use tuidom_components::{
     MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
     PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
     ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
-    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextArea,
-    TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip,
-    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps,
+    TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone,
+    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -286,6 +286,7 @@ struct Fields {
     name: Signal<String>,
     password: Signal<String>,
     subscribe: Signal<bool>,
+    alerts: Signal<bool>,
     plan: Signal<usize>,
     size: Signal<usize>,
     language: Signal<Option<usize>>,
@@ -297,6 +298,7 @@ fn inputs(fields: Fields) -> View {
         name,
         password,
         subscribe,
+        alerts,
         plan,
         size,
         language,
@@ -311,13 +313,14 @@ fn inputs(fields: Fields) -> View {
             .get()
             .map_or_else(|| "no language".to_string(), |i| languages()[i].clone());
         format!(
-            "{name} · {}-character password · {} · {} plan · {} · {language} · volume {}",
+            "{name} · {}-character password · {} · alerts {} · {} plan · {} · {language} · volume {}",
             password.get().chars().count(),
             if subscribe.get() {
                 "subscribed"
             } else {
                 "not subscribed"
             },
+            if alerts.get() { "on" } else { "off" },
             plans()[plan.get()],
             sizes()[size.get()],
             volume.get(),
@@ -351,8 +354,9 @@ fn inputs(fields: Fields) -> View {
                     },
                 },
                 Group {
-                    title: "Checkbox".to_string(),
+                    title: "Toggles".to_string(),
                     Checkbox { checked: subscribe, label: "Subscribe".to_string() },
+                    Switch { checked: alerts, label: "Alerts".to_string() },
                 },
                 Group {
                     title: "Radio group".to_string(),
@@ -783,6 +787,7 @@ fn showcase() -> View {
         name: state(String::new()),
         password: state(String::new()),
         subscribe: state(true),
+        alerts: state(false),
         plan: state(0),
         size: state(1),
         language: state(None),

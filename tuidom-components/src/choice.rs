@@ -1,4 +1,4 @@
-//! The row a checkbox or a radio option draws: a bracketed mark and a label.
+//! The row a checkbox, a radio option or a switch draws: a bracketed mark and a label.
 
 use tuidom::style::{Color, FlexDirection, Style};
 
@@ -54,6 +54,15 @@ impl ChoiceLook {
         } else {
             "--primary"
         })
+    }
+
+    /// A switch's knob, which is muted while the switch is off.
+    pub(crate) fn knob(&self, on: bool) -> Style {
+        if on {
+            self.mark()
+        } else {
+            self.colored("--muted-foreground")
+        }
     }
 
     pub(crate) fn label(&self) -> Style {
