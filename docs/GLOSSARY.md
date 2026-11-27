@@ -98,6 +98,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Half-Block Edge** — A node's fill ending halfway into its outermost row or column, drawn with `▀▄▌▐` or `▗▖▝▘`. Not a border: it frames nothing and costs no layout. See [half-block edges](styling.md#half-block-edges).
 
+**Text Wrap** — `text_wrap: Wrap`, which breaks a Text node's or multiline Input's lines into rows at its width: after a run of whitespace, else between graphemes. Off by default; a single-line Input ignores it. See [wrapping text](styling.md#wrapping-text).
+
 **FlexDirection** — Main-axis direction for a flex container: row, column, or their reverse variants. See [flex containers](layout.md#flex-containers).
 
 **FlexGap** — Spacing between flex children and flex lines. `row` is vertical, `column` is horizontal. See [flex containers](layout.md#flex-containers).

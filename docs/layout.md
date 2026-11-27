@@ -108,6 +108,15 @@ scroll container and the nearest definite size needs it, or a clipping overflow.
 cuts off whatever the node paints past its edge, and `min_height(0)` does not. This is the
 `min-height: 0` rule from CSS, unchanged.
 
+### Text that wraps
+
+A [wrapping](styling.md#wrapping-text) Text or Input measures as its rows, so its height
+follows its width. Given a width, or a definite space to fill, it wraps at that width; asked how
+narrow it can be, it answers with its widest word. So a wrapping node in a row shrinks to that
+word before it overflows, and one left to size itself in unlimited space takes its lines' full
+width, the same as without wrapping. Its width is the widest row less the whitespace it breaks
+after.
+
 ## Alignment
 
 | Property | Axis | Applies to |

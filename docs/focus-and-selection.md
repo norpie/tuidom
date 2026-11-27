@@ -311,9 +311,9 @@ understands is one **motion**:
 |---|---|
 | Left / Right | one grapheme |
 | Ctrl+Left / Ctrl+Right | one word, skipping whitespace runs |
-| Home / End | the current line |
+| Home / End | the current line, or the screen row of a wrapped one |
 | Ctrl+Home / Ctrl+End | the whole value |
-| Up / Down | one display row — multiline only |
+| Up / Down | one screen row, wrapped or not — multiline only |
 | PageUp / PageDown | one visible height, less a row — multiline only |
 
 **Shift extends instead of moving.** It is read once against the motion rather than bound
@@ -331,6 +331,14 @@ they reach focus navigation — which is what makes arrow keys move between the 
 form. A multiline Input keeps them: Up on its first line stays put rather than jumping out.
 Enter follows the same rule: a multiline Input inserts a line break, and a single-line one
 declines it, so a form can bind Enter to submit.
+
+A [wrapping](styling.md#wrapping-text) multiline Input moves over its screen rows, not its
+lines, and keeps the goal column across them. Where a row wraps, the offset ending it is also
+where the next row starts, so the Input remembers which side the cursor is drawn on: End, a
+click past the row's last glyph, or a goal column past it leave the cursor at the end of that
+row, and typing inserts there. Any edit or other motion puts it back at the start of the next.
+A cursor that would sit past the edge, after whitespace a row overhangs with, is drawn on the
+last column, and the Input scrolls only vertically.
 
 ### Extending a selection from the keyboard
 

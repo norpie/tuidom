@@ -65,6 +65,10 @@
           multiline one keeps them and stays put at its first and last line
     - [x] A single-line input declines Enter; a multiline one inserts a line break
   - [x] `multiline: bool` (default false) — single-line vs textarea
+  - [x] Soft wrap on a multiline input with `text_wrap: Wrap`: cursor motion, Home/End on the
+        screen row, click, drag and the selection highlight all follow the wrapped rows
+    - [x] Which side of a soft break the cursor is drawn on is remembered, so End and a click
+          past a row's end stay on that row
   - [x] `mask: Option<char>` (default None) — for password fields
   - [x] Focusable by default
   - [x] `on_input` fires on value change — the edit is a key *default action* that runs
@@ -335,6 +339,11 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 - [x] Crossterm as primary backend (possibly backend-agnostic later if easy)
 - [x] Virtual screen buffer — full cell-by-cell diff each frame
 - [x] Terminal text attributes: bold, italic, underline (sticky SGR state, emitted as transitions)
+- [x] Soft wrap with `text_wrap: Wrap` on Text and multiline Input, measured, painted,
+      selected and hit-tested by row
+  - [x] Breaks after whitespace, which stays on the upper row, else between graphemes; never
+        through a wide glyph
+  - [x] Copying across a soft break inserts no newline
 - [x] Changed cells flush as runs: a cursor move only where the next cell is elsewhere, colors only when they change
 - [x] Terminal resize handling:
   - [x] Auto-relayout on resize
@@ -642,6 +651,7 @@ What stays true here regardless of the macro:
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] Popup lists scroll past a row limit, eight in a select or combobox
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`
+  - [x] `TextArea` wraps its lines unless `wrap: false`
 - [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `CommandPalette`, `Scrollable`
 - [x] Feedback: `Spinner`, `ProgressBar`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `ContextMenu`;

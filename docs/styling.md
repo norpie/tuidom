@@ -327,6 +327,28 @@ heading.bold(true);
 They are emitted as sticky SGR state and only written when they change between cells, so
 a long run of bold text costs one escape sequence rather than one per character.
 
+## Wrapping text
+
+A Text node or a multiline Input shows each line on one row unless `text_wrap` is `Wrap`:
+
+```rust
+let mut prose = Style::new();
+prose.text_wrap(TextWrap::Wrap);
+```
+
+A wrapping line breaks into rows at the node's content width. It breaks after a run of
+whitespace, and where one word is wider than a row, between graphemes, though never through a
+wide glyph. The whitespace a row breaks after stays at the end of that row, even where it runs
+past the edge, so every row after the first starts with a word. That whitespace belongs to the
+upper row for the cursor too: End on a row lands after it.
+
+The rows are only how a line is drawn. The text holds no break where a row ends, so copying a
+selection across one gives the line back whole, and a selection, a click or a cursor offset
+always means the same place in the content whatever width it was laid out at.
+
+A single-line Input ignores the property: it has one row by definition, and scrolls sideways
+instead. `text_wrap` does not inherit unless set to `Inherit`, like every property.
+
 ## Metadata that does nothing
 
 Two escape hatches exist for downstream data, and neither affects rendering:
