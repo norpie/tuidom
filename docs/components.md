@@ -249,6 +249,7 @@ let subscribe = state(true);
 let plan = state(0_usize);
 let size = state(1_usize);
 let language = state(None::<usize>);
+let notes = state(String::new());
 let volume = state(40.0);
 
 view! {
@@ -272,14 +273,16 @@ view! {
             label: "Language".to_string(),
             placeholder: "Pick a language".to_string(),
         },
+        TextArea { value: notes, rows: 4, label: "Notes".to_string() },
         Slider { value: volume, step: 5.0 },
     }
 }
 ```
 
-`TextInput` binds a `String` and can mask it for passwords. `Checkbox` binds a `bool`.
-`RadioGroup` and `Select` bind an index into their options. `Slider` binds an `f64` between
-`min` and `max`, snapped to `step`. Each takes `disabled`.
+`TextInput` binds a `String` and can mask it for passwords. `TextArea` binds one too, over
+several lines. `Checkbox` binds a `bool`. `RadioGroup` and `Select` bind an index into their
+options. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
+`disabled`.
 
 `Combobox` is a select whose options are filtered by typing. It binds an `Option<usize>`, `None`
 until something is picked, and shows `placeholder` until then. Its list opens with a filter input
@@ -289,13 +292,21 @@ its words, then the query unbroken anywhere, then its letters in order. Case and
 ignored. Escape or a press outside closes it without changing the selection, so the value is
 always one of the options.
 
-`TextInput`, `Select` and `Combobox` take an optional `label`, drawn in bold on the row above the
-field and muted while it is disabled. A click on the label focuses the field. Below the field
-they take a `description` in `--muted-foreground` and an `error` in `--destructive`, which takes
-the description's place while it is set, so a field with a description does not grow when it
-turns invalid. An error also marks the field's edge in `--destructive`, or tints a flat field's
-fill toward it, though a focus ring still shows on a focused field. Each of the three is left out
-while empty, and a message longer than the field's row is cut rather than widening it.
+`TextArea` is `rows` tall, three unless set, and a container that stretches it shows more, with
+its text kept at the top. Enter breaks the line, and Up and Down stay inside it, holding still on
+the first and last line, so Tab is how the keyboard leaves it. It has no submit key: Enter is
+taken, and most terminals report Ctrl+Enter only under the kitty keyboard protocol, so bind one
+such as Ctrl-S on an ancestor. Lines do not wrap, and content past the visible rows or columns
+scrolls to keep the cursor in view, with no scrollbar and no wheel scrolling.
+
+`TextInput`, `TextArea`, `Select` and `Combobox` take an optional `label`, drawn in bold on the
+row above the field and muted while it is disabled. A click on the label focuses the field.
+Below the field they take a `description` in `--muted-foreground` and an `error` in
+`--destructive`, which takes the description's place while it is set, so a field with a
+description does not grow when it turns invalid. An error also marks the field's edge in
+`--destructive`, or tints a flat field's fill toward it, though a focus ring still shows on a
+focused field. Each of the three is left out while empty, and a message longer than the field's
+row is cut rather than widening it.
 
 The field never decides it is invalid: the caller derives `error` from its own signals, as in the
 example above, which shows it only after a first submit. Since the field is always mounted in
