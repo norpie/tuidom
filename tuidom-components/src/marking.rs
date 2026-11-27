@@ -10,6 +10,9 @@ use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{Color, Style};
 use tuidom_ui::{Signal, state};
 
+/// Cells the mark column takes at the start of each row.
+pub(crate) const GUTTER: u16 = 2;
+
 /// The marks a collection was given, if any, and the Shift run extending them.
 pub(crate) struct Marking<K: 'static> {
     marked: Signal<Option<Signal<HashSet<K>>>>,

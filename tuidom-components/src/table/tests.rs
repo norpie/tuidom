@@ -1,4 +1,6 @@
-use tuidom::event::KeyCode;
+use std::collections::HashSet;
+
+use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{Length, Style};
 use tuidom::{NodeId, NodeKindView};
 use tuidom_ui::testing::Harness;
@@ -298,4 +300,76 @@ fn left_and_right_pass_on_when_the_rows_cannot_move() {
     h.press(KeyCode::Right);
     h.press(KeyCode::Left);
     assert_eq!(keys.get(), vec![KeyCode::Right, KeyCode::Left]);
+}
+
+/// A 50-row table `width` cells wide and six tall, its rows marked into `marked`.
+fn marking(width: u16, marked: Signal<HashSet<usize>>) -> Harness {
+    Harness::new(width, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(width));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Table {
+                    columns: columns(),
+                    count: 50,
+                    cell: move |(row, column): (usize, usize)| match column {
+                        0 => format!("file_{row}"),
+                        _ => format!("{}", row * 10),
+                    },
+                    selected: state(0),
+                    marked: Some(marked),
+                    style: style.clone(),
+                },
+            }
+        }
+    })
+}
+
+#[test]
+fn marks_draw_in_a_column_before_the_first_with_the_header_in_line() {
+    let marked = state(HashSet::new());
+    let mut h = marking(24, marked);
+    let table = table(&mut h);
+    h.focus(table);
+    h.press(KeyCode::Char(' '));
+    assert_eq!(marked.get(), HashSet::from([0]));
+    assert_eq!(h.row(0).trim_end(), "  Name     │ Size");
+    assert_eq!(body_row(&mut h, 2), "✓ file_0   │ 0");
+    assert_eq!(body_row(&mut h, 3), "  file_1   │ 10");
+}
+
+#[test]
+fn rows_are_marked_as_a_lists_are() {
+    let marked = state(HashSet::new());
+    let mut h = marking(24, marked);
+    let table = table(&mut h);
+    h.focus(table);
+    h.press_with(KeyCode::Down, KeyModifiers::SHIFT);
+    h.press_with(KeyCode::Down, KeyModifiers::SHIFT);
+    assert_eq!(marked.get(), HashSet::from([0, 1, 2]));
+    let (x, y) = h.find_text("file_3").unwrap();
+    h.click_with(x, y, KeyModifiers::CONTROL);
+    assert_eq!(marked.get(), HashSet::from([0, 1, 2, 3]));
+    h.press_with(KeyCode::Char('a'), KeyModifiers::CONTROL);
+    assert_eq!(marked.get().len(), 50);
+    h.press(KeyCode::Esc);
+    assert!(marked.get().is_empty());
+}
+
+#[test]
+fn the_mark_column_scrolls_sideways_with_the_first() {
+    let mut h = marking(12, state(HashSet::from([0])));
+    let (table, body) = (table(&mut h), parts(&mut h).1);
+    h.focus(table);
+    h.press(KeyCode::Right);
+    assert_ne!(h.document().scroll_offset(body).x, 0);
+    let line = |row: String| row.chars().position(|c| c == '│');
+    assert_eq!(line(h.row(0)), line(h.row(2)));
+    assert!(line(h.row(0)).is_some());
+    h.press(KeyCode::Left);
+    assert!(h.row(0).starts_with("  Name"), "{:?}", h.row(0));
+    assert!(h.row(2).starts_with("✓ file_0"), "{:?}", h.row(2));
 }

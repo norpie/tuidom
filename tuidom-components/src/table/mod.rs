@@ -1,7 +1,9 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::event::{KeyCode, MouseButton};
+use std::collections::HashSet;
+
+use tuidom::event::{KeyCode, KeyModifiers, MouseButton};
 use tuidom::style::{Border, Color, FlexDirection, Length, Overflow, ScrollbarShow, Sides, Style};
 use tuidom::virtualize::Window;
 use tuidom_ui::{
@@ -11,6 +13,7 @@ use tuidom_ui::{
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::list::{list_style, moved, row_style};
+use crate::marking::{GUTTER, Marking, gutter, gutter_style};
 use crate::popup_list::padded;
 use crate::theme::{Shape, use_shape};
 
@@ -42,6 +45,8 @@ impl Column {
 /// under the bold header divides it from the rows. The header stays put while the rows scroll,
 /// and follows them sideways when the columns are wider than the table. Selecting, scrolling and
 /// activating work as in a [`List`](crate::List), and Left and Right scroll a column at a time.
+/// Given `marked`, rows are marked as a list's are, the marks drawn in a column before the first,
+/// which scrolls sideways with the rest.
 ///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
@@ -51,10 +56,12 @@ pub fn Table(
     cell: Callback<(usize, usize), String>,
     selected: Signal<usize>,
     #[prop(default)] on_activate: Callback<usize>,
+    #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
     #[prop(default)] style: Style,
 ) -> View {
     let shape = use_shape();
     let focused = state(false);
+    let marking = Marking::new(marked);
     let frame_ref = node_ref();
     let header = node_ref();
     let grid = virtual_grid_ref();
@@ -75,7 +82,7 @@ pub fn Table(
                 .unwrap_or_default()
         })
     };
-    let widths = derived(move || grid_widths(&columns.get()));
+    let widths = derived(move || grid_widths(&columns.get(), marking.enabled()));
     let width = derived(move || widths.with(|widths| total_width(widths)));
     let frame = derived(move || {
         let mut frame = Style::new();
@@ -136,7 +143,16 @@ pub fn Table(
             move |row, column| {
                 let content = dyn_text(move || fit(&text_at(row, column), width_of(column)));
                 if column == 0 {
-                    return content.into();
+                    let mark = dyn_text(move || {
+                        let mark = if marking.enabled() {
+                            gutter(marking.is_marked(&row))
+                        } else {
+                            ""
+                        };
+                        mark.to_string()
+                    })
+                    .style(gutter_style());
+                    return fragment([mark.into(), content.into()]);
                 }
                 let line = dyn_text(move || separator(&shape.get())).style(border_text());
                 fragment([line.into(), content.into()])
@@ -146,7 +162,8 @@ pub fn Table(
             view! {
                 box {
                     style: row_style(selected.get() == i, focused.get(), 1),
-                    on_click: move |_| {
+                    on_click: move |ev| {
+                        marking.clicked(selected.get(), i, ev.modifiers, Some);
                         select(i);
                         frame_ref.focus();
                     },
@@ -186,8 +203,15 @@ pub fn Table(
                 let last = count - 1;
                 let current = selected.get().min(last);
                 match moved(ev.code, current, last, page()) {
-                    Some(next) => select(next),
+                    Some(next) => {
+                        let extend = ev.modifiers.contains(KeyModifiers::SHIFT);
+                        marking.moved(current, next, extend, Some);
+                        select(next);
+                    }
                     None if ev.code == KeyCode::Enter => on_activate.call(current),
+                    None if marking.key(ev.code, ev.modifiers, Some(current), || {
+                        (0..count).collect()
+                    }) => {}
                     None => return,
                 }
                 ev.prevent_default();
@@ -213,6 +237,8 @@ pub fn Table(
                     each _, c in grid.column_window().map_or(0..0, |window| window.items) key = c {
                         if c > 0 {
                             text(separator(&shape.get())) { style: border_text() }
+                        } else if marking.enabled() {
+                            text(" ".repeat(usize::from(GUTTER)))
                         },
                         text(fit(&title_of(c), width_of(c))) { style: title() },
                     },
@@ -225,14 +251,19 @@ pub fn Table(
 
 const SEPARATOR_WIDTH: u16 = 3;
 
-/// Each column's width in the grid: its own, plus the separator before it after the first.
-fn grid_widths(columns: &[Column]) -> Vec<u16> {
+/// Each column's width in the grid: its own, plus the separator before it after the first, or
+/// the mark column before the first.
+fn grid_widths(columns: &[Column], marking: bool) -> Vec<u16> {
     columns
         .iter()
         .enumerate()
         .map(|(c, column)| {
-            let separator = if c > 0 { SEPARATOR_WIDTH } else { 0 };
-            column.width.saturating_add(separator)
+            let lead = match c {
+                0 if marking => GUTTER,
+                0 => 0,
+                _ => SEPARATOR_WIDTH,
+            };
+            column.width.saturating_add(lead)
         })
         .collect()
 }
