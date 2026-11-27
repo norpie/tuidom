@@ -1,7 +1,8 @@
-//! Where text sits on screen, one line at a time.
+//! Where text sits on screen, one row at a time.
 //!
-//! Painting, hit-testing, selection and the Input cursor all place text through
-//! [`VisualLine`], so screen order is decided in one place. Today it is the stored order.
+//! Painting, hit-testing, selection, measurement and the Input cursor all split text into rows
+//! through [`rows`] and place each row through [`VisualLine`], so where lines wrap and the order
+//! glyphs are drawn in are decided in one place. Today that order is the stored order.
 
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -25,6 +26,83 @@ pub(crate) fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
 pub(crate) fn input_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
     let last = (text.is_empty() || text.ends_with('\n')).then_some((text.len(), ""));
     lines(text).chain(last)
+}
+
+/// One screen row of text: a whole line, or the part of one that fits before it wraps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
+pub(crate) struct Row<'a> {
+    /// Byte offset of the row's first grapheme in the whole text.
+    pub(crate) start: usize,
+    /// The row's text, without the newline ending its line.
+    pub(crate) text: &'a str,
+    /// Whether the line goes on in the next row, so the offset ending this row also starts that
+    /// one.
+    pub(crate) soft: bool,
+}
+
+/// Each of `lines` as the rows it takes at `width` cells, or one row each when `width` is `None`
+/// or 0.
+///
+/// A line breaks after a run of whitespace, which stays at the end of the upper row even where it
+/// runs past `width`. A word wider than a row breaks between graphemes, though a wide glyph is
+/// never split and a row always takes at least one grapheme.
+#[allow(dead_code)]
+pub(crate) fn rows<'a>(
+    lines: impl Iterator<Item = (usize, &'a str)>,
+    width: Option<u16>,
+) -> impl Iterator<Item = Row<'a>> {
+    let width = width.filter(|&width| width > 0);
+    lines.flat_map(move |(start, line)| match width {
+        Some(width) => wrap_line(start, line, i32::from(width)),
+        None => vec![Row {
+            start,
+            text: line,
+            soft: false,
+        }],
+    })
+}
+
+fn wrap_line(start: usize, line: &str, width: i32) -> Vec<Row<'_>> {
+    let mut rows = Vec::new();
+    let mut push = |from: usize, to: usize, soft: bool| {
+        rows.push(Row {
+            start: start + from,
+            text: &line[from..to],
+            soft,
+        });
+    };
+    let mut row_start = 0;
+    let mut column = 0;
+    // Just past the row's last whitespace, and the width of what follows it.
+    let mut break_at = None;
+    let mut after_break = 0;
+    for (offset, grapheme) in line.grapheme_indices(true) {
+        let cells = UnicodeWidthStr::width(grapheme).min(2) as i32;
+        if grapheme.chars().all(char::is_whitespace) {
+            column += cells;
+            break_at = Some(offset + grapheme.len());
+            after_break = 0;
+            continue;
+        }
+        if column + cells > width && offset > row_start {
+            if let Some(at) = break_at.take() {
+                push(row_start, at, true);
+                row_start = at;
+                column = after_break;
+            }
+            if column + cells > width && offset > row_start {
+                push(row_start, offset, true);
+                row_start = offset;
+                column = 0;
+                after_break = 0;
+            }
+        }
+        column += cells;
+        after_break += cells;
+    }
+    push(row_start, line.len(), false);
+    rows
 }
 
 /// One line of text as it is laid out in cells.
@@ -229,5 +307,80 @@ mod tests {
             vec![(0, "a"), (2, "")]
         );
         assert_eq!(input_lines("a").collect::<Vec<_>>(), vec![(0, "a")]);
+    }
+
+    fn wrapped(text: &str, width: u16) -> Vec<(usize, &str, bool)> {
+        rows(input_lines(text), Some(width))
+            .map(|row| (row.start, row.text, row.soft))
+            .collect()
+    }
+
+    #[test]
+    fn without_a_width_each_line_is_one_row() {
+        let unwrapped: Vec<_> = rows(lines("a long line\nb"), None)
+            .map(|row| (row.start, row.text, row.soft))
+            .collect();
+        assert_eq!(unwrapped, vec![(0, "a long line", false), (12, "b", false)]);
+        assert_eq!(wrapped("a long line", 0), vec![(0, "a long line", false)]);
+    }
+
+    #[test]
+    fn lines_break_after_whitespace_which_stays_on_the_upper_row() {
+        assert_eq!(
+            wrapped("the quick fox", 9),
+            vec![(0, "the quick ", true), (10, "fox", false)]
+        );
+        assert_eq!(
+            wrapped("the quick fox", 8),
+            vec![(0, "the ", true), (4, "quick ", true), (10, "fox", false)]
+        );
+        assert_eq!(
+            wrapped("ab   cd", 3),
+            vec![(0, "ab   ", true), (5, "cd", false)]
+        );
+        assert_eq!(wrapped("fits", 4), vec![(0, "fits", false)]);
+    }
+
+    #[test]
+    fn a_word_wider_than_a_row_breaks_between_graphemes() {
+        assert_eq!(
+            wrapped("abcdefg", 3),
+            vec![(0, "abc", true), (3, "def", true), (6, "g", false)]
+        );
+        assert_eq!(
+            wrapped("a bcdefg", 3),
+            vec![(0, "a ", true), (2, "bcd", true), (5, "efg", false)]
+        );
+    }
+
+    #[test]
+    fn wide_glyphs_are_never_split() {
+        assert_eq!(
+            wrapped("中文字", 5),
+            vec![(0, "中文", true), (6, "字", false)]
+        );
+        assert_eq!(wrapped("中a", 1), vec![(0, "中", true), (3, "a", false)]);
+    }
+
+    #[test]
+    fn zero_width_graphemes_stay_with_their_row() {
+        assert_eq!(
+            wrapped("ab\u{200b}cd", 2),
+            vec![(0, "ab\u{200b}", true), (5, "cd", false)]
+        );
+    }
+
+    #[test]
+    fn hard_lines_wrap_on_their_own_and_keep_their_offsets() {
+        assert_eq!(
+            wrapped("abc\nde f\n", 2),
+            vec![
+                (0, "ab", true),
+                (2, "c", false),
+                (4, "de ", true),
+                (7, "f", false),
+                (9, "", false),
+            ]
+        );
     }
 }
