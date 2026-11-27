@@ -3,6 +3,7 @@
 //! Tab / Shift-Tab   — move focus (hovering focuses too)
 //! Left / Right      — switch sections while the tab strip is focused
 //! Enter / Space     — press a button, toggle a checkbox, open or pick in a select, combobox or menu
+//! Enter             — break a line in the notes, where Up and Down stay inside and Tab leaves
 //! Typing            — filter a combobox's options or the command palette's commands
 //! Arrows            — move a radio selection, a slider, a list's highlight, or a split
 //! PageUp / PageDown, Home / End — move through a list, tree, or table
@@ -26,9 +27,9 @@ use tuidom_components::{
     MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
     PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
     ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
-    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput,
-    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
-    TreeNode, TreeProps, install_theme, use_toaster,
+    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextArea,
+    TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip,
+    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -365,6 +366,11 @@ fn inputs(fields: Fields) -> View {
                         selected: language,
                         label: "Language".to_string(),
                         placeholder: "Pick a language".to_string(),
+                    },
+                    TextArea {
+                        value: state(String::new()),
+                        label: "Notes".to_string(),
+                        placeholder: "Anything else".to_string(),
                     },
                 },
             },
