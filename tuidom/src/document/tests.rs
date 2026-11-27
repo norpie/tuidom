@@ -10976,3 +10976,127 @@ fn an_unfocused_inputs_scroll_clamps_when_its_content_shrinks() {
     assert_eq!(doc.scroll_offset(input), ScrollOffset { x: 0, y: 1 });
     assert_eq!(row_text(&runtime, 0, 6), "b     ");
 }
+
+#[test]
+fn an_input_reports_and_takes_its_scroll_range_whatever_its_overflow() {
+    let (mut runtime, input) = two_row_input("a\nb\nc\nd");
+    let doc = runtime.document().clone();
+    let layout = doc.get_node(input).unwrap().layout.unwrap();
+    assert_eq!((layout.max_scroll_x, layout.max_scroll_y), (0, 2));
+
+    doc.scroll_to(input, 0, 9).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(doc.scroll_offset(input), ScrollOffset { x: 0, y: 2 });
+    assert_eq!(row_text(&runtime, 0, 6), "c     ");
+
+    // One line wider than the box, with a cell for the cursor after it.
+    doc.set_input_value(input, "abcdefgh").unwrap();
+    runtime.render().unwrap();
+    let layout = doc.get_node(input).unwrap().layout.unwrap();
+    assert_eq!((layout.max_scroll_x, layout.max_scroll_y), (3, 0));
+
+    let (wrapped_runtime, wrapped) = wrapped_input("one two three four", 1);
+    let layout = wrapped_runtime
+        .document()
+        .get_node(wrapped)
+        .unwrap()
+        .layout
+        .unwrap();
+    assert_eq!((layout.max_scroll_x, layout.max_scroll_y), (0, 1));
+}
+
+/// A three-row scrolling column holding a two-row input of four lines, then three more rows.
+fn input_in_a_scroller(input_overflow: Overflow) -> (HeadlessRuntime, NodeId, NodeId) {
+    let doc = Document::new().unwrap();
+    doc.update_style(doc.root(), |style| {
+        style.align_items(AlignItems::FlexStart);
+    })
+    .unwrap();
+    let column = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_y(Overflow::Scroll);
+    style.scrollbar_show(ScrollbarShow::Never);
+    style.width(Length::Cells(6));
+    style.height(Length::Cells(3));
+    doc.set_style(column, &style).unwrap();
+    doc.append_child(doc.root(), column).unwrap();
+
+    let input = doc.create_input("a\nb\nc\nd").unwrap();
+    doc.set_input_multiline(input, true).unwrap();
+    let mut style = Style::new();
+    style.height(Length::Cells(2));
+    style.flex_shrink(0.0);
+    style.overflow_y(input_overflow);
+    style.scrollbar_show(ScrollbarShow::Never);
+    doc.set_style(input, &style).unwrap();
+    doc.append_child(column, input).unwrap();
+    for line in ["x", "y", "z"] {
+        let text = doc.create_text(line).unwrap();
+        doc.append_child(column, text).unwrap();
+    }
+    doc.set_input_cursor(input, 0).unwrap();
+    let mut runtime = HeadlessRuntime::new(doc, 10, 4);
+    runtime.render().unwrap();
+    (runtime, column, input)
+}
+
+#[test]
+fn the_wheel_scrolls_an_input_set_to_scroll_then_chains_past_its_end() {
+    let (mut runtime, column, input) = input_in_a_scroller(Overflow::Scroll);
+    let doc = runtime.document().clone();
+    for _ in 0..3 {
+        runtime.simulate_scroll(0, 0, -1);
+    }
+    assert_eq!(doc.scroll_offset(input).y, 2);
+    assert_eq!(doc.scroll_offset(column).y, 1);
+}
+
+#[test]
+fn the_wheel_passes_over_an_input_not_set_to_scroll() {
+    let (mut runtime, column, input) = input_in_a_scroller(Overflow::Visible);
+    let doc = runtime.document().clone();
+    runtime.simulate_scroll(0, 0, -1);
+    assert_eq!(doc.scroll_offset(input).y, 0);
+    assert_eq!(doc.scroll_offset(column).y, 1);
+}
+
+#[test]
+fn a_wheel_scrolled_input_comes_back_to_its_cursor_on_the_next_motion() {
+    let (mut runtime, _, input) = input_in_a_scroller(Overflow::Scroll);
+    let doc = runtime.document().clone();
+    doc.focus(input).unwrap();
+    runtime.simulate_scroll(0, 0, -1);
+    runtime.simulate_scroll(0, 0, -1);
+    runtime.render().unwrap();
+    assert_eq!(doc.scroll_offset(input).y, 2);
+    assert!(!runtime.cursor().unwrap().visible);
+
+    runtime.simulate_key(KeyCode::Right);
+    runtime.render().unwrap();
+    assert_eq!(doc.scroll_offset(input).y, 0);
+    assert!(runtime.cursor().unwrap().visible);
+}
+
+#[test]
+fn an_input_set_to_scroll_draws_a_bar_that_drags() {
+    let (mut runtime, input) = two_row_input("a\nb\nc\nd");
+    let doc = runtime.document().clone();
+    doc.update_style(input, |style| style.overflow_y(Overflow::Scroll))
+        .unwrap();
+    runtime.render().unwrap();
+    assert_eq!(runtime.get_cell(5, 0).unwrap().text, "█");
+    assert_eq!(runtime.get_cell(5, 1).unwrap().text, "░");
+
+    // A press on the bar grabs it rather than placing the cursor.
+    doc.set_input_cursor(input, 0).unwrap();
+    runtime.simulate_mouse_down(5, 0, MouseButton::Left);
+    runtime.simulate_mouse_drag_move(5, 1, MouseButton::Left);
+    runtime.simulate_mouse_up(5, 1, MouseButton::Left);
+    assert_eq!(doc.scroll_offset(input).y, 2);
+    assert_eq!(doc.input_cursor(input).unwrap(), 0);
+
+    doc.set_input_value(input, "a").unwrap();
+    runtime.render().unwrap();
+    assert_eq!(runtime.get_cell(5, 0).unwrap().text, " ");
+}

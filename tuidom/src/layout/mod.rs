@@ -310,7 +310,9 @@ impl LayoutEngine {
         // How far content extends beyond the box, from the same taffy pass as the rect.
         // Published unconditionally — whether an axis is *scrollable* is the overflow
         // style's call, made where offsets are clamped.
-        let (max_scroll_x, max_scroll_y) = match self.taffy.get_node_context(taffy_id) {
+        let context = self.taffy.get_node_context(taffy_id);
+        let scrolls_itself = matches!(context, Some(MeasureContext::Text { input: true, .. }));
+        let (max_scroll_x, max_scroll_y) = match context {
             // taffy measures a leaf within its own box, so an Input's overhang comes from
             // its rows instead.
             Some(MeasureContext::Text {
@@ -358,6 +360,7 @@ impl LayoutEngine {
                 },
                 max_scroll_x,
                 max_scroll_y,
+                scrolls_itself,
             },
         ));
 

@@ -93,18 +93,16 @@ impl Document {
     ///
     /// An axis is scrollable only when the node's overflow on it is [`Overflow::Scroll`]
     /// and the latest layout measured content beyond the box; on any other axis the
-    /// offset clamps to zero. Returns an error if the node does not exist.
+    /// offset clamps to zero. An Input is the exception: it scrolls to follow its cursor
+    /// whatever its overflow, so any axis its content overhangs is scrollable. Returns an
+    /// error if the node does not exist.
     pub fn scroll_to(&self, node: NodeId, x: u16, y: u16) -> Result<()> {
         let resolved = self.resolved_style(node)?;
         let (max_x, max_y) = {
             let snapshot = lock::rw_read(&self.inner.layout_snapshot);
-            match snapshot.get(&node) {
-                Some(layout) => (
-                    scrollable_max(resolved.overflow_x, layout.max_scroll_x),
-                    scrollable_max(resolved.overflow_y, layout.max_scroll_y),
-                ),
-                None => (0, 0),
-            }
+            snapshot
+                .get(&node)
+                .map_or((0, 0), |layout| layout.scroll_range(&resolved))
         };
 
         let clamped = ScrollOffset {
@@ -428,15 +426,6 @@ impl Document {
             };
             current < max
         })
-    }
-}
-
-/// The scroll range an axis actually offers: taffy's measured overhang, gated on the
-/// axis opting into scrolling.
-pub(super) fn scrollable_max(overflow: Overflow, max_scroll: u16) -> u16 {
-    match overflow {
-        Overflow::Scroll => max_scroll,
-        Overflow::Visible | Overflow::Clip => 0,
     }
 }
 

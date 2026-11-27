@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::document::Document;
-use crate::document::scroll::scrollable_max;
 use crate::error::{Result, TuidomError};
 use crate::event::ScrollEvent;
 use crate::id::NodeId;
@@ -261,11 +260,12 @@ impl Document {
     /// the resolved style; a node whose style cannot resolve reports no layout.
     pub(super) fn layout_view(&self, id: NodeId, layout: NodeLayout) -> Option<LayoutView> {
         let resolved = self.resolved_style_unlocked(id).ok()?;
+        let (max_scroll_x, max_scroll_y) = layout.scroll_range(&resolved);
         Some(LayoutView {
             rect: layout.rect,
             scrollport: layout.rect.padding_box(&resolved),
-            max_scroll_x: scrollable_max(resolved.overflow_x, layout.max_scroll_x),
-            max_scroll_y: scrollable_max(resolved.overflow_y, layout.max_scroll_y),
+            max_scroll_x,
+            max_scroll_y,
         })
     }
 

@@ -13,7 +13,7 @@ use crate::canvas::CanvasBuffer;
 use crate::id::NodeId;
 use crate::image::{ImageData, ImageFit};
 use crate::style::resolution::ResolvedStyle;
-use crate::style::{EdgeInsets, Style};
+use crate::style::{EdgeInsets, Overflow, Style};
 
 // ---------------------------------------------------------------------------
 // Layout
@@ -46,6 +46,27 @@ pub(crate) struct NodeLayout {
     pub max_scroll_x: u16,
     /// Maximum vertical scroll offset in terminal cells.
     pub max_scroll_y: u16,
+    /// Whether the node scrolls its own content whatever its overflow, as an Input does to
+    /// follow its cursor.
+    pub scrolls_itself: bool,
+}
+
+impl NodeLayout {
+    /// The range a scroll offset on this node clamps to: the overhang on every axis it can
+    /// scroll on.
+    pub(crate) fn scroll_range(&self, resolved: &ResolvedStyle) -> (u16, u16) {
+        let axis = |overflow, max| {
+            if self.scrolls_itself || overflow == Overflow::Scroll {
+                max
+            } else {
+                0
+            }
+        };
+        (
+            axis(resolved.overflow_x, self.max_scroll_x),
+            axis(resolved.overflow_y, self.max_scroll_y),
+        )
+    }
 }
 
 /// A node's computed layout as seen through [`NodeView`].
@@ -53,7 +74,8 @@ pub(crate) struct NodeLayout {
 /// Exposes what downstream scroll and virtualization code needs from one layout pass:
 /// the border-box rect, the scrollport it bounds descendants to, and how far its content
 /// can actually scroll. Max scroll is zero on any axis whose overflow is not
-/// [`Overflow::Scroll`](crate::style::Overflow::Scroll), matching what
+/// [`Overflow::Scroll`](crate::style::Overflow::Scroll), except on an Input, which scrolls to
+/// follow its cursor whatever its overflow. It matches what
 /// [`Document::scroll_to`](crate::Document::scroll_to) clamps to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayoutView {
