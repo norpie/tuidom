@@ -5,7 +5,7 @@
 //! Up / Down, PageUp / PageDown, Home / End — move through the projects or the tasks
 //! Left / Right      — collapse or expand a project group; switch tabs while the tab strip is focused
 //! Enter             — open the highlighted task in Details
-//! Right press, Shift-F10 — open, finish or delete a task from its row
+//! Right press, Shift-F10 — open, finish or delete a task from its row; deleting asks first
 //! Mouse drag        — move the divider between the projects and the tasks
 //! Ctrl-P            — the command palette: tasks, projects to show, keys, quit
 //! n                 — new task (outside a text field)
@@ -19,12 +19,13 @@ use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Style};
 use tuidom_components::{
     Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, CommandPalette,
-    CommandPaletteProps, ContextMenu, ContextMenuProps, KeyHint, KeyHintProps, Label, LabelProps,
-    LabelTone, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, Modal, ModalProps, Panel, PanelProps,
-    ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Select, SelectProps, Side, Split,
-    SplitProps, StatusBar, StatusBarProps, Table, TableProps, Tabs, TabsProps, TextInput,
-    TextInputProps, Theme, Toast, Toaster, ToasterHandle, ToasterProps, Tone, Tooltip,
-    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu, ContextMenuProps, KeyHint,
+    KeyHintProps, Label, LabelProps, LabelTone, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
+    Modal, ModalProps, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup,
+    RadioGroupProps, Select, SelectProps, Side, Split, SplitProps, StatusBar, StatusBarProps,
+    Table, TableProps, Tabs, TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster,
+    ToasterHandle, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
+    install_theme, use_toaster,
 };
 use tuidom_ui::{
     App, Callback, Derived, Signal, View, component, derived, effect, fragment, state,
@@ -241,6 +242,9 @@ struct Tracker {
     details: Form,
     draft: Form,
     creating: Signal<bool>,
+    /// The task the delete confirmation is asking about.
+    deleting: Signal<Option<u32>>,
+    confirming: Signal<bool>,
     help: Signal<bool>,
     palette: Signal<bool>,
     ratio: Signal<f64>,
@@ -285,6 +289,8 @@ impl Tracker {
             details: Form::new(),
             draft: Form::new(),
             creating: state(false),
+            deleting: state(None),
+            confirming: state(false),
             help: state(false),
             palette: state(false),
             ratio: state(0.22),
@@ -345,6 +351,11 @@ impl Tracker {
             }
         });
         self.notify(format!("Saved T-{id}"), Tone::Success);
+    }
+
+    fn ask_delete(&self, id: u32) {
+        self.deleting.set(Some(id));
+        self.confirming.set(true);
     }
 
     fn delete(&self, id: u32) {
@@ -602,7 +613,7 @@ fn tasks_pane(app: Tracker) -> View {
                         1 => app.mark_done(row),
                         _ => {
                             if let Some(task) = app.task_at(row) {
-                                app.delete(task.id);
+                                app.ask_delete(task.id);
                             }
                         }
                     }
@@ -646,7 +657,7 @@ fn details_pane(app: Tracker) -> View {
                             Button {
                                 label: "Delete".to_string(),
                                 variant: ButtonVariant::Destructive,
-                                on_press: move |_| app.delete(id),
+                                on_press: move |_| app.ask_delete(id),
                             },
                         },
                     },
@@ -674,6 +685,28 @@ fn new_task_modal(app: Tracker) -> View {
                     variant: ButtonVariant::Secondary,
                     on_press: move |_| app.creating.set(false),
                 },
+            },
+        }
+    }
+}
+
+fn delete_dialog(app: Tracker) -> View {
+    let id = move || {
+        app.deleting
+            .get()
+            .map_or_else(String::new, |id| format!("T-{id}"))
+    };
+    view! {
+        ConfirmDialog {
+            open: app.confirming,
+            title: format!("Delete {}?", id()),
+            message: format!("{} and its details are removed for good.", id()),
+            confirm_label: "Delete".to_string(),
+            destructive: true,
+            on_result: move |confirmed| {
+                if let Some(id) = app.deleting.get().filter(|_| confirmed) {
+                    app.delete(id);
+                }
             },
         }
     }
@@ -710,7 +743,7 @@ fn command_palette(app: Tracker, doc: Document) -> View {
         1 => app.save(),
         2 => {
             if let Some(id) = app.editing.get() {
-                app.delete(id);
+                app.ask_delete(id);
             }
         }
         i if i < first_scope + scopes.len() => {
@@ -806,7 +839,7 @@ fn Screen() -> View {
                         (1, 0) => app.save(),
                         (1, _) => {
                             if let Some(id) = app.editing.get() {
-                                app.delete(id);
+                                app.ask_delete(id);
                             }
                         }
                         _ => app.help.set(true),
@@ -845,6 +878,7 @@ fn Screen() -> View {
             },
             StatusLine { progress: app.progress },
             { new_task_modal(app) },
+            { delete_dialog(app) },
             { help_modal(app) },
             { command_palette(app, doc.clone()) },
         }
@@ -915,6 +949,32 @@ mod tests {
         h.click_text("Mark done");
         assert!(h.row(y).contains("Done"));
         assert!(!h.row(y).contains("Todo"));
+    }
+
+    #[test]
+    fn deleting_from_a_task_rows_context_menu_asks_first() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let y = (0..40)
+            .find(|&y| h.row(y).contains("T-1 "))
+            .expect("the first task");
+        let line = h.row(y);
+        let x = line[..line.find("T-1 ").unwrap()].chars().count();
+
+        h.right_click(x as i32, i32::from(y));
+        h.click_text("Delete");
+        assert!(h.screen().contains("Delete T-1?"));
+        h.click_text("Cancel");
+        assert!(!h.screen().contains("Delete T-1?"));
+        assert!(h.row(y).contains("T-1 "));
+
+        h.right_click(x as i32, i32::from(y));
+        h.click_text("Delete");
+        h.press(KeyCode::Tab);
+        h.press(KeyCode::Enter);
+        assert!(!h.screen().contains("T-1 "));
     }
 
     #[test]
