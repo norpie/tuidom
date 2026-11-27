@@ -528,6 +528,27 @@ view! {
 }
 ```
 
+Each of them can also mark rows for a bulk action, apart from the selected one, given a
+`marked` set to write into: indices for a list or table, ids for a tree.
+
+```rust
+let picked = state(HashSet::new());
+view! { List { count, selected: item, marked: Some(picked), render, style: grow() } }
+```
+
+A marked row shows a `✓` in a two-cell column at its start, in a table before the first column
+and scrolling sideways with it, in a tree before the indentation. Space marks or unmarks the
+selected row. Shift with any key that moves the selection marks every row from where the Shift
+run started to the selection, keeping the marks from before the run, so shrinking the range
+unmarks only what it added. Ctrl-A marks every row shown, and Escape clears the marks while there
+are any, then passes on, so a dialog's Escape still closes it. Ctrl+click marks or unmarks a
+row and Shift+click marks up to it, though many terminals keep Shift+click for their own text
+selection and never report it. A plain click moves the selection and leaves the marks alone.
+
+The marks are the app's to keep true. An index names a row by position, so when the rows change
+underneath it, as when a filter changes, clear or remap the set. A tree's ids stay valid, and a
+node marked under a collapsed parent stays marked.
+
 A cell is asked for again when a signal its closure read changes, so a table over a signal
 updates in place. Text wider than its column is cut short with `…`, and the header follows the
 rows when they scroll sideways.

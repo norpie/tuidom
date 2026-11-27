@@ -51,6 +51,10 @@ let total = tasks.with(|tasks| tasks.len());
 The projection runs while the runtime lock is held, so it must not read or write another
 signal; doing so deadlocks. Read what you need first, then project.
 
+Two handles are equal when they name the same signal, whatever it holds. That is what lets a
+prop hold one, such as an optional `Option<Signal<T>>`, since a prop kept in sync with an
+expression compares each new value with the last.
+
 Handles are never reused. A handle to a signal that has been dropped with its scope is inert:
 a write does nothing and a read falls back to the default, with a warning. `try_get` and
 `try_with` return `None` instead, for code that expects the signal may be gone.

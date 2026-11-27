@@ -670,6 +670,7 @@ What stays true here regardless of the macro:
   - [x] `Table` cells update when a signal they read changes
   - [x] `Table` windows its columns as well as its rows
   - [x] Left and Right scroll a `Table` a column at a time
+  - [x] Marking rows of a `List`, `Table` or `Tree` for a bulk action: Space, Shift ranges, Ctrl-A, Escape, Ctrl+click and Shift+click
 - [x] Showcase and tracker examples
 
 ## Routing (`tuidom-router`)
