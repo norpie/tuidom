@@ -158,6 +158,14 @@ fn plans() -> Vec<String> {
     ["Free", "Pro", "Team"].map(String::from).to_vec()
 }
 
+/// Nothing while the field is empty, so the error waits until something is typed.
+fn password_error(password: &str) -> String {
+    match password.chars().count() {
+        1..8 => "Needs at least 8 characters".to_string(),
+        _ => String::new(),
+    }
+}
+
 fn languages() -> Vec<String> {
     [
         "Ada",
@@ -325,12 +333,14 @@ fn inputs(fields: Fields) -> View {
                         value: name,
                         label: "Name".to_string(),
                         placeholder: "Ada Lovelace".to_string(),
+                        description: "Shown on your profile".to_string(),
                     },
                     TextInput {
                         value: password,
                         label: "Password".to_string(),
                         placeholder: "At least 8 characters".to_string(),
                         mask: Some('•'),
+                        error: password_error(&password.get()),
                     },
                     TextInput {
                         value: state(String::new()),

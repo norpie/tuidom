@@ -172,6 +172,8 @@ struct Form {
     priority: Signal<usize>,
     assignee: Signal<usize>,
     blocked: Signal<bool>,
+    /// Set by a save the form failed, so its errors show only after one.
+    tried: Signal<bool>,
 }
 
 impl Form {
@@ -182,6 +184,15 @@ impl Form {
             priority: state(1),
             assignee: state(0),
             blocked: state(false),
+            tried: state(false),
+        }
+    }
+
+    fn title_error(&self) -> String {
+        if self.tried.get() && self.title.get().trim().is_empty() {
+            "A task needs a title".to_string()
+        } else {
+            String::new()
         }
     }
 
@@ -191,6 +202,7 @@ impl Form {
         self.priority.set(task.priority);
         self.assignee.set(task.assignee);
         self.blocked.set(task.blocked);
+        self.tried.set(false);
     }
 
     fn clear(&self) {
@@ -199,6 +211,7 @@ impl Form {
         self.priority.set(1);
         self.assignee.set(0);
         self.blocked.set(false);
+        self.tried.set(false);
     }
 
     fn write(&self, task: &mut Task) {
@@ -321,6 +334,7 @@ impl Tracker {
             return;
         };
         if self.details.title.get().trim().is_empty() {
+            self.details.tried.set(true);
             self.notify("A task needs a title".to_string(), Tone::Warning);
             return;
         }
@@ -443,6 +457,13 @@ fn sized(width: u16) -> Style {
     style
 }
 
+/// The look of a field's own label, for the radio group, which draws none.
+fn bold() -> Style {
+    let mut style = Style::new();
+    style.bold(true);
+    style
+}
+
 fn grow() -> Style {
     let mut style = Style::new();
     style.flex_grow(1.0);
@@ -523,24 +544,31 @@ fn form(form: Form) -> View {
     view! {
         box {
             style: column(),
-            Label { text: "Title".to_string(), tone: LabelTone::Muted },
             TextInput {
                 value: form.title,
+                label: "Title".to_string(),
                 placeholder: "What needs doing".to_string(),
+                error: form.title_error(),
                 style: sized(44),
             },
             box {
                 style: row(),
                 box {
                     style: column(),
-                    Label { text: "Status".to_string(), tone: LabelTone::Muted },
-                    Select { options: options(&STATUSES), selected: form.status },
-                    Label { text: "Assignee".to_string(), tone: LabelTone::Muted },
-                    Select { options: options(&PEOPLE), selected: form.assignee },
+                    Select {
+                        options: options(&STATUSES),
+                        selected: form.status,
+                        label: "Status".to_string(),
+                    },
+                    Select {
+                        options: options(&PEOPLE),
+                        selected: form.assignee,
+                        label: "Assignee".to_string(),
+                    },
                 },
                 box {
                     style: column(),
-                    Label { text: "Priority".to_string(), tone: LabelTone::Muted },
+                    Label { text: "Priority".to_string(), style: bold() },
                     RadioGroup { options: options(&PRIORITIES), selected: form.priority },
                 },
             },
@@ -887,6 +915,34 @@ mod tests {
         h.click_text("Mark done");
         assert!(h.row(y).contains("Done"));
         assert!(!h.row(y).contains("Todo"));
+    }
+
+    #[test]
+    fn saving_without_a_title_shows_the_error_under_it_until_one_is_typed() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let error = "A task needs a title";
+        let y = (0..40)
+            .find(|&y| h.row(y).contains("T-"))
+            .expect("a task row");
+        let line = h.row(y);
+        let x = line[..line.find("T-").unwrap()].chars().count();
+        h.right_click(x as i32, i32::from(y));
+        h.click_text("Open");
+        h.click_text("Title");
+        h.press_with(KeyCode::Char('a'), KeyModifiers::CONTROL);
+        h.press(KeyCode::Backspace);
+        assert!(h.find_text(error).is_none());
+
+        h.click_text("Save");
+        let (_, field) = h.find_text("What needs doing").unwrap();
+        let (_, below) = h.find_text(error).expect("the title's error");
+        assert_eq!(below, field + 1);
+        h.click_text("Title");
+        h.type_text("x");
+        assert!(h.find_text(error).is_none());
     }
 
     #[test]
