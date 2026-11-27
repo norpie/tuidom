@@ -151,6 +151,17 @@ pub enum CursorShape {
     Bar,
 }
 
+/// Whether a Text node's lines, or a multiline Input's, wrap at the node's width.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum TextWrap {
+    /// Each line takes one row, cut at the node's edge.
+    #[default]
+    NoWrap,
+    /// A line wider than the node goes on in the rows below it, breaking after whitespace, or
+    /// between graphemes inside a word too wide for a row.
+    Wrap,
+}
+
 // ---------------------------------------------------------------------------
 // Flex layout
 // ---------------------------------------------------------------------------
@@ -509,6 +520,8 @@ pub struct Style {
     pub(crate) underline: StyleValue<bool>,
     /// Input cursor shape.
     pub(crate) cursor_shape: StyleValue<CursorShape>,
+    /// Whether text wraps at the node's width.
+    pub(crate) text_wrap: StyleValue<TextWrap>,
     /// Raw custom style properties.
     pub(crate) custom: HashMap<String, String>,
     /// Color variables declared on this node, in scope for it and its descendants.
@@ -573,6 +586,7 @@ impl Style {
             italic: StyleValue::Unset,
             underline: StyleValue::Unset,
             cursor_shape: StyleValue::Unset,
+            text_wrap: StyleValue::Unset,
             custom: HashMap::new(),
             color_vars: HashMap::new(),
         }
@@ -1374,6 +1388,22 @@ impl Style {
         self.cursor_shape = StyleValue::Unset;
     }
 
+    /// Set whether a Text node's lines, or a multiline Input's, wrap at the node's width. A
+    /// single-line Input ignores it.
+    pub fn text_wrap(&mut self, value: TextWrap) {
+        self.text_wrap = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit text wrapping from the parent node.
+    pub fn inherit_text_wrap(&mut self) {
+        self.text_wrap = StyleValue::Inherit;
+    }
+
+    /// Reset text wrapping to the document/default style.
+    pub fn unset_text_wrap(&mut self) {
+        self.text_wrap = StyleValue::Unset;
+    }
+
     // -- Color Variables -----------------------------------------------
 
     /// Declare a color variable, in scope for this node and its descendants.
@@ -1482,6 +1512,7 @@ impl Style {
             italic,
             underline,
             cursor_shape,
+            text_wrap,
             custom,
             color_vars,
         } = over;
@@ -1532,6 +1563,7 @@ impl Style {
         layer(&mut self.italic, italic);
         layer(&mut self.underline, underline);
         layer(&mut self.cursor_shape, cursor_shape);
+        layer(&mut self.text_wrap, text_wrap);
         self.custom.extend(custom.clone());
         self.color_vars.extend(color_vars.clone());
     }
@@ -1576,6 +1608,7 @@ mod tests {
         style.selection_boundary(true);
         style.selectable(false);
         style.cursor_shape(CursorShape::Bar);
+        style.text_wrap(TextWrap::Wrap);
         style.set_custom("--role", "panel");
 
         assert_eq!(style.width, StyleValue::Set(Length::Percent(100.0)));
@@ -1604,6 +1637,7 @@ mod tests {
         assert_eq!(style.selection_boundary, StyleValue::Set(true));
         assert_eq!(style.selectable, StyleValue::Set(false));
         assert_eq!(style.cursor_shape, StyleValue::Set(CursorShape::Bar));
+        assert_eq!(style.text_wrap, StyleValue::Set(TextWrap::Wrap));
         assert_eq!(style.get_custom("--role"), Some("panel"));
     }
 
@@ -1633,6 +1667,7 @@ mod tests {
         assert_eq!(style.selection_boundary, StyleValue::Unset);
         assert_eq!(style.selectable, StyleValue::Unset);
         assert_eq!(style.cursor_shape, StyleValue::Unset);
+        assert_eq!(style.text_wrap, StyleValue::Unset);
         assert_eq!(style.get_custom("--role"), None);
     }
 
@@ -1676,6 +1711,7 @@ mod tests {
         style.inherit_selection_boundary();
         style.inherit_selectable();
         style.inherit_cursor_shape();
+        style.inherit_text_wrap();
 
         assert_eq!(style.width, StyleValue::Inherit);
         assert_eq!(style.min_width, StyleValue::Inherit);
@@ -1699,6 +1735,7 @@ mod tests {
         assert_eq!(style.stacking_context, StyleValue::Inherit);
         assert_eq!(style.selection_boundary, StyleValue::Inherit);
         assert_eq!(style.cursor_shape, StyleValue::Inherit);
+        assert_eq!(style.text_wrap, StyleValue::Inherit);
     }
 
     #[test]
@@ -1805,6 +1842,7 @@ mod tests {
             italic: StyleValue::Inherit,
             underline: StyleValue::Inherit,
             cursor_shape: StyleValue::Inherit,
+            text_wrap: StyleValue::Inherit,
             custom: HashMap::from([(String::from("--role"), String::from("panel"))]),
             color_vars: HashMap::from([(String::from("--primary"), Color::red())]),
         };

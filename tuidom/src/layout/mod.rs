@@ -23,13 +23,13 @@ use crate::node::{LayoutRect, NodeKind, NodeLayout, ScrollOffset};
 use crate::performance::Allocations;
 use crate::performance::count_allocations;
 use crate::style::resolution::ResolvedStyle;
-use crate::text::lines;
+use crate::text::{lines, rows};
 use anchor::Anchoring;
 // `Position` shadows `taffy::prelude::Position`; taffy's own positioning types are
 // referenced through `taffy::style::` below.
 use crate::style::{
     AlignContent, AlignItems, Border, Display, EdgeInsets, FlexDirection, FlexGap, FlexWrap,
-    JustifyContent, Length, Overflow, Position,
+    JustifyContent, Length, Overflow, Position, TextWrap,
 };
 
 // ---------------------------------------------------------------------------
@@ -159,7 +159,7 @@ impl LayoutEngine {
 
         self.dirty = true;
         let style = to_taffy_style(resolved);
-        let taffy_id = match measure_context_for(kind) {
+        let taffy_id = match measure_context_for(kind, resolved) {
             Some(context) => self.taffy.new_leaf_with_context(style, context)?,
             None => self.taffy.new_leaf(style)?,
         };
@@ -188,7 +188,7 @@ impl LayoutEngine {
         resolved: &ResolvedStyle,
     ) -> Result<()> {
         self.set_style(node_id, resolved)?;
-        self.set_measure_context(node_id, kind)
+        self.set_measure_context(node_id, kind, resolved)
     }
 
     /// Update a node's taffy style.
@@ -198,19 +198,32 @@ impl LayoutEngine {
         };
 
         self.dirty = true;
+        // Wrapping is style, but measurement reads it from the context, which only a content
+        // change rebuilds.
+        if let Some(MeasureContext::Text {
+            wrap, single_line, ..
+        }) = self.taffy.get_node_context_mut(taffy_id)
+        {
+            *wrap = !*single_line && wraps(resolved);
+        }
         self.taffy.set_style(taffy_id, to_taffy_style(resolved))?;
         Ok(())
     }
 
     /// Update a node's taffy measurement context from DOM data.
-    pub fn set_measure_context(&mut self, node_id: NodeId, kind: &NodeKind) -> Result<()> {
+    pub fn set_measure_context(
+        &mut self,
+        node_id: NodeId,
+        kind: &NodeKind,
+        resolved: &ResolvedStyle,
+    ) -> Result<()> {
         let Some(&taffy_id) = self.mapping.get(&node_id) else {
             return Err(TuidomError::LayoutMappingMissing { id: node_id });
         };
 
         self.dirty = true;
         self.taffy
-            .set_node_context(taffy_id, measure_context_for(kind))?;
+            .set_node_context(taffy_id, measure_context_for(kind, resolved))?;
         Ok(())
     }
 
@@ -355,8 +368,13 @@ impl LayoutEngine {
 /// Context attached to taffy leaf nodes for text measurement.
 #[derive(Clone, Debug)]
 enum MeasureContext {
-    /// Text node content for width calculation.
-    Text { content: Arc<str> },
+    /// Text or Input content, and whether it wraps at the width it is given. A single-line
+    /// Input never wraps.
+    Text {
+        content: Arc<str>,
+        wrap: bool,
+        single_line: bool,
+    },
     /// Frame-cycling content: measured on the largest frame, so cycling never
     /// reflows the layout around it.
     Frames { frames: Arc<[String]> },
@@ -367,13 +385,17 @@ enum MeasureContext {
 }
 
 /// The measurement context a node kind carries into taffy, if any.
-fn measure_context_for(kind: &NodeKind) -> Option<MeasureContext> {
+fn measure_context_for(kind: &NodeKind, resolved: &ResolvedStyle) -> Option<MeasureContext> {
     match kind {
         NodeKind::Text { content } => Some(MeasureContext::Text {
             content: content.clone(),
+            wrap: wraps(resolved),
+            single_line: false,
         }),
         NodeKind::Input { state } => Some(MeasureContext::Text {
             content: state.display_content().into(),
+            wrap: state.multiline && wraps(resolved),
+            single_line: !state.multiline,
         }),
         NodeKind::Frames { frames, .. } => Some(MeasureContext::Frames {
             frames: frames.clone(),
@@ -581,11 +603,20 @@ fn measure_fn(
     cell: (u16, u16),
 ) -> Size<f32> {
     match context {
-        Some(MeasureContext::Text { content }) => measure_natural(
+        Some(MeasureContext::Text {
+            content,
+            wrap: false,
+            ..
+        }) => measure_natural(
             natural_text_size(content),
             known_dimensions,
             available_space,
         ),
+        Some(MeasureContext::Text {
+            content,
+            wrap: true,
+            ..
+        }) => wrapped_text_size(content, known_dimensions, available_space),
         // The largest frame sizes the node, so a spinner's narrow frames never
         // reflow the content around it as they cycle.
         Some(MeasureContext::Frames { frames }) => {
@@ -665,6 +696,49 @@ fn natural_text_size(content: &str) -> Size<f32> {
         .fold(0.0_f32, f32::max);
     let height = lines(content).count() as f32;
     Size { width, height }
+}
+
+/// The size of `content` wrapped at the width it is given: a known width, or the available
+/// width when the text is wider. As narrow as it can get, it wraps at its widest word.
+fn wrapped_text_size(
+    content: &str,
+    known_dimensions: Size<Option<f32>>,
+    available_space: Size<AvailableSpace>,
+) -> Size<f32> {
+    let natural = natural_text_size(content);
+    let width = match (known_dimensions.width, available_space.width) {
+        (Some(width), _) => width,
+        (None, AvailableSpace::Definite(limit)) => natural.width.min(limit),
+        (None, AvailableSpace::MinContent) => widest_word(content),
+        (None, AvailableSpace::MaxContent) => natural.width,
+    };
+    let cells = width.max(0.0).min(f32::from(u16::MAX)) as u16;
+    let (widest, count) = rows(lines(content), Some(cells)).fold((0, 0), |(widest, count), row| {
+        (
+            widest.max(UnicodeWidthStr::width(row.text.trim_end())),
+            count + 1,
+        )
+    });
+    Size {
+        width: known_dimensions.width.unwrap_or(widest as f32),
+        height: resolve_measured_axis(
+            known_dimensions.height,
+            available_space.height,
+            count as f32,
+        ),
+    }
+}
+
+fn widest_word(content: &str) -> f32 {
+    content
+        .split_whitespace()
+        .map(UnicodeWidthStr::width)
+        .max()
+        .unwrap_or(0) as f32
+}
+
+fn wraps(resolved: &ResolvedStyle) -> bool {
+    resolved.text_wrap == TextWrap::Wrap
 }
 
 fn canvas_axis(known: Option<f32>, available: AvailableSpace, natural: f32) -> f32 {
@@ -1035,6 +1109,104 @@ mod tests {
 
         assert_eq!(measured.width, 5.0);
         assert_eq!(measured.height, 1.0);
+    }
+
+    /// A text node in a column `width` cells wide, wrapping when `wrap` is set.
+    fn text_in_column(content: &str, width: u16, wrap: bool) -> (Document, NodeId) {
+        let doc = Document::new().unwrap();
+        let mut root_style = DomStyle::new();
+        root_style.flex_direction(FlexDirection::Column);
+        root_style.width(Length::Cells(width));
+        root_style.align_items(AlignItems::FlexStart);
+        doc.set_style(doc.root(), &root_style).unwrap();
+        let text = doc.create_text(content).unwrap();
+        if wrap {
+            let mut style = DomStyle::new();
+            style.text_wrap(TextWrap::Wrap);
+            doc.set_style(text, &style).unwrap();
+        }
+        doc.append_child(doc.root(), text).unwrap();
+        compute_layout(&doc, width, 10).unwrap();
+        (doc, text)
+    }
+
+    fn size_of(doc: &Document, node: NodeId) -> (u16, u16) {
+        let rect = doc.get_node(node).unwrap().layout.unwrap().rect;
+        (rect.width, rect.height)
+    }
+
+    #[test]
+    fn wrapping_text_takes_a_row_per_wrapped_line_at_its_width() {
+        let (doc, text) = text_in_column("the quick brown fox", 10, true);
+        assert_eq!(size_of(&doc, text), (9, 2));
+
+        let (doc, text) = text_in_column("the quick brown fox", 10, false);
+        assert_eq!(size_of(&doc, text), (10, 1));
+
+        let (doc, text) = text_in_column("short", 10, true);
+        assert_eq!(size_of(&doc, text), (5, 1));
+    }
+
+    #[test]
+    fn turning_wrapping_on_or_off_relays_the_text_out() {
+        let (doc, text) = text_in_column("the quick brown fox", 10, false);
+        let mut style = DomStyle::new();
+        style.text_wrap(TextWrap::Wrap);
+        doc.set_style(text, &style).unwrap();
+        compute_layout(&doc, 10, 10).unwrap();
+        assert_eq!(size_of(&doc, text), (9, 2));
+
+        doc.set_style(text, &DomStyle::new()).unwrap();
+        compute_layout(&doc, 10, 10).unwrap();
+        assert_eq!(size_of(&doc, text), (10, 1));
+    }
+
+    #[test]
+    fn wrapping_text_follows_a_width_set_on_it() {
+        let (doc, text) = text_in_column("the quick brown fox", 20, true);
+        let mut style = DomStyle::new();
+        style.text_wrap(TextWrap::Wrap);
+        style.width(Length::Cells(5));
+        doc.set_style(text, &style).unwrap();
+        compute_layout(&doc, 20, 10).unwrap();
+        assert_eq!(size_of(&doc, text), (5, 4));
+    }
+
+    #[test]
+    fn wrapping_text_at_its_narrowest_wraps_at_its_widest_word() {
+        let measured = wrapped_text_size(
+            "a quick fox",
+            Size {
+                width: None,
+                height: None,
+            },
+            Size {
+                width: AvailableSpace::MinContent,
+                height: AvailableSpace::MaxContent,
+            },
+        );
+        assert_eq!((measured.width, measured.height), (5.0, 3.0));
+    }
+
+    #[test]
+    fn a_multiline_input_wraps_and_a_single_line_one_does_not() {
+        for multiline in [true, false] {
+            let doc = Document::new().unwrap();
+            let mut root_style = DomStyle::new();
+            root_style.flex_direction(FlexDirection::Column);
+            root_style.width(Length::Cells(10));
+            root_style.align_items(AlignItems::FlexStart);
+            doc.set_style(doc.root(), &root_style).unwrap();
+            let input = doc.create_input("the quick brown fox").unwrap();
+            doc.set_input_multiline(input, multiline).unwrap();
+            let mut style = DomStyle::new();
+            style.text_wrap(TextWrap::Wrap);
+            doc.set_style(input, &style).unwrap();
+            doc.append_child(doc.root(), input).unwrap();
+            compute_layout(&doc, 10, 10).unwrap();
+            let rows = if multiline { 2 } else { 1 };
+            assert_eq!(size_of(&doc, input).1, rows, "multiline {multiline}");
+        }
     }
 
     #[test]

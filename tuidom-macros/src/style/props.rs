@@ -117,6 +117,7 @@ pub(crate) const PROPS: &[Prop] = &[
     prop!(selection_bg, PropType::Color),
     prop!(selection_fg, PropType::Color),
     prop!(cursor_shape, PropType::Enum("CursorShape")),
+    prop!(text_wrap, PropType::Enum("TextWrap")),
 ];
 
 /// Look a property up by the name written in source.

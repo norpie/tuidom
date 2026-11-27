@@ -12,7 +12,7 @@ use crate::style::color::ColorContext;
 use crate::style::{
     AlignContent, AlignItems, AlignSelf, Border, Color, CursorShape, Display, EdgeInsets,
     FlexDirection, FlexGap, FlexWrap, JustifyContent, Length, Overflow, Position, ResolvedColor,
-    ScrollbarCharset, ScrollbarShow, Sides, Style, StyleValue,
+    ScrollbarCharset, ScrollbarShow, Sides, Style, StyleValue, TextWrap,
 };
 
 /// A node's color variables, inherited from its ancestors and the document.
@@ -122,6 +122,8 @@ pub struct ResolvedStyle {
     pub underline: bool,
     /// Resolved input cursor shape.
     pub cursor_shape: CursorShape,
+    /// Whether text wraps at the node's width.
+    pub text_wrap: TextWrap,
     /// The color variables in scope on this node.
     ///
     /// Shared by pointer with the parent whenever a node declares none of its own, which is what
@@ -200,6 +202,7 @@ pub(crate) struct StyleDefaults {
     italic: bool,
     underline: bool,
     cursor_shape: CursorShape,
+    text_wrap: TextWrap,
     /// The document's color variables. Only the root reads these — every other node inherits its
     /// scope from its parent.
     color_vars: ColorScope,
@@ -259,6 +262,7 @@ impl Default for StyleDefaults {
             italic: false,
             underline: false,
             cursor_shape: CursorShape::Block,
+            text_wrap: TextWrap::NoWrap,
             color_vars: ColorScope::default(),
             terminal_background: ResolvedColor::black(),
             color_expr: None,
@@ -350,6 +354,7 @@ impl StyleDefaults {
             italic: self.italic,
             underline: self.underline,
             cursor_shape: self.cursor_shape,
+            text_wrap: self.text_wrap,
             color_vars: self.color_vars.clone(),
             effective_background: self.background.unwrap_or(self.terminal_background),
         }
@@ -627,6 +632,11 @@ impl ResolvedStyle {
                 &data.style.cursor_shape,
                 parent.map(|p| &p.cursor_shape),
                 &defaults.cursor_shape,
+            ),
+            text_wrap: resolve(
+                &data.style.text_wrap,
+                parent.map(|p| &p.text_wrap),
+                &defaults.text_wrap,
             ),
         }
     }
@@ -951,6 +961,12 @@ impl ResolvedStyle {
             &style.cursor_shape,
             parent.map(|p| &p.cursor_shape),
             &defaults.cursor_shape,
+        );
+        apply_override(
+            &mut self.text_wrap,
+            &style.text_wrap,
+            parent.map(|p| &p.text_wrap),
+            &defaults.text_wrap,
         );
     }
 }

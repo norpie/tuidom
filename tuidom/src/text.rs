@@ -30,7 +30,6 @@ pub(crate) fn input_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
 
 /// One screen row of text: a whole line, or the part of one that fits before it wraps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
 pub(crate) struct Row<'a> {
     /// Byte offset of the row's first grapheme in the whole text.
     pub(crate) start: usize,
@@ -47,7 +46,6 @@ pub(crate) struct Row<'a> {
 /// A line breaks after a run of whitespace, which stays at the end of the upper row even where it
 /// runs past `width`. A word wider than a row breaks between graphemes, though a wide glyph is
 /// never split and a row always takes at least one grapheme.
-#[allow(dead_code)]
 pub(crate) fn rows<'a>(
     lines: impl Iterator<Item = (usize, &'a str)>,
     width: Option<u16>,
