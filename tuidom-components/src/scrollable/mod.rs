@@ -48,13 +48,7 @@ pub fn Scrollable(
         frame.flex_direction(direction);
         frame.overflow_x(x);
         frame.overflow_y(y);
-        frame.scrollbar_track_color(Color::var("--muted"));
-        let thumb = match (focused.get(), shape.get().focus) {
-            (true, FocusMark::Ring) => "--ring",
-            (true, _) => "--foreground",
-            (false, _) => "--muted-foreground",
-        };
-        frame.scrollbar_thumb_color(Color::var(thumb));
+        bar_colors(&mut frame, focused.get(), shape.get().focus);
         frame.merge(&style.get());
         frame
     });
@@ -88,4 +82,16 @@ pub fn Scrollable(
             { children },
         }
     }
+}
+
+/// Scrollbars in `--muted` with a `--muted-foreground` thumb, which focus recolors to
+/// `--ring`, or to `--foreground` when the theme marks focus some other way.
+pub(crate) fn bar_colors(style: &mut Style, focused: bool, mark: FocusMark) {
+    style.scrollbar_track_color(Color::var("--muted"));
+    let thumb = match (focused, mark) {
+        (true, FocusMark::Ring) => "--ring",
+        (true, _) => "--foreground",
+        (false, _) => "--muted-foreground",
+    };
+    style.scrollbar_thumb_color(Color::var(thumb));
 }

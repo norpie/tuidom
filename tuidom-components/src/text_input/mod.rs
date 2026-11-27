@@ -1,10 +1,11 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::style::{AlignItems, Color, Length, Position, Style, TextWrap};
+use tuidom::style::{AlignItems, Color, EdgeInsets, Length, Overflow, Position, Style, TextWrap};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
 use crate::field::{FieldLook, FieldText, field_column};
+use crate::scrollable::bar_colors;
 use crate::theme::use_shape;
 
 /// A single-line text field bound to `value`: typing writes the caller's signal, and writing the
@@ -96,8 +97,16 @@ pub(crate) fn text_field(field: TextField) -> View {
     });
     let area = derived(move || area(rows.map(|rows| rows.get())));
     let input_style = derived(move || {
-        let mut style = look.get().text();
+        let look = look.get();
+        let mut style = look.text();
         style.merge(&overlay());
+        if rows.is_some() {
+            // The column the bar is drawn in, kept whether or not it shows, so the lines do
+            // not rewrap as it comes and goes.
+            style.padding(EdgeInsets::new(0, 1, 0, 0));
+            style.overflow_y(Overflow::Scroll);
+            bar_colors(&mut style, look.focused, look.shape.focus);
+        }
         if wrap.get() {
             style.text_wrap(TextWrap::Wrap);
         }

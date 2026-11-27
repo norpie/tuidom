@@ -13,8 +13,9 @@ use crate::text_input::{TextField, text_field};
 ///
 /// Enter inserts a line break, and Up and Down move between lines, staying put on the first and
 /// last instead of moving focus, so Tab and Shift-Tab are how the keyboard leaves it. Lines wrap
-/// at the area's width, and the content scrolls to keep the cursor in view; with `wrap: false`
-/// they run on and the content scrolls sideways too. Stretched taller by its container, it shows
+/// at the area's width, and the content scrolls to keep the cursor in view and with the wheel,
+/// with a bar in its last column, kept free for it, once there are more lines than rows. With
+/// `wrap: false` lines run on, and the content also scrolls sideways to follow the cursor. Stretched taller by its container, it shows
 /// more rows, its text kept at the top. It fills its container's width unless `style` sets one.
 ///
 /// `style` is merged over the field's frame.

@@ -140,9 +140,10 @@ fn more_lines_than_rows_scroll_to_keep_the_cursor_in_view() {
         h.press(KeyCode::Enter);
     }
     h.type_text("e");
+    // The bar takes the column kept for it, so it covers no text.
     assert_eq!(
         rows(&mut h, 1..4),
-        ["│ c        │", "│ d        │", "│ e        │"]
+        ["│ c      ░ │", "│ d      █ │", "│ e      █ │"]
     );
     assert_eq!(h.row(5), "after");
 
@@ -151,8 +152,22 @@ fn more_lines_than_rows_scroll_to_keep_the_cursor_in_view() {
     }
     assert_eq!(
         rows(&mut h, 1..4),
-        ["│ a        │", "│ b        │", "│ c        │"]
+        ["│ a      █ │", "│ b      █ │", "│ c      ░ │"]
     );
+}
+
+#[test]
+fn the_wheel_scrolls_the_lines_past_its_rows() {
+    let value = state("a\nb\nc\nd\ne".to_string());
+    let mut h = harness(value, 3);
+    assert_eq!(h.row(1), "│ a      █ │");
+    h.scroll(3, 2, -1);
+    h.scroll(3, 2, -1);
+    assert_eq!(
+        rows(&mut h, 1..4),
+        ["│ c      ░ │", "│ d      █ │", "│ e      █ │"]
+    );
+    assert_eq!(h.row(5), "after");
 }
 
 #[test]
@@ -249,6 +264,6 @@ fn without_wrap_long_lines_scroll_sideways() {
     h.press(KeyCode::End);
     assert_eq!(
         rows(&mut h, 1..4),
-        ["│ ee four  │", "│          │", "│          │"]
+        ["│ e four   │", "│          │", "│          │"]
     );
 }
