@@ -10,6 +10,15 @@ use crate::theme::{Palette, ThemeScope, ThemeScopeProps, install_theme};
 
 /// An opener button with a modal holding a close button, on a 24×8 screen.
 fn harness(open: Signal<bool>, dismissible: bool, opened: Signal<u32>) -> Harness {
+    counting_dismissals(open, dismissible, opened, state(0))
+}
+
+fn counting_dismissals(
+    open: Signal<bool>,
+    dismissible: bool,
+    opened: Signal<u32>,
+    dismissed: Signal<u32>,
+) -> Harness {
     Harness::new(24, 8, move || {
         install_theme(Theme::dark());
         let mut column = Style::new();
@@ -27,6 +36,7 @@ fn harness(open: Signal<bool>, dismissible: bool, opened: Signal<u32>) -> Harnes
                     open: open,
                     title: "Confirm".to_string(),
                     dismissible: dismissible,
+                    on_dismiss: move |_| dismissed.update(|n| *n += 1),
                     text("Sure?"),
                     Button { label: "Close".to_string(), on_press: move |_| open.set(false) },
                 },
@@ -144,12 +154,33 @@ fn escape_and_a_press_outside_close_a_dismissible_modal() {
 }
 
 #[test]
+fn on_dismiss_hears_escape_and_a_press_outside_but_not_closing_from_code() {
+    let (open, dismissed) = (state(true), state(0));
+    let mut h = counting_dismissals(open, true, state(0), dismissed);
+    h.press(KeyCode::Esc);
+    assert_eq!(dismissed.get(), 1);
+
+    open.set(true);
+    h.click(0, 7);
+    assert_eq!(dismissed.get(), 2);
+
+    open.set(true);
+    h.click_text("Close");
+    assert!(!open.get());
+    open.set(true);
+    h.screen();
+    open.set(false);
+    assert_eq!(dismissed.get(), 2);
+}
+
+#[test]
 fn a_modal_that_is_not_dismissible_stays_open() {
-    let open = state(true);
-    let mut h = harness(open, false, state(0));
+    let (open, dismissed) = (state(true), state(0));
+    let mut h = counting_dismissals(open, false, state(0), dismissed);
     h.press(KeyCode::Esc);
     h.click(0, 7);
     assert!(open.get());
+    assert_eq!(dismissed.get(), 0);
     h.click_text("Close");
     assert!(!open.get());
 }
