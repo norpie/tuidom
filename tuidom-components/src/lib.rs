@@ -35,6 +35,7 @@ mod table;
 mod tabs;
 #[cfg(test)]
 mod test_support;
+mod text_area;
 mod text_input;
 mod theme;
 mod toast;
@@ -65,6 +66,7 @@ pub use split::{Split, SplitProps};
 pub use status_bar::{KeyHint, KeyHintProps, StatusBar, StatusBarProps};
 pub use table::{Column, Table, TableProps};
 pub use tabs::{Tabs, TabsProps};
+pub use text_area::{TextArea, TextAreaProps};
 pub use text_input::{TextInput, TextInputProps};
 pub use theme::{
     Density, FocusMark, Palette, RootBackground, Shape, Surface, Theme, ThemeScope,

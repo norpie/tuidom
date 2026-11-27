@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::style::{Color, Length, Position, Style};
+use tuidom::style::{AlignItems, Color, Length, Position, Style};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
 use crate::field::{FieldLook, FieldText, field_column};
@@ -35,9 +35,47 @@ pub fn TextInput(
     #[prop(default)] disabled: bool,
     #[prop(default)] style: Style,
 ) -> View {
+    text_field(TextField {
+        value,
+        text: FieldText {
+            label,
+            description,
+            error,
+        },
+        placeholder,
+        mask,
+        rows: None,
+        disabled,
+        style,
+    })
+}
+
+/// What a [`TextInput`] or a [`TextArea`](crate::TextArea) is built from. `rows`, when set, makes
+/// it a multiline area that tall.
+pub(crate) struct TextField {
+    pub(crate) value: Signal<String>,
+    pub(crate) text: FieldText,
+    pub(crate) placeholder: Signal<String>,
+    pub(crate) mask: Signal<Option<char>>,
+    pub(crate) rows: Option<Signal<u16>>,
+    pub(crate) disabled: Signal<bool>,
+    pub(crate) style: Signal<Style>,
+}
+
+pub(crate) fn text_field(field: TextField) -> View {
+    let TextField {
+        value,
+        text,
+        placeholder,
+        mask,
+        rows,
+        disabled,
+        style,
+    } = field;
     let shape = use_shape();
     let focused = state(false);
-    let field = node_ref();
+    let input = node_ref();
+    let error = text.error;
     let look = derived(move || FieldLook {
         disabled: disabled.get(),
         focused: focused.get(),
@@ -47,32 +85,37 @@ pub fn TextInput(
     let frame = derived(move || {
         let mut frame = look.get().frame();
         frame.width(Length::Percent(100.0));
+        if rows.is_some() {
+            frame.align_items(AlignItems::Stretch);
+        }
         frame.merge(&style.get());
         frame
     });
+    let area = derived(move || area(rows.map(|rows| rows.get())));
     let input_style = derived(move || {
-        let mut input = look.get().text();
-        input.merge(&overlay());
-        input
+        let mut style = look.get().text();
+        style.merge(&overlay());
+        style
     });
 
-    let input = Children::new(move || {
+    let field = Children::new(move || {
         view! {
             box {
                 style: frame.get(),
                 on_click: move || {
                     if !disabled.get() {
-                        field.focus();
+                        input.focus();
                     }
                 },
                 box {
-                    style: line(),
+                    style: area.get(),
                     if value.get().is_empty() {
                         text(placeholder.get()) { style: placeholder_style() }
                     },
                     input {
-                        ref: field,
+                        ref: input,
                         bind_value: value,
+                        multiline: rows.is_some(),
                         mask: mask.get(),
                         disabled: disabled.get(),
                         style: input_style.get(),
@@ -83,17 +126,7 @@ pub fn TextInput(
             }
         }
     });
-    field_column(
-        FieldText {
-            label,
-            description,
-            error,
-        },
-        disabled,
-        field,
-        full_width(),
-        input,
-    )
+    field_column(text, disabled, input, full_width(), field)
 }
 
 fn full_width() -> Style {
@@ -102,11 +135,15 @@ fn full_width() -> Style {
     style
 }
 
-/// The one-row strip holding the placeholder and, laid over it, the input.
-fn line() -> Style {
+/// The strip holding the placeholder and, laid over it, the input: one row, or `rows` at least,
+/// growing with the frame when its container stretches it.
+fn area(rows: Option<u16>) -> Style {
     let mut style = Style::new();
     style.flex_grow(1.0);
-    style.height(Length::Cells(1));
+    match rows {
+        Some(rows) => style.min_height(Length::Cells(rows)),
+        None => style.height(Length::Cells(1)),
+    }
     style
 }
 
@@ -116,12 +153,12 @@ fn placeholder_style() -> Style {
     style
 }
 
-/// The input covers the whole strip. Out of flow, so a long value scrolls instead of widening the
+/// The input covers the whole strip. Out of flow, so a long value scrolls instead of growing the
 /// field, and an empty one paints nothing over the placeholder beneath it.
 fn overlay() -> Style {
     let mut style = Style::new();
     style.position(Position::Absolute { x: 0, y: 0 });
     style.width(Length::Percent(100.0));
-    style.height(Length::Cells(1));
+    style.height(Length::Percent(100.0));
     style
 }
