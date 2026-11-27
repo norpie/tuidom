@@ -45,62 +45,84 @@ pub(crate) struct Row<'a> {
 ///
 /// A line breaks after a run of whitespace, which stays at the end of the upper row even where it
 /// runs past `width`. A word wider than a row breaks between graphemes, though a wide glyph is
-/// never split and a row always takes at least one grapheme.
-pub(crate) fn rows<'a>(
-    lines: impl Iterator<Item = (usize, &'a str)>,
-    width: Option<u16>,
-) -> impl Iterator<Item = Row<'a>> {
-    let width = width.filter(|&width| width > 0);
-    lines.flat_map(move |(start, line)| match width {
-        Some(width) => wrap_line(start, line, i32::from(width)),
-        None => vec![Row {
-            start,
-            text: line,
-            soft: false,
-        }],
-    })
+/// never split and a row always takes at least one grapheme. Rows are found as they are taken,
+/// so walking them allocates nothing.
+pub(crate) fn rows<'a, I>(lines: I, width: Option<u16>) -> Rows<'a, I::IntoIter>
+where
+    I: IntoIterator<Item = (usize, &'a str)>,
+{
+    Rows {
+        lines: lines.into_iter(),
+        width: width.filter(|&width| width > 0).map(i32::from),
+        line: None,
+    }
 }
 
-fn wrap_line(start: usize, line: &str, width: i32) -> Vec<Row<'_>> {
-    let mut rows = Vec::new();
-    let mut push = |from: usize, to: usize, soft: bool| {
-        rows.push(Row {
+/// The iterator [`rows`] returns.
+pub(crate) struct Rows<'a, I> {
+    lines: I,
+    width: Option<i32>,
+    /// The line being wrapped, its start in the whole text, and where its next row starts.
+    line: Option<(usize, &'a str, usize)>,
+}
+
+impl<'a, I: Iterator<Item = (usize, &'a str)>> Iterator for Rows<'a, I> {
+    type Item = Row<'a>;
+
+    fn next(&mut self) -> Option<Row<'a>> {
+        let (start, line, from) = match self.line.take() {
+            Some(line) => line,
+            None => {
+                let (start, line) = self.lines.next()?;
+                (start, line, 0)
+            }
+        };
+        let end = match self.width {
+            Some(width) => row_end(line, from, width),
+            None => line.len(),
+        };
+        let soft = end < line.len();
+        if soft {
+            self.line = Some((start, line, end));
+        }
+        Some(Row {
             start: start + from,
-            text: &line[from..to],
+            text: &line[from..end],
             soft,
-        });
-    };
-    let mut row_start = 0;
+        })
+    }
+}
+
+/// The index of the row `offset` is drawn on, and the row. An offset ending a row that wraps is
+/// drawn at the start of the next one.
+pub(crate) fn row_at<'a>(
+    rows: impl Iterator<Item = Row<'a>>,
+    offset: usize,
+) -> Option<(usize, Row<'a>)> {
+    rows.enumerate()
+        .take_while(|(_, row)| row.start <= offset)
+        .last()
+}
+
+/// Where the row of `line` starting at `from` ends: after its last whitespace before a
+/// grapheme that does not fit, or before that grapheme when the row has no whitespace to break
+/// at.
+fn row_end(line: &str, from: usize, width: i32) -> usize {
     let mut column = 0;
-    // Just past the row's last whitespace, and the width of what follows it.
     let mut break_at = None;
-    let mut after_break = 0;
-    for (offset, grapheme) in line.grapheme_indices(true) {
+    for (offset, grapheme) in line[from..].grapheme_indices(true) {
+        let offset = from + offset;
         let cells = UnicodeWidthStr::width(grapheme).min(2) as i32;
         if grapheme.chars().all(char::is_whitespace) {
             column += cells;
             break_at = Some(offset + grapheme.len());
-            after_break = 0;
-            continue;
+        } else if column + cells > width && offset > from {
+            return break_at.unwrap_or(offset);
+        } else {
+            column += cells;
         }
-        if column + cells > width && offset > row_start {
-            if let Some(at) = break_at.take() {
-                push(row_start, at, true);
-                row_start = at;
-                column = after_break;
-            }
-            if column + cells > width && offset > row_start {
-                push(row_start, offset, true);
-                row_start = offset;
-                column = 0;
-                after_break = 0;
-            }
-        }
-        column += cells;
-        after_break += cells;
     }
-    push(row_start, line.len(), false);
-    rows
+    line.len()
 }
 
 /// One line of text as it is laid out in cells.

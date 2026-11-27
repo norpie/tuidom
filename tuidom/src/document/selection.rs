@@ -14,7 +14,7 @@ use crate::id::NodeId;
 use crate::lock;
 use crate::node::{NodeKind, NodeKindView, input_display_content};
 use crate::paint_order::{PaintEntry, entry_at, paint_order};
-use crate::text::{VisualLine, input_lines, lines};
+use crate::text::{VisualLine, input_lines, lines, row_at, rows};
 
 /// A position in a document selection: a Text node plus a byte offset into its content.
 ///
@@ -130,12 +130,15 @@ impl Document {
         let Ok(row) = usize::try_from(y - rect.y) else {
             return false;
         };
-        let Some((line_start, line)) = lines(content).take(usize::from(rect.height)).nth(row)
+        let wrap = entry.resolved.wrap_width(rect.width);
+        let Some(row) = rows(lines(content), wrap)
+            .take(usize::from(rect.height))
+            .nth(row)
         else {
             return false;
         };
-        let hit = VisualLine::new(line).offset_at(x - rect.x);
-        hit.distance == 0 && range.contains(&(line_start + hit.offset))
+        let hit = VisualLine::new(row.text).offset_at(x - rect.x);
+        hit.distance == 0 && range.contains(&(row.start + hit.offset))
     }
 
     /// The selected text in reading order, or `None` when nothing is selected.
@@ -173,17 +176,19 @@ impl Document {
         Some(out)
     }
 
-    /// A selected slice plus the line indices (within the node's content) of its
+    /// A selected slice plus the row indices (within the node's content) of its
     /// first and last character.
     fn selected_slice(&self, node: NodeId, range: &Range<usize>) -> Option<(String, i32, i32)> {
-        let data = self.inner.nodes.get(&node)?;
-        let NodeKind::Text { content } = &data.kind else {
-            return None;
+        let content = match &self.inner.nodes.get(&node)?.kind {
+            NodeKind::Text { content } => content.clone(),
+            _ => return None,
         };
         let slice = content.get(range.clone())?.to_owned();
-        let start_line = content[..range.start].matches('\n').count() as i32;
-        let end_line = content[..range.end].matches('\n').count() as i32;
-        Some((slice, start_line, end_line))
+        let wrap = self.text_wrap_width(node);
+        let row_of = |offset| {
+            row_at(rows(input_lines(&content), wrap), offset).map_or(0, |(index, _)| index as i32)
+        };
+        Some((slice, row_of(range.start), row_of(range.end)))
     }
 
     /// The screen row of a node's first content line, per the layout snapshot.
@@ -193,6 +198,16 @@ impl Document {
             .map(|layout| layout.rect)?;
         let resolved = self.resolved_style(node).ok()?;
         Some(rect.content_rect(&resolved).y)
+    }
+
+    /// The width a node's text wraps at, per the layout snapshot, or `None` when it does not
+    /// wrap or has not been laid out.
+    fn text_wrap_width(&self, node: NodeId) -> Option<u16> {
+        let rect = lock::rw_read(&self.inner.layout_snapshot)
+            .get(&node)
+            .map(|layout| layout.rect)?;
+        let resolved = self.resolved_style(node).ok()?;
+        resolved.wrap_width(rect.content_rect(&resolved).width)
     }
 
     /// Arm a selection drag from a left mouse down.
@@ -462,14 +477,11 @@ impl Document {
         };
 
         let rect = entry.layout.content_rect(&entry.resolved);
-        let prefix = content.get(..point.offset.min(content.len()))?;
-        let line = prefix.matches('\n').count() as i32;
-        let line_start = prefix.rfind('\n').map_or(0, |index| index + 1);
-        let column: i32 = prefix[line_start..]
-            .graphemes(true)
-            .map(|grapheme| unicode_width::UnicodeWidthStr::width(grapheme).min(2) as i32)
-            .sum();
-        Some((rect.x + column, rect.y + line))
+        let offset = point.offset.min(content.len());
+        let wrap = entry.resolved.wrap_width(rect.width);
+        let (index, row) = row_at(rows(input_lines(content), wrap), offset)?;
+        let column = VisualLine::new(row.text).column_of(offset - row.start);
+        Some((rect.x + column, rect.y + index as i32))
     }
 
     /// Text nodes in `boundary`'s subtree in document order, skipping the ones a drag
@@ -770,12 +782,15 @@ fn text_candidate(
     }
 
     let mut best: Option<((u32, u32), usize)> = None;
-    // Mirror painting: one line per row, truncated to the content rect's height.
-    for (index, (line_start, line)) in lines(content).take(rect.height as usize).enumerate() {
-        let row = rect.y + index as i32;
-        let dy = y.abs_diff(row);
-        let hit = VisualLine::new(line).offset_at(x - rect.x);
-        let candidate = ((dy, hit.distance), line_start + hit.offset);
+    // Mirror painting: the rows it draws, truncated to the content rect's height.
+    let wrap = entry.resolved.wrap_width(rect.width);
+    for (index, row) in rows(lines(content), wrap)
+        .take(rect.height as usize)
+        .enumerate()
+    {
+        let dy = y.abs_diff(rect.y + index as i32);
+        let hit = VisualLine::new(row.text).offset_at(x - rect.x);
+        let candidate = ((dy, hit.distance), row.start + hit.offset);
         if best.is_none_or(|(distance, _)| candidate.0 < distance) {
             best = Some(candidate);
         }

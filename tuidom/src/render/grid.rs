@@ -6,7 +6,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::node::LayoutRect;
 use crate::style::color::Rgb;
 use crate::style::{Border, Sides};
-use crate::text::{VisualLine, lines};
+use crate::text::{VisualLine, lines, rows};
 
 /// One side of a cell's edge treatment, used to pick a half-block glyph.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -776,17 +776,19 @@ impl Grid {
         alpha: f64,
         attrs: CellAttrs,
     ) -> usize {
-        self.write_text_scrolled(rect, (0, 0), text, fg, alpha, attrs)
+        self.write_text_scrolled(rect, (0, 0), text, false, fg, alpha, attrs)
     }
 
-    /// As [`Grid::write_text_clipped`], with the text scrolled by `scroll` cells: lines
-    /// above `scroll.1` are skipped, and each line starts `scroll.0` columns left of the
-    /// region, cut at its edge.
+    /// As [`Grid::write_text_clipped`], with the text scrolled by `scroll` cells: rows
+    /// above `scroll.1` are skipped, and each row starts `scroll.0` columns left of the
+    /// region, cut at its edge. With `wrap` set, lines wrap at the region's width.
+    #[allow(clippy::too_many_arguments)]
     pub fn write_text_scrolled(
         &mut self,
         rect: GridRect,
         scroll: (u16, u16),
         text: &str,
+        wrap: bool,
         fg: Option<Rgb>,
         alpha: f64,
         attrs: CellAttrs,
@@ -811,10 +813,10 @@ impl Grid {
 
         let mut glyphs = 0;
         let x = rect.x.saturating_sub(i32::from(scroll.0));
-        let visible = lines(text)
+        let visible = rows(lines(text), wrap.then_some(rect.width))
             .skip(usize::from(scroll.1))
             .take(rect.height as usize);
-        for (line_index, (_, line)) in visible.enumerate() {
+        for (line_index, row) in visible.enumerate() {
             let y = i64::from(rect.y) + line_index as i64;
             if y < bound_top {
                 continue;
@@ -827,7 +829,7 @@ impl Grid {
                 y as usize,
                 clip_left,
                 clip_right,
-                VisualLine::new(line).text(),
+                VisualLine::new(row.text).text(),
                 fg,
                 alpha,
                 attrs,

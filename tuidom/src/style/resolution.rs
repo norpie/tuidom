@@ -138,6 +138,11 @@ impl Default for ResolvedStyle {
 }
 
 impl ResolvedStyle {
+    /// The width a node `width` cells wide wraps its text at, or `None` when it does not wrap.
+    pub(crate) fn wrap_width(&self, width: u16) -> Option<u16> {
+        (self.text_wrap == TextWrap::Wrap).then_some(width)
+    }
+
     /// The color filling the node's half of a half-block edge cell.
     ///
     /// An unset inner color follows the node's background, since the edge exists to make that

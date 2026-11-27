@@ -22,7 +22,7 @@ use crate::runtime_event::{RuntimeEvent, RuntimeEventState, process_runtime_even
 use crate::style::{
     AlignContent, AlignItems, AlignSelf, AnchorAxis, AnchorEdge, Border, BorderCharset, Color,
     CursorShape, Display, EdgeInsets, FlexDirection, FlexGap, FlexWrap, Length, Overflow,
-    PlacementTarget, Position, ResolvedColor, ScrollbarShow, Sides, Style, StyleValue,
+    PlacementTarget, Position, ResolvedColor, ScrollbarShow, Sides, Style, StyleValue, TextWrap,
 };
 use crate::terminal::{Multiplexer, MultiplexerKind, PixelSize, TerminalInfo};
 use crate::virtualize::Virtualizer;
@@ -10686,4 +10686,61 @@ fn a_scrollbar_press_grabs_the_bar_instead_of_starting_a_drag() {
 
     runtime.simulate_mouse_drag((0, 0), (1, 1));
     assert_eq!(drags.lock().unwrap().len(), 2);
+}
+
+/// "the quick brown fox" wrapping in a column ten cells wide, as "the quick " over "brown fox".
+fn wrapped_fox() -> (HeadlessRuntime, NodeId) {
+    let doc = Document::new().unwrap();
+    let mut column = Style::new();
+    column.flex_direction(FlexDirection::Column);
+    column.align_items(AlignItems::FlexStart);
+    doc.set_style(doc.root(), &column).unwrap();
+    let text = doc.create_text("the quick brown fox").unwrap();
+    let mut wrap = Style::new();
+    wrap.text_wrap(TextWrap::Wrap);
+    doc.set_style(text, &wrap).unwrap();
+    doc.append_child(doc.root(), text).unwrap();
+    let mut runtime = HeadlessRuntime::new(doc, 10, 4);
+    runtime.render().unwrap();
+    (runtime, text)
+}
+
+#[test]
+fn wrapped_text_paints_a_row_per_wrapped_line() {
+    let (mut runtime, text) = wrapped_fox();
+    assert_eq!(row_text(&runtime, 0, 10), "the quick ");
+    assert_eq!(row_text(&runtime, 1, 10), "brown fox ");
+
+    runtime.document().set_style(text, &Style::new()).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(row_text(&runtime, 0, 10), "the quick ");
+    assert_eq!(row_text(&runtime, 1, 10), "          ");
+}
+
+#[test]
+fn a_drag_over_a_soft_break_selects_and_copies_without_a_newline() {
+    let (mut runtime, _) = wrapped_fox();
+    runtime.simulate_mouse_drag((4, 0), (4, 1));
+    let doc = runtime.document().clone();
+    assert_eq!(doc.get_selection().as_deref(), Some("quick brown"));
+    for (x, y) in [(4, 0), (8, 0), (0, 1), (4, 1)] {
+        assert!(doc.selection_contains(x, y), "({x}, {y})");
+    }
+    for (x, y) in [(3, 0), (5, 1)] {
+        assert!(!doc.selection_contains(x, y), "({x}, {y})");
+    }
+}
+
+#[test]
+fn shift_down_extends_a_selection_to_the_next_wrapped_row() {
+    let (mut runtime, _) = wrapped_fox();
+    runtime.simulate_mouse_drag((0, 0), (2, 0));
+    assert_eq!(runtime.document().get_selection().as_deref(), Some("the"));
+    runtime.simulate_key_with_modifiers(KeyCode::Down, KeyModifiers::SHIFT);
+    assert_eq!(
+        runtime.document().get_selection().as_deref(),
+        Some("the quick bro")
+    );
+    runtime.simulate_key_with_modifiers(KeyCode::Up, KeyModifiers::SHIFT);
+    assert_eq!(runtime.document().get_selection().as_deref(), Some("the"));
 }

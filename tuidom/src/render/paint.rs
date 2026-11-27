@@ -18,8 +18,8 @@ use crate::performance::{LargestFillProfile, PaintProfile};
 use crate::render::RenderCursor;
 use crate::render::grid::{Cell, CellAttrs, CellContent, ClipRect, Glyph, Grid, GridRect};
 use crate::style::color::{Rgb, RgbCache};
-use crate::style::{CursorShape, ResolvedColor};
-use crate::text::{VisualLine, input_lines, lines};
+use crate::style::{CursorShape, ResolvedColor, TextWrap};
+use crate::text::{VisualLine, input_lines, lines, rows};
 
 /// Base cell state used to clear a frame before painting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -452,6 +452,11 @@ fn paint_half_block_edges(
     }
 }
 
+/// Whether the node's text wraps at its width: a Text node's, when its style says so.
+fn wraps(node: &PaintEntry) -> bool {
+    matches!(node.kind, NodeKindView::Text { .. }) && node.resolved.text_wrap == TextWrap::Wrap
+}
+
 fn paint_text(
     grid: &mut Grid,
     node: &PaintEntry,
@@ -472,6 +477,7 @@ fn paint_text(
         },
         scroll,
         content,
+        wraps(node),
         Some(fg_rgb),
         alpha,
         cell_attrs(node),
@@ -700,13 +706,17 @@ fn paint_text_selection(
         .selection_bg
         .map(|c| resolve_rgb(rgb_cache, c, profile));
 
-    for (index, (line_start, line)) in lines(content).take(rect.height as usize).enumerate() {
-        let from = range.start.saturating_sub(line_start);
-        let to = range.end.saturating_sub(line_start).min(line.len());
+    let wrap = node.resolved.wrap_width(rect.width);
+    for (index, row) in rows(lines(content), wrap)
+        .take(rect.height as usize)
+        .enumerate()
+    {
+        let from = range.start.saturating_sub(row.start);
+        let to = range.end.saturating_sub(row.start).min(row.text.len());
         if from >= to {
             continue;
         }
-        for (col_start, col_end) in VisualLine::new(line).selected_runs(from, to) {
+        for (col_start, col_end) in VisualLine::new(row.text).selected_runs(from, to) {
             // The glyph write already clipped to the content rect; clip the run the
             // same way so a long line's selection cannot spill past the node's box.
             let col_end = col_end.min(i32::from(rect.width));
