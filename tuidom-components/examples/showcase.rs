@@ -22,14 +22,15 @@ use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
     Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Combobox, ComboboxProps,
-    CommandPalette, CommandPaletteProps, ContextMenu, ContextMenuProps, Divider, DividerProps,
-    KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, Menu, MenuBar,
-    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
-    PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
-    ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
-    SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps,
-    TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone,
-    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu,
+    ContextMenuProps, Divider, DividerProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
+    List, ListProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal,
+    ModalProps, Orientation, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup,
+    RadioGroupProps, Scrollable, ScrollableProps, Select, SelectProps, Side, Slider, SliderProps,
+    Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps,
+    Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput, TextInputProps, Theme,
+    Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
+    install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -388,6 +389,8 @@ fn inputs(fields: Fields) -> View {
 }
 
 fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) -> View {
+    let confirming = state(false);
+    let answer = state("nothing yet");
     view! {
         box {
             style: section(),
@@ -419,6 +422,7 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
                                     text: "Drag it, or focus it and press ←/→.".to_string(),
                                     tone: LabelTone::Muted,
                                 },
+                                Label { text: format!("Confirm dialog answered {}", answer.get()) },
                             },
                             box {
                                 style: row(),
@@ -426,6 +430,11 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
                                     label: "Open modal".to_string(),
                                     variant: ButtonVariant::Secondary,
                                     on_press: move |_| modal.set(true),
+                                },
+                                Button {
+                                    label: "Open confirm dialog".to_string(),
+                                    variant: ButtonVariant::Secondary,
+                                    on_press: move |_| confirming.set(true),
                                 },
                                 Button {
                                     label: "Open command palette".to_string(),
@@ -447,6 +456,14 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
                         Button { label: "Close".to_string(), on_press: move |_| modal.set(false) },
                     },
                 },
+            },
+            ConfirmDialog {
+                open: confirming,
+                title: "Delete the files?".to_string(),
+                message: "Nothing is deleted; the answer shows in the details panel.".to_string(),
+                confirm_label: "Delete".to_string(),
+                destructive: true,
+                on_result: move |confirmed| answer.set(if confirmed { "delete" } else { "cancel" }),
             },
         }
     }
