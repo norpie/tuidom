@@ -3,7 +3,7 @@ mod tests;
 
 use std::collections::HashSet;
 
-use tuidom::event::{KeyCode, MouseButton};
+use tuidom::event::{KeyCode, KeyModifiers, MouseButton};
 use tuidom::style::{Color, FlexDirection, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
@@ -11,6 +11,7 @@ use tuidom_ui::{
 };
 
 use crate::list::{list_style, moved, row_style};
+use crate::marking::{Marking, gutter, gutter_style};
 
 /// One node of a [`Tree`]: an `id` unique within the tree, the `label` shown, and its
 /// `children`.
@@ -50,8 +51,10 @@ impl TreeNode {
 /// [`List`](crate::List). Right expands the selected node, or moves to its first child once
 /// expanded; Left collapses it, or moves to its parent. Enter calls `on_activate` with the
 /// selected id. A click or a right press selects a row, and a click on its marker also expands or
-/// collapses it.
-/// The selected row is drawn like a list's.
+/// collapses it. The selected row is drawn like a list's.
+///
+/// Given `marked`, nodes are marked by id as a list's rows are, over the rows shown, with the
+/// mark column before the indentation. A marked node stays marked while its parent is collapsed.
 ///
 /// `style` is merged over the tree's own and must bound its height, as a list's must.
 #[component]
@@ -60,9 +63,11 @@ pub fn Tree(
     expanded: Signal<HashSet<String>>,
     selected: Signal<Option<String>>,
     #[prop(default)] on_activate: Callback<String>,
+    #[prop(default)] marked: Option<Signal<HashSet<String>>>,
     #[prop(default)] style: Style,
 ) -> View {
     let focused = state(false);
+    let marking = Marking::new(marked);
     let frame_ref = node_ref();
     let list = virtual_list_ref();
     let frame = derived(move || {
@@ -87,7 +92,10 @@ pub fn Tree(
             list.scroll_into_view(index);
         }
     };
+    let id_at = move |index: usize| rows.get().get(index).map(|row| row.id.clone());
     let toggle = move |id: String| {
+        // Expanding or collapsing renumbers the rows below, which a Shift run counts in.
+        marking.end_run();
         expanded.update(|open| {
             if !open.remove(&id) {
                 open.insert(id);
@@ -107,7 +115,8 @@ pub fn Tree(
                 view! {
                     box {
                         style: row_style(selected.get() == Some(row().id), focused.get(), 1),
-                        on_click: move |_| {
+                        on_click: move |ev| {
+                            marking.clicked(current().unwrap_or(0), i, ev.modifiers, id_at);
                             select(i);
                             frame_ref.focus();
                         },
@@ -116,6 +125,9 @@ pub fn Tree(
                                 select(i);
                                 frame_ref.focus();
                             }
+                        },
+                        if marking.enabled() {
+                            text(gutter(marking.is_marked(&row().id))) { style: gutter_style() }
                         },
                         text("  ".repeat(row().depth)),
                         box {
@@ -150,15 +162,28 @@ pub fn Tree(
                 };
                 let at = current().unwrap_or(0);
                 let row = &rows[at];
+                let id_at = |index: usize| rows.get(index).map(|row| row.id.clone());
                 if let Some(next) = moved(ev.code, at, last, page()) {
+                    let extend = ev.modifiers.contains(KeyModifiers::SHIFT);
+                    marking.moved(at, next, extend, id_at);
                     select(next);
                 } else {
                     match (ev.code, row.parent) {
                         (KeyCode::Right, _) if row.branch && !row.open => toggle(row.id.clone()),
-                        (KeyCode::Right, _) if row.open => select(at + 1),
+                        (KeyCode::Right, _) if row.open => {
+                            marking.end_run();
+                            select(at + 1);
+                        }
                         (KeyCode::Left, _) if row.open => toggle(row.id.clone()),
-                        (KeyCode::Left, Some(parent)) => select(parent),
+                        (KeyCode::Left, Some(parent)) => {
+                            marking.end_run();
+                            select(parent);
+                        }
                         (KeyCode::Enter, _) => on_activate.call(row.id.clone()),
+                        (code, _)
+                            if marking.key(code, ev.modifiers, Some(row.id.clone()), || {
+                                rows.iter().map(|row| row.id.clone()).collect()
+                            }) => {}
                         _ => return,
                     }
                 }

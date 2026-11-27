@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use tuidom::NodeId;
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{Length, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
@@ -193,4 +193,88 @@ fn growing_in_a_bounded_column_stays_inside_it() {
     });
     assert!(h.row(3).contains("node 3"), "{:?}", h.row(3));
     assert_eq!(h.row(4), "");
+}
+
+/// The tree with `src` expanded, its nodes marked into `marked`, focused on `at`.
+fn marking(at: &str, marked: Signal<HashSet<String>>) -> Fixture {
+    let expanded = state(HashSet::from(["src".to_string()]));
+    let selected = state(Some(at.to_string()));
+    let mut h = Harness::new(16, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(16));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Tree {
+                    nodes: nodes(),
+                    expanded: expanded,
+                    selected: selected,
+                    marked: Some(marked),
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    let tree = tree(&mut h);
+    h.focus(tree);
+    Fixture {
+        h,
+        expanded,
+        selected,
+        activated: state(Vec::new()),
+    }
+}
+
+fn ids(items: &[&str]) -> HashSet<String> {
+    items.iter().map(|id| id.to_string()).collect()
+}
+
+#[test]
+fn nodes_are_marked_by_id_in_a_column_before_the_indentation() {
+    let marked = state(HashSet::new());
+    let mut f = marking("src", marked);
+    f.h.press(KeyCode::Char(' '));
+    assert_eq!(marked.get(), ids(&["src"]));
+    assert_eq!(
+        rows(&mut f.h),
+        ["✓ ▾ src", "      main.rs", "    ▸ view", "    Cargo.toml"]
+    );
+}
+
+#[test]
+fn a_mark_under_a_collapsed_node_stays_and_ctrl_a_keeps_it() {
+    let marked = state(HashSet::new());
+    let mut f = marking("main", marked);
+    f.h.press(KeyCode::Char(' '));
+    f.h.press(KeyCode::Up);
+    f.h.press(KeyCode::Left);
+    assert!(!f.expanded.get().contains("src"));
+    assert_eq!(marked.get(), ids(&["main"]));
+    f.h.press_with(KeyCode::Char('a'), KeyModifiers::CONTROL);
+    assert_eq!(marked.get(), ids(&["main", "src", "cargo"]));
+}
+
+#[test]
+fn expanding_ends_a_shift_run_so_it_counts_the_new_rows() {
+    let marked = state(HashSet::new());
+    let mut f = marking("cargo", marked);
+    f.h.press_with(KeyCode::Up, KeyModifiers::SHIFT);
+    assert_eq!(marked.get(), ids(&["cargo", "view"]));
+    f.h.press(KeyCode::Right);
+    assert!(f.expanded.get().contains("view"));
+    f.h.press_with(KeyCode::Down, KeyModifiers::SHIFT);
+    assert_eq!(selected(&f).as_deref(), Some("mod"));
+    assert_eq!(marked.get(), ids(&["cargo", "view", "mod"]));
+}
+
+#[test]
+fn a_ctrl_click_marks_the_node_it_lands_on() {
+    let marked = state(HashSet::new());
+    let mut f = marking("src", marked);
+    let (x, y) = f.h.find_text("Cargo.toml").unwrap();
+    f.h.click_with(x, y, KeyModifiers::CONTROL);
+    assert_eq!(marked.get(), ids(&["cargo"]));
+    assert_eq!(selected(&f).as_deref(), Some("cargo"));
 }

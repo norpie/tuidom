@@ -54,13 +54,14 @@ impl<K: Clone + Eq + Hash + Send + Sync + 'static> Marking<K> {
     }
 
     /// Space, Ctrl-A or Escape, when the collection's own keys did not take `code`. Returns
-    /// whether it was taken. Escape is taken only while something is marked.
+    /// whether it was taken. Ctrl-A adds every row in `all` to the marks, keeping any on rows not
+    /// shown, and Escape is taken only while something is marked.
     pub(crate) fn key(
         &self,
         code: KeyCode,
         modifiers: KeyModifiers,
         current: Option<K>,
-        all: impl FnOnce() -> HashSet<K>,
+        all: impl FnOnce() -> Vec<K>,
     ) -> bool {
         let Some(marked) = self.marked.get() else {
             return false;
@@ -71,7 +72,9 @@ impl<K: Clone + Eq + Hash + Send + Sync + 'static> Marking<K> {
                     toggle(marked, key);
                 }
             }
-            KeyCode::Char('a') if modifiers == KeyModifiers::CONTROL => marked.set(all()),
+            KeyCode::Char('a') if modifiers == KeyModifiers::CONTROL => {
+                marked.update(|marked| marked.extend(all()));
+            }
             KeyCode::Esc if marked.with(|marked| !marked.is_empty()) => {
                 marked.set(HashSet::new());
             }
