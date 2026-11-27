@@ -43,6 +43,17 @@ fn with_projects_without_cloning() {
 }
 
 #[test]
+fn signals_are_equal_when_they_are_the_same_signal() {
+    let a = state(1);
+    let b = state(1);
+    let copy = a;
+    assert!(a == copy);
+    assert!(a != b);
+    a.set(2);
+    assert!(a == copy);
+}
+
+#[test]
 fn update_mutates_in_place() {
     let s = state(vec![1, 2, 3]);
     s.update(|v| v.push(4));

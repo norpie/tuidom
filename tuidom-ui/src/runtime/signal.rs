@@ -12,6 +12,9 @@ use super::{BoxAny, Kind, SlotId, insert, rt, schedule, track};
 ///
 /// Reading inside a [`derived`](super::derived) or [`effect`](super::effect) subscribes that
 /// computation to this signal automatically; writing reruns whatever subscribed.
+///
+/// Two handles are equal when they name the same signal, whatever its value, so a prop holding a
+/// signal, such as an `Option<Signal<T>>`, can be kept in sync like any other.
 pub struct Signal<T> {
     id: SlotId,
     // `fn() -> T` keeps the handle `Send + Sync + Copy` regardless of `T`, while still
@@ -26,6 +29,14 @@ impl<T> Clone for Signal<T> {
 }
 
 impl<T> Copy for Signal<T> {}
+
+impl<T> PartialEq for Signal<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<T> Eq for Signal<T> {}
 
 /// Create a writable signal holding `value`.
 pub fn state<T: Send + Sync + 'static>(value: T) -> Signal<T> {
