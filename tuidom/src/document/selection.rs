@@ -14,7 +14,7 @@ use crate::id::NodeId;
 use crate::lock;
 use crate::node::{NodeKind, NodeKindView, input_display_content};
 use crate::paint_order::{PaintEntry, entry_at, paint_order};
-use crate::text::{VisualLine, input_lines, lines, row_at, rows};
+use crate::text::{Row, VisualLine, input_lines, lines, row_at, rows};
 
 /// A position in a document selection: a Text node plus a byte offset into its content.
 ///
@@ -186,7 +186,8 @@ impl Document {
         let slice = content.get(range.clone())?.to_owned();
         let wrap = self.text_wrap_width(node);
         let row_of = |offset| {
-            row_at(rows(input_lines(&content), wrap), offset).map_or(0, |(index, _)| index as i32)
+            row_at(rows(input_lines(&content), wrap), offset, false)
+                .map_or(0, |(index, _)| index as i32)
         };
         Some((slice, row_of(range.start), row_of(range.end)))
     }
@@ -225,8 +226,8 @@ impl Document {
     ) -> Option<PendingSelection> {
         match self.drag_boundary_of(hit) {
             DragBoundary::Input(node) => {
-                let anchor = self.input_offset_at(node, x, y)?;
-                if let Err(err) = self.set_input_cursor(node, anchor) {
+                let (anchor, at_row_end) = self.input_offset_at(node, x, y)?;
+                if let Err(err) = self.place_input_cursor(node, anchor, at_row_end) {
                     tracing::error!("input click positioning failed: {err}");
                 }
                 Some(PendingSelection::Input { node, anchor })
@@ -253,10 +254,10 @@ impl Document {
                 }));
             }
             PendingSelection::Input { node, anchor } => {
-                let Some(focus) = self.input_offset_at(*node, x, y) else {
+                let Some((focus, at_row_end)) = self.input_offset_at(*node, x, y) else {
                     return;
                 };
-                if let Err(err) = self.drive_input_drag(*node, *anchor, focus) {
+                if let Err(err) = self.drive_input_drag(*node, *anchor, focus, at_row_end) {
                     tracing::error!("input drag selection failed: {err}");
                 }
             }
@@ -479,7 +480,7 @@ impl Document {
         let rect = entry.layout.content_rect(&entry.resolved);
         let offset = point.offset.min(content.len());
         let wrap = entry.resolved.wrap_width(rect.width);
-        let (index, row) = row_at(rows(input_lines(content), wrap), offset)?;
+        let (index, row) = row_at(rows(input_lines(content), wrap), offset, false)?;
         let column = VisualLine::new(row.text).column_of(offset - row.start);
         Some((rect.x + column, rect.y + index as i32))
     }
@@ -548,8 +549,9 @@ impl Document {
     /// Works in display space — masked glyphs, single-line newline flattening, and the
     /// input's own scroll offsets — then converts back to a value offset through the
     /// 1:1 grapheme correspondence between value and display content. Positions
-    /// outside the input clamp to its nearest visible line and column.
-    fn input_offset_at(&self, node: NodeId, x: i32, y: i32) -> Option<usize> {
+    /// outside the input clamp to its nearest visible line and column. Also says whether the
+    /// offset is at the end of a wrapped row, which a cell past that row's last glyph is.
+    fn input_offset_at(&self, node: NodeId, x: i32, y: i32) -> Option<(usize, bool)> {
         let (value, multiline, mask, scroll_x, scroll_y) = {
             let data = self.inner.nodes.get(&node)?;
             let NodeKind::Input { state } = &data.kind else {
@@ -564,24 +566,25 @@ impl Document {
             )
         };
 
+        let resolved = self.resolved_style(node).ok()?;
         let rect = lock::rw_read(&self.inner.layout_snapshot)
             .get(&node)
             .map(|layout| layout.rect)?
-            .content_rect(&self.resolved_style(node).ok()?);
+            .content_rect(&resolved);
+        let wrap = resolved.wrap_width(rect.width).filter(|_| multiline);
 
         let display = input_display_content(&value, multiline, mask);
-        let lines: Vec<(usize, &str)> = input_lines(&display).collect();
-        let line_index =
-            ((y - rect.y).max(0) as usize + scroll_y as usize).min(lines.len().saturating_sub(1));
-        let (line_start, line) = *lines.get(line_index)?;
+        let rows: Vec<Row<'_>> = rows(input_lines(&display), wrap).collect();
+        let row_index =
+            ((y - rect.y).max(0) as usize + scroll_y as usize).min(rows.len().saturating_sub(1));
+        let row = *rows.get(row_index)?;
 
         let target_col = i32::from(scroll_x) + (x - rect.x).max(0);
-        let offset_in_line = VisualLine::new(line).offset_at(target_col).offset;
+        let offset_in_row = VisualLine::new(row.text).offset_at(target_col).offset;
 
-        Some(display_to_value_offset(
-            &value,
-            &display,
-            line_start + offset_in_line,
+        Some((
+            display_to_value_offset(&value, &display, row.start + offset_in_row),
+            row.soft && offset_in_row == row.text.len(),
         ))
     }
 
@@ -790,7 +793,18 @@ fn text_candidate(
     {
         let dy = y.abs_diff(rect.y + index as i32);
         let hit = VisualLine::new(row.text).offset_at(x - rect.x);
-        let candidate = ((dy, hit.distance), row.start + hit.offset);
+        let mut offset = hit.offset;
+        // Past a wrapped row's end stands for its last glyph, as past a line's end stands for
+        // its break: the row's end offset is where the next row starts, and the end extension
+        // would take that row's first glyph.
+        if row.soft && offset == row.text.len() {
+            offset = row
+                .text
+                .grapheme_indices(true)
+                .next_back()
+                .map_or(0, |(index, _)| index);
+        }
+        let candidate = ((dy, hit.distance), row.start + offset);
         if best.is_none_or(|(distance, _)| candidate.0 < distance) {
             best = Some(candidate);
         }

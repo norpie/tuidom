@@ -29,7 +29,7 @@ pub(crate) fn input_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
 }
 
 /// One screen row of text: a whole line, or the part of one that fits before it wraps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Row<'a> {
     /// Byte offset of the row's first grapheme in the whole text.
     pub(crate) start: usize,
@@ -94,14 +94,23 @@ impl<'a, I: Iterator<Item = (usize, &'a str)>> Iterator for Rows<'a, I> {
 }
 
 /// The index of the row `offset` is drawn on, and the row. An offset ending a row that wraps is
-/// drawn at the start of the next one.
+/// drawn at the start of the next one, or at the end of that row with `at_row_end`.
 pub(crate) fn row_at<'a>(
     rows: impl Iterator<Item = Row<'a>>,
     offset: usize,
+    at_row_end: bool,
 ) -> Option<(usize, Row<'a>)> {
-    rows.enumerate()
-        .take_while(|(_, row)| row.start <= offset)
-        .last()
+    let mut found = None;
+    for (index, row) in rows.enumerate() {
+        if row.start > offset {
+            break;
+        }
+        found = Some((index, row));
+        if at_row_end && row.soft && row.start + row.text.len() == offset {
+            break;
+        }
+    }
+    found
 }
 
 /// Where the row of `line` starting at `from` ends: after its last whitespace before a

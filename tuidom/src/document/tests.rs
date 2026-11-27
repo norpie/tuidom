@@ -1822,6 +1822,7 @@ fn create_input_node_is_focusable_by_default() {
             mask: None,
             scroll_x: 0,
             scroll_y: 0,
+            cursor_at_row_end: false,
         } if value == "hello"
     ));
 }
@@ -3348,7 +3349,7 @@ fn shift_extension_after_a_drag_grows_from_the_drags_own_anchor() {
     let input = doc.create_input("abcdef").unwrap();
     doc.focus(input).unwrap();
 
-    doc.drive_input_drag(input, 5, 2).unwrap();
+    doc.drive_input_drag(input, 5, 2, false).unwrap();
     assert_eq!(doc.input_selection(input).unwrap(), Some(2..6));
     assert_eq!(doc.input_cursor(input).unwrap(), 2);
 
@@ -10688,14 +10689,14 @@ fn a_scrollbar_press_grabs_the_bar_instead_of_starting_a_drag() {
     assert_eq!(drags.lock().unwrap().len(), 2);
 }
 
-/// "the quick brown fox" wrapping in a column ten cells wide, as "the quick " over "brown fox".
-fn wrapped_fox() -> (HeadlessRuntime, NodeId) {
+/// `content` wrapping in a column ten cells wide.
+fn wrapped_text(content: &str) -> (HeadlessRuntime, NodeId) {
     let doc = Document::new().unwrap();
     let mut column = Style::new();
     column.flex_direction(FlexDirection::Column);
     column.align_items(AlignItems::FlexStart);
     doc.set_style(doc.root(), &column).unwrap();
-    let text = doc.create_text("the quick brown fox").unwrap();
+    let text = doc.create_text(content).unwrap();
     let mut wrap = Style::new();
     wrap.text_wrap(TextWrap::Wrap);
     doc.set_style(text, &wrap).unwrap();
@@ -10707,7 +10708,7 @@ fn wrapped_fox() -> (HeadlessRuntime, NodeId) {
 
 #[test]
 fn wrapped_text_paints_a_row_per_wrapped_line() {
-    let (mut runtime, text) = wrapped_fox();
+    let (mut runtime, text) = wrapped_text("the quick brown fox");
     assert_eq!(row_text(&runtime, 0, 10), "the quick ");
     assert_eq!(row_text(&runtime, 1, 10), "brown fox ");
 
@@ -10719,7 +10720,7 @@ fn wrapped_text_paints_a_row_per_wrapped_line() {
 
 #[test]
 fn a_drag_over_a_soft_break_selects_and_copies_without_a_newline() {
-    let (mut runtime, _) = wrapped_fox();
+    let (mut runtime, _) = wrapped_text("the quick brown fox");
     runtime.simulate_mouse_drag((4, 0), (4, 1));
     let doc = runtime.document().clone();
     assert_eq!(doc.get_selection().as_deref(), Some("quick brown"));
@@ -10732,8 +10733,19 @@ fn a_drag_over_a_soft_break_selects_and_copies_without_a_newline() {
 }
 
 #[test]
+fn a_drag_past_a_wrapped_rows_end_selects_to_that_end() {
+    // "one two " over "three four".
+    let (mut runtime, _) = wrapped_text("one two three four");
+    let doc = runtime.document().clone();
+    runtime.simulate_mouse_drag((0, 0), (9, 0));
+    assert_eq!(doc.get_selection().as_deref(), Some("one two "));
+    runtime.simulate_mouse_drag((4, 1), (9, 0));
+    assert_eq!(doc.get_selection().as_deref(), Some(" three"));
+}
+
+#[test]
 fn shift_down_extends_a_selection_to_the_next_wrapped_row() {
-    let (mut runtime, _) = wrapped_fox();
+    let (mut runtime, _) = wrapped_text("the quick brown fox");
     runtime.simulate_mouse_drag((0, 0), (2, 0));
     assert_eq!(runtime.document().get_selection().as_deref(), Some("the"));
     runtime.simulate_key_with_modifiers(KeyCode::Down, KeyModifiers::SHIFT);
@@ -10743,4 +10755,170 @@ fn shift_down_extends_a_selection_to_the_next_wrapped_row() {
     );
     runtime.simulate_key_with_modifiers(KeyCode::Up, KeyModifiers::SHIFT);
     assert_eq!(runtime.document().get_selection().as_deref(), Some("the"));
+}
+
+/// A focused, wrapping multiline input ten cells wide, which lays "one two three four" out as
+/// "one two " (offsets 0..8) over "three four" (8..18).
+fn wrapped_input(value: &str, height: u16) -> (HeadlessRuntime, NodeId) {
+    let doc = Document::new().unwrap();
+    doc.update_style(doc.root(), |style| {
+        style.align_items(AlignItems::FlexStart);
+    })
+    .unwrap();
+    let input = doc.create_input(value).unwrap();
+    doc.append_child(doc.root(), input).unwrap();
+    doc.set_input_multiline(input, true).unwrap();
+    let mut style = Style::new();
+    style.width(Length::Cells(10));
+    style.height(Length::Cells(height));
+    style.text_wrap(TextWrap::Wrap);
+    style.selection_bg(Color::red());
+    doc.set_style(input, &style).unwrap();
+    doc.focus(input).unwrap();
+    let mut runtime = HeadlessRuntime::new(doc, 12, 4);
+    runtime.render().unwrap();
+    (runtime, input)
+}
+
+fn cursor_cell(runtime: &mut HeadlessRuntime) -> (i32, i32) {
+    runtime.render().unwrap();
+    let cursor = runtime.cursor().unwrap();
+    (cursor.x, cursor.y)
+}
+
+#[test]
+fn a_wrapping_input_paints_its_rows_and_places_the_cursor_on_them() {
+    let (mut runtime, input) = wrapped_input("one two three four", 2);
+    assert_eq!(row_text(&runtime, 0, 10), "one two   ");
+    assert_eq!(row_text(&runtime, 1, 10), "three four");
+
+    let doc = runtime.document().clone();
+    doc.set_input_cursor(input, 8).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(cursor_cell(&mut runtime), (0, 1));
+    doc.set_input_cursor(input, 18).unwrap();
+    runtime.render().unwrap();
+    // A full last row leaves the cursor on its last column, and nothing scrolls sideways.
+    assert_eq!(cursor_cell(&mut runtime), (9, 1));
+    assert!(matches!(
+        doc.get_node(input).unwrap().kind,
+        NodeKindView::Input { scroll_x: 0, .. }
+    ));
+}
+
+#[test]
+fn a_wrapping_input_scrolls_by_wrapped_rows_to_keep_the_cursor_visible() {
+    let (mut runtime, input) = wrapped_input("one two three four", 1);
+    runtime.document().set_input_cursor(input, 18).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(row_text(&runtime, 0, 10), "three four");
+    assert_eq!(cursor_cell(&mut runtime), (9, 0));
+}
+
+#[test]
+fn home_and_end_move_to_the_ends_of_the_wrapped_row() {
+    let (mut runtime, input) = wrapped_input("one two three four", 2);
+    let doc = runtime.document().clone();
+
+    doc.set_input_cursor(input, 0).unwrap();
+    runtime.simulate_key(KeyCode::End);
+    assert_eq!(doc.input_cursor(input).unwrap(), 8);
+    assert_eq!(cursor_cell(&mut runtime), (8, 0));
+    runtime.simulate_key(KeyCode::Home);
+    assert_eq!(doc.input_cursor(input).unwrap(), 0);
+
+    doc.set_input_cursor(input, 11).unwrap();
+    runtime.simulate_key(KeyCode::Home);
+    assert_eq!(doc.input_cursor(input).unwrap(), 8);
+    assert_eq!(cursor_cell(&mut runtime), (0, 1));
+    runtime.simulate_key(KeyCode::End);
+    assert_eq!(doc.input_cursor(input).unwrap(), 18);
+
+    // Typing at the end of a wrapped row inserts where the cursor was drawn.
+    doc.set_input_cursor(input, 0).unwrap();
+    runtime.simulate_key(KeyCode::End);
+    runtime.simulate_text("x");
+    assert_eq!(doc.input_value(input).unwrap(), "one two xthree four");
+}
+
+#[test]
+fn up_and_down_move_by_wrapped_row_holding_the_goal_column() {
+    let (mut runtime, input) = wrapped_input("one two three four\nab", 3);
+    let doc = runtime.document().clone();
+
+    doc.set_input_cursor(input, 2).unwrap();
+    runtime.simulate_key(KeyCode::Down);
+    assert_eq!(doc.input_cursor(input).unwrap(), 10);
+    runtime.simulate_key(KeyCode::Down);
+    assert_eq!(doc.input_cursor(input).unwrap(), 21);
+    runtime.simulate_key(KeyCode::Up);
+    assert_eq!(doc.input_cursor(input).unwrap(), 10);
+
+    // A goal column past a wrapped row's end lands at that end, drawn on that row.
+    doc.set_input_cursor(input, 17).unwrap();
+    runtime.simulate_key(KeyCode::Up);
+    assert_eq!(doc.input_cursor(input).unwrap(), 8);
+    assert_eq!(cursor_cell(&mut runtime), (8, 0));
+    runtime.simulate_key(KeyCode::Down);
+    assert_eq!(doc.input_cursor(input).unwrap(), 17);
+
+    doc.set_input_cursor(input, 0).unwrap();
+    runtime.simulate_key(KeyCode::PageDown);
+    assert_eq!(doc.input_cursor(input).unwrap(), 19);
+}
+
+#[test]
+fn a_click_past_a_wrapped_rows_end_puts_the_cursor_at_that_end() {
+    let (mut runtime, input) = wrapped_input("one two three four", 2);
+    let doc = runtime.document().clone();
+
+    runtime.simulate_click(9, 0);
+    assert_eq!(doc.input_cursor(input).unwrap(), 8);
+    assert_eq!(cursor_cell(&mut runtime), (8, 0));
+    runtime.simulate_click(3, 1);
+    assert_eq!(doc.input_cursor(input).unwrap(), 11);
+    assert_eq!(cursor_cell(&mut runtime), (3, 1));
+}
+
+#[test]
+fn a_drag_in_a_wrapping_input_selects_by_wrapped_row() {
+    let (mut runtime, input) = wrapped_input("one two three four", 2);
+    let doc = runtime.document().clone();
+
+    // Past the end of a row is on no glyph, so the next row's first one stays out.
+    runtime.simulate_mouse_drag((0, 0), (9, 0));
+    assert_eq!(doc.input_selection(input).unwrap(), Some(0..8));
+
+    runtime.simulate_mouse_drag((4, 0), (2, 1));
+    assert_eq!(doc.input_selection(input).unwrap(), Some(4..11));
+    runtime.render().unwrap();
+    for (x, y) in [(4, 0), (7, 0), (0, 1), (2, 1)] {
+        assert!(runtime.get_cell(x, y).unwrap().bg.is_some(), "({x}, {y})");
+    }
+    for (x, y) in [(3, 0), (3, 1)] {
+        assert_eq!(runtime.get_cell(x, y).unwrap().bg, None, "({x}, {y})");
+    }
+}
+
+#[test]
+fn a_masked_wrapping_input_breaks_between_mask_glyphs() {
+    let (mut runtime, input) = wrapped_input("one two three four", 2);
+    let doc = runtime.document().clone();
+    doc.set_input_mask(input, Some('*')).unwrap();
+    doc.set_input_cursor(input, 18).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(row_text(&runtime, 0, 10), "**********");
+    assert_eq!(row_text(&runtime, 1, 10), "********  ");
+    assert_eq!(cursor_cell(&mut runtime), (8, 1));
+}
+
+#[test]
+fn a_single_line_input_ignores_text_wrap() {
+    let (mut runtime, input) = wrapped_input("one two three four", 2);
+    let doc = runtime.document().clone();
+    doc.set_input_multiline(input, false).unwrap();
+    doc.set_input_cursor(input, 0).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(row_text(&runtime, 0, 10), "one two th");
+    assert_eq!(row_text(&runtime, 1, 10), "          ");
 }

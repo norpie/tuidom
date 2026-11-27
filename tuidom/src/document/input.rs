@@ -9,7 +9,7 @@ use crate::error::{Result, TuidomError};
 use crate::event::{InputEvent, KeyCode, KeyModifiers};
 use crate::id::NodeId;
 use crate::node::{InputState, NodeKind, input_display_content};
-use crate::text::{VisualLine, input_lines};
+use crate::text::{Row, VisualLine, input_lines, row_at, rows};
 
 impl Document {
     /// Return an input node's stored value.
@@ -75,6 +75,17 @@ impl Document {
     ///
     /// Returns an error if `node` does not exist or is not an input node.
     pub fn set_input_cursor(&self, node: NodeId, cursor: usize) -> Result<()> {
+        self.place_input_cursor(node, cursor, false)
+    }
+
+    /// As [`Self::set_input_cursor`], drawing a cursor where a wrapped row ends at the end of
+    /// that row with `at_row_end`, as a click past the row's last glyph asks for.
+    pub(crate) fn place_input_cursor(
+        &self,
+        node: NodeId,
+        cursor: usize,
+        at_row_end: bool,
+    ) -> Result<()> {
         {
             let mut data = self
                 .inner
@@ -86,6 +97,7 @@ impl Document {
             state.selection = None;
             state.selection_anchor = None;
             state.goal_column = None;
+            state.cursor_at_row_end = at_row_end;
         }
         self.refresh_input_node(node)
     }
@@ -221,7 +233,13 @@ impl Document {
     /// The endpoints are terminal-inclusive like document selection: the later one
     /// extends past the glyph under it, unless that glyph is a line break. The cursor
     /// follows the drag's focus end.
-    pub(crate) fn drive_input_drag(&self, node: NodeId, anchor: usize, focus: usize) -> Result<()> {
+    pub(crate) fn drive_input_drag(
+        &self,
+        node: NodeId,
+        anchor: usize,
+        focus: usize,
+        at_row_end: bool,
+    ) -> Result<()> {
         {
             let mut data = self
                 .inner
@@ -231,12 +249,15 @@ impl Document {
             let state = input_state_mut(&mut data.kind, node)?;
             let low = anchor.min(focus).min(state.content.len());
             let high = anchor.max(focus).min(state.content.len());
+            // A pointer past the end of a wrapped row is on no glyph, like one past a line's
+            // end, so the first glyph of the next row is not taken.
+            let past_row_end = at_row_end && high == focus;
             let high = match state
                 .content
                 .get(high..)
                 .and_then(|s| s.graphemes(true).next())
             {
-                Some(grapheme) if grapheme != "\n" => high + grapheme.len(),
+                Some(grapheme) if grapheme != "\n" && !past_row_end => high + grapheme.len(),
                 _ => high,
             };
             state.selection = normalize_selection(&state.content, low..high);
@@ -246,6 +267,7 @@ impl Document {
             // and the reason the anchor is stored rather than inferred.
             state.selection_anchor = Some(clamp_to_grapheme_boundary(&state.content, anchor));
             state.goal_column = None;
+            state.cursor_at_row_end = at_row_end;
         }
         self.refresh_input_node(node)
     }
@@ -274,6 +296,7 @@ impl Document {
             return false;
         };
         let page_rows = self.page_rows_for_key(node, code, modifiers);
+        let wrap = self.input_wrap_width(node);
         let Some(mut state) = self
             .inner
             .nodes
@@ -282,7 +305,7 @@ impl Document {
         else {
             return false;
         };
-        edit_input(&mut state, code, modifiers, page_rows).handled
+        edit_input(&mut state, code, modifiers, page_rows, wrap).handled
     }
 
     fn apply_input_default_action_to(
@@ -292,6 +315,7 @@ impl Document {
         modifiers: KeyModifiers,
     ) -> Result<bool> {
         let page_rows = self.page_rows_for_key(node, code, modifiers);
+        let wrap = self.input_wrap_width(node);
 
         let (handled, value) = {
             let Some(mut data) = self.inner.nodes.get_mut(&node) else {
@@ -300,7 +324,7 @@ impl Document {
             let Ok(state) = input_state_mut(&mut data.kind, node) else {
                 return Ok(false);
             };
-            let edit = edit_input(state, code, modifiers, page_rows);
+            let edit = edit_input(state, code, modifiers, page_rows, wrap);
 
             // Cloned inside the borrow, dispatched outside it: a handler is downstream
             // code and may touch this very node, which would deadlock against the guard.
@@ -354,6 +378,14 @@ impl Document {
         Some(usize::from(content.height.saturating_sub(1)).max(1))
     }
 
+    /// The width an input's lines wrap at, per the last layout, or `None` when its style does
+    /// not wrap or it has not been laid out. Read before any node borrow, as page rows are.
+    pub(crate) fn input_wrap_width(&self, node: NodeId) -> Option<u16> {
+        let layout = self.get_node(node).and_then(|view| view.layout)?;
+        let resolved = self.resolved_style(node).ok()?;
+        resolved.wrap_width(layout.rect.content_rect(&resolved).width)
+    }
+
     fn refresh_input_node(&self, node: NodeId) -> Result<()> {
         self.update_input_scroll(node)?;
         self.register_layout_node(node)?;
@@ -370,10 +402,12 @@ impl Document {
         };
         // Scroll against the rect the glyphs are actually written into, so a padded input
         // does not believe it has more room than it paints.
-        let content = layout.rect.content_rect(&self.resolved_style(node)?);
+        let resolved = self.resolved_style(node)?;
+        let content = layout.rect.content_rect(&resolved);
         if content.width == 0 || content.height == 0 {
             return Ok(());
         }
+        let wrap = resolved.wrap_width(content.width);
 
         let mut data = self
             .inner
@@ -381,7 +415,7 @@ impl Document {
             .get_mut(&node)
             .ok_or(TuidomError::NodeNotFound { id: node })?;
         let state = input_state_mut(&mut data.kind, node)?;
-        keep_cursor_visible(state, content.width, content.height);
+        keep_cursor_visible(state, content.width, content.height, wrap);
         Ok(())
     }
 }
@@ -397,9 +431,9 @@ enum Motion {
     Left,
     /// One grapheme forward.
     Right,
-    /// Start of the current line.
+    /// Start of the current line, or of its row when it wraps.
     LineStart,
-    /// End of the current line.
+    /// End of the current line, or of its row when it wraps.
     LineEnd,
     /// One display row up, holding the goal column. Multiline only.
     LineUp,
@@ -471,6 +505,7 @@ fn apply_motion(
     motion: Motion,
     extend: bool,
     page_rows: Option<usize>,
+    wrap: Option<u16>,
 ) -> bool {
     // A collapsed motion out of a selection lands on the selection's edge rather than
     // moving from the cursor, matching how every editor leaves a selection.
@@ -488,6 +523,7 @@ fn apply_motion(
             state.selection_anchor = None;
             state.goal_column = None;
             state.cursor = edge;
+            state.cursor_at_row_end = false;
             return true;
         }
     }
@@ -496,7 +532,7 @@ fn apply_motion(
     // fixed end, which is what makes shift+Left from a bare cursor select leftward.
     let anchor = state.selection_anchor.unwrap_or(state.cursor);
 
-    let Some(target) = motion_target(state, motion, page_rows) else {
+    let Some((target, at_row_end)) = motion_target(state, motion, page_rows, wrap) else {
         return false;
     };
 
@@ -510,6 +546,7 @@ fn apply_motion(
         state.selection_anchor = None;
     }
     state.cursor = target;
+    state.cursor_at_row_end = at_row_end;
     if !motion.is_vertical() {
         state.goal_column = None;
     }
@@ -522,9 +559,11 @@ fn select_all(state: &mut InputState) {
     state.selection_anchor = state.selection.is_some().then_some(0);
     state.cursor = state.content.len();
     state.goal_column = None;
+    state.cursor_at_row_end = false;
 }
 
-/// The byte offset a motion lands on, or `None` when it does not apply.
+/// The byte offset a motion lands on, and whether it lands there at the end of a wrapped row,
+/// or `None` when it does not apply.
 ///
 /// Vertical motions update the goal column as a side effect, since the column a run of
 /// them holds is established by the first one and has to outlive it.
@@ -532,7 +571,8 @@ fn motion_target(
     state: &mut InputState,
     motion: Motion,
     page_rows: Option<usize>,
-) -> Option<usize> {
+    wrap: Option<u16>,
+) -> Option<(usize, bool)> {
     // A motion that has run out of room lands where it is rather than declining, so the
     // key stays handled and an arrow at the end of the value cannot fall through to focus
     // navigation. Declining is reserved for motions that do not apply at all.
@@ -543,55 +583,82 @@ fn motion_target(
         .and_then(|rows| i64::try_from(rows).ok())
         .unwrap_or(1);
 
-    match motion {
-        Motion::Left => Some(previous_grapheme_boundary(&state.content, state.cursor).unwrap_or(0)),
-        Motion::Right => Some(
-            next_grapheme_boundary(&state.content, state.cursor).unwrap_or(state.content.len()),
-        ),
-        Motion::LineStart => Some(line_start(&state.content, state.cursor)),
-        Motion::LineEnd => Some(line_end(&state.content, state.cursor)),
-        Motion::ValueStart => Some(0),
-        Motion::ValueEnd => Some(state.content.len()),
-        Motion::WordLeft => Some(previous_word_boundary(&state.content, state.cursor)),
-        Motion::WordRight => Some(next_word_boundary(&state.content, state.cursor)),
-        Motion::LineUp => vertical_target(state, -1),
-        Motion::LineDown => vertical_target(state, 1),
-        Motion::PageUp => vertical_target(state, -rows),
-        Motion::PageDown => vertical_target(state, rows),
-    }
+    let wrap = wrap.filter(|_| state.multiline);
+    let target = match motion {
+        Motion::Left => previous_grapheme_boundary(&state.content, state.cursor).unwrap_or(0),
+        Motion::Right => {
+            next_grapheme_boundary(&state.content, state.cursor).unwrap_or(state.content.len())
+        }
+        Motion::LineStart if wrap.is_some() => return Some((cursor_row(state, wrap).0, false)),
+        Motion::LineEnd if wrap.is_some() => {
+            let (_, end, soft) = cursor_row(state, wrap);
+            return Some((end, soft));
+        }
+        Motion::LineStart => line_start(&state.content, state.cursor),
+        Motion::LineEnd => line_end(&state.content, state.cursor),
+        Motion::ValueStart => 0,
+        Motion::ValueEnd => state.content.len(),
+        Motion::WordLeft => previous_word_boundary(&state.content, state.cursor),
+        Motion::WordRight => next_word_boundary(&state.content, state.cursor),
+        Motion::LineUp => return vertical_target(state, -1, wrap),
+        Motion::LineDown => return vertical_target(state, 1, wrap),
+        Motion::PageUp => return vertical_target(state, -rows, wrap),
+        Motion::PageDown => return vertical_target(state, rows, wrap),
+    };
+    Some((target, false))
 }
 
-/// The offset `rows` display rows away, holding the goal column.
+/// The value offsets where the row holding the cursor starts and ends, and whether it wraps.
+fn cursor_row(state: &InputState, wrap: Option<u16>) -> (usize, usize, bool) {
+    let display = input_display_content(&state.content, true, state.mask);
+    let offset = value_to_display_offset(&state.content, &display, state.cursor);
+    let Some((_, row)) = row_at(
+        rows(input_lines(&display), wrap),
+        offset,
+        state.cursor_at_row_end,
+    ) else {
+        return (state.cursor, state.cursor, false);
+    };
+    let value_offset = |offset| display_to_value_offset(&state.content, &display, offset);
+    (
+        value_offset(row.start),
+        value_offset(row.start + row.text.len()),
+        row.soft,
+    )
+}
+
+/// The offset `count` display rows away, holding the goal column, and whether it lands at the
+/// end of a wrapped row.
 ///
 /// Single-line inputs have one row and so no vertical motion at all; they return `None`
 /// rather than clamping to the same offset, so the key stays unhandled.
-fn vertical_target(state: &mut InputState, rows: i64) -> Option<usize> {
+fn vertical_target(state: &mut InputState, count: i64, wrap: Option<u16>) -> Option<(usize, bool)> {
     if !state.multiline {
         return None;
     }
 
     let display = input_display_content(&state.content, true, state.mask);
-    let lines: Vec<(usize, &str)> = input_lines(&display).collect();
-    let position = input_cursor_position(&state.content, state.cursor, true, state.mask);
+    let all: Vec<Row<'_>> = rows(input_lines(&display), wrap).collect();
+    let position =
+        input_cursor_position(&state.content, state.cursor, CursorLayout::of(state, wrap));
 
-    let target_line = i64::from(position.y).saturating_add(rows);
-    let target_line = target_line.clamp(0, (lines.len() as i64).saturating_sub(1)) as usize;
-    if target_line == usize::from(position.y) {
+    let target_row = i64::from(position.y).saturating_add(count);
+    let target_row = target_row.clamp(0, (all.len() as i64).saturating_sub(1)) as usize;
+    if target_row == usize::from(position.y) {
         // Already on the edge row. Handled, but unmoved: a key does not chain to the
         // container behind it the way a wheel does.
-        return Some(state.cursor);
+        return Some((state.cursor, state.cursor_at_row_end));
     }
 
     let column = state.goal_column.unwrap_or(position.x);
     state.goal_column = Some(column);
 
-    let (line_start, line) = *lines.get(target_line)?;
-    let offset = VisualLine::new(line).offset_at(i32::from(column)).offset;
-    Some(display_to_value_offset(
-        &state.content,
-        &display,
-        line_start + offset,
-    ))
+    let row = all.get(target_row)?;
+    let offset = VisualLine::new(row.text)
+        .offset_at(i32::from(column))
+        .offset;
+    let target = display_to_value_offset(&state.content, &display, row.start + offset);
+    Some((target, row.soft && offset == row.text.len()))
 }
 
 struct InputEdit {
@@ -607,6 +674,7 @@ fn edit_input(
     code: KeyCode,
     modifiers: KeyModifiers,
     page_rows: Option<usize>,
+    wrap: Option<u16>,
 ) -> InputEdit {
     // Shift is excluded deliberately: terminals report a capital as its uppercase
     // char *plus* shift, so treating any modifier as a chord would stop capital
@@ -619,7 +687,7 @@ fn edit_input(
         // lookup, so it names the same motion either way and decides one thing:
         // whether the selection follows the cursor or is discarded by it.
         let extend = modifiers.contains(KeyModifiers::SHIFT);
-        apply_motion(state, motion, extend, page_rows)
+        apply_motion(state, motion, extend, page_rows, wrap)
     } else {
         match code {
             // Ctrl+A arrives as a plain letter like every control chord, so it has
@@ -715,10 +783,14 @@ fn delete_selection_or_next_grapheme(state: &mut InputState) -> bool {
     true
 }
 
-fn keep_cursor_visible(state: &mut InputState, width: u16, height: u16) {
-    let position = input_cursor_position(&state.content, state.cursor, state.multiline, state.mask);
+fn keep_cursor_visible(state: &mut InputState, width: u16, height: u16, wrap: Option<u16>) {
+    let wrap = wrap.filter(|_| state.multiline);
+    let position =
+        input_cursor_position(&state.content, state.cursor, CursorLayout::of(state, wrap));
 
-    if position.x < state.scroll_x {
+    if wrap.is_some() {
+        state.scroll_x = 0;
+    } else if position.x < state.scroll_x {
         state.scroll_x = position.x;
     } else {
         let right = state.scroll_x.saturating_add(width);
@@ -752,21 +824,47 @@ pub(crate) struct InputCursorPosition {
     pub(crate) width: u8,
 }
 
+/// How an input lays out the value its cursor sits in.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CursorLayout {
+    pub(crate) multiline: bool,
+    pub(crate) mask: Option<char>,
+    /// The width lines wrap at. Ignored on a single-line input.
+    pub(crate) wrap: Option<u16>,
+    pub(crate) at_row_end: bool,
+}
+
+impl CursorLayout {
+    fn of(state: &InputState, wrap: Option<u16>) -> Self {
+        Self {
+            multiline: state.multiline,
+            mask: state.mask,
+            wrap,
+            at_row_end: state.cursor_at_row_end,
+        }
+    }
+}
+
 pub(crate) fn input_cursor_position(
     value: &str,
     cursor: usize,
-    multiline: bool,
-    mask: Option<char>,
+    layout: CursorLayout,
 ) -> InputCursorPosition {
+    let CursorLayout {
+        multiline, mask, ..
+    } = layout;
+    let wrap = layout.wrap.filter(|_| multiline);
     let cursor = clamp_to_grapheme_boundary(value, cursor);
     let display = input_display_content(value, multiline, mask);
     let offset = value_to_display_offset(value, &display, cursor);
-    let (y, (line_start, line)) = input_lines(&display)
-        .enumerate()
-        .take_while(|(_, (start, _))| *start <= offset)
-        .last()
-        .unwrap_or((0, (0, "")));
-    let x = VisualLine::new(line).column_of(offset - line_start);
+    let (y, row) = row_at(rows(input_lines(&display), wrap), offset, layout.at_row_end)
+        .unwrap_or((0, Row::default()));
+    let mut x = VisualLine::new(row.text).column_of(offset - row.start);
+    // Whitespace left at the end of a wrapped row may run past the edge; the cursor stays on
+    // the last column rather than leaving the box.
+    if let Some(wrap) = wrap {
+        x = x.min(i32::from(wrap) - 1);
+    }
     let width = cursor_grapheme_width(&value[cursor..], multiline, mask);
     InputCursorPosition {
         x: u16::try_from(x.max(0)).unwrap_or(u16::MAX),
@@ -799,6 +897,7 @@ fn normalize_input_state(state: &mut InputState) {
     // anchor each describe content that no longer exists as it did.
     state.goal_column = None;
     state.selection_anchor = None;
+    state.cursor_at_row_end = false;
     state.cursor = clamp_to_grapheme_boundary(&state.content, state.cursor);
     if let Some(selection) = state.selection.take() {
         state.selection = normalize_selection(&state.content, selection);

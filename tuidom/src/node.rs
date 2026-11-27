@@ -160,6 +160,10 @@ pub(crate) struct InputState {
     /// up through a short line would clamp the column and moving back down could not
     /// recover it, so the cursor would walk leftward down the content.
     pub goal_column: Option<u16>,
+    /// Whether a cursor at the offset where a wrapped row ends is drawn at the end of that row
+    /// rather than the start of the next. Set only by a motion or click that lands there from the
+    /// row itself, such as End; any other cursor change clears it.
+    pub cursor_at_row_end: bool,
 }
 
 impl InputState {
@@ -177,6 +181,7 @@ impl InputState {
             scroll_x: 0,
             scroll_y: 0,
             goal_column: None,
+            cursor_at_row_end: false,
         }
     }
 
@@ -417,6 +422,9 @@ pub enum NodeKindView {
         scroll_x: u16,
         /// Vertical scroll offset in terminal rows.
         scroll_y: u16,
+        /// Whether a cursor where a wrapped row ends is drawn at the end of that row rather
+        /// than the start of the next.
+        cursor_at_row_end: bool,
     },
     /// Timed frame-cycling content snapshot.
     Frames {
@@ -460,6 +468,7 @@ impl NodeKind {
                 mask: state.mask,
                 scroll_x: state.scroll_x,
                 scroll_y: state.scroll_y,
+                cursor_at_row_end: state.cursor_at_row_end,
             },
             NodeKind::Frames {
                 frames,

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::canvas::CanvasBuffer;
 use crate::document::Document;
-use crate::document::input::input_cursor_position;
+use crate::document::input::{CursorLayout, input_cursor_position};
 use crate::document::selection::value_to_display_offset;
 use crate::document::window::CursorBlink;
 use crate::id::{NodeId, NodeMap};
@@ -322,6 +322,7 @@ fn paint_entry(
             mask,
             scroll_x,
             scroll_y,
+            cursor_at_row_end,
         } => {
             let input_format_start = profile.enabled.then(Instant::now);
             let content = input_display_content(value, *multiline, *mask);
@@ -345,8 +346,12 @@ fn paint_entry(
                     InputCursorPaint {
                         value,
                         cursor: *cursor,
-                        multiline: *multiline,
-                        mask: *mask,
+                        layout: CursorLayout {
+                            multiline: *multiline,
+                            mask: *mask,
+                            wrap: wraps(node).then_some(content_width(node)),
+                            at_row_end: *cursor_at_row_end,
+                        },
                         scroll_x: *scroll_x,
                         scroll_y: *scroll_y,
                     },
@@ -454,7 +459,16 @@ fn paint_half_block_edges(
 
 /// Whether the node's text wraps at its width: a Text node's, when its style says so.
 fn wraps(node: &PaintEntry) -> bool {
-    matches!(node.kind, NodeKindView::Text { .. }) && node.resolved.text_wrap == TextWrap::Wrap
+    let wrapping_kind = match node.kind {
+        NodeKindView::Text { .. } => true,
+        NodeKindView::Input { multiline, .. } => multiline,
+        _ => false,
+    };
+    wrapping_kind && node.resolved.text_wrap == TextWrap::Wrap
+}
+
+fn content_width(node: &PaintEntry) -> u16 {
+    node.layout.content_rect(&node.resolved).width
 }
 
 fn paint_text(
@@ -776,17 +790,18 @@ fn paint_input_selection(
         _ => (0, 0),
     };
 
-    for (index, (line_start, line)) in input_lines(display).enumerate() {
+    let wrap = wraps(node).then_some(rect.width);
+    for (index, line) in rows(input_lines(display), wrap).enumerate() {
         let row = index as i32 - scroll_y;
         if row >= i32::from(rect.height) {
             break;
         }
-        let line_from = from.saturating_sub(line_start);
-        let line_to = to.saturating_sub(line_start).min(line.len());
+        let line_from = from.saturating_sub(line.start);
+        let line_to = to.saturating_sub(line.start).min(line.text.len());
         if row < 0 || line_from >= line_to {
             continue;
         }
-        for (col_start, col_end) in VisualLine::new(line).selected_runs(line_from, line_to) {
+        for (col_start, col_end) in VisualLine::new(line.text).selected_runs(line_from, line_to) {
             let col_start = (col_start - scroll_x).max(0);
             let col_end = (col_end - scroll_x).min(i32::from(rect.width));
             if col_start < col_end {
@@ -1060,8 +1075,7 @@ struct CursorFocus {
 struct InputCursorPaint<'a> {
     value: &'a str,
     cursor: usize,
-    multiline: bool,
-    mask: Option<char>,
+    layout: CursorLayout,
     scroll_x: u16,
     scroll_y: u16,
 }
@@ -1078,7 +1092,7 @@ fn input_cursor_metadata(
         return None;
     }
 
-    let position = input_cursor_position(input.value, input.cursor, input.multiline, input.mask);
+    let position = input_cursor_position(input.value, input.cursor, input.layout);
     let x = i32::from(position.x) - i32::from(input.scroll_x);
     let y = i32::from(position.y) - i32::from(input.scroll_y);
     let input_clipped =
