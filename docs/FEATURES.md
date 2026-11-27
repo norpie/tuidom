@@ -652,7 +652,7 @@ What stays true here regardless of the macro:
   - [x] `--chart-1` to `--chart-5`, and `use_palette` for colors evaluated in code
 - [x] Every component takes a `style` merged over its own
 - [x] Primitives: `Button` (five variants), `Label`, `Divider`
-- [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `RadioGroup`, `Select`, `Combobox`, `Slider`
+- [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`, `Select`, `Combobox`, `Slider`
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] Popup lists scroll past a row limit, eight in a select or combobox
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`

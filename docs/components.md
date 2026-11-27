@@ -280,8 +280,9 @@ view! {
 ```
 
 `TextInput` binds a `String` and can mask it for passwords. `TextArea` binds one too, over
-several lines. `Checkbox` binds a `bool`. `RadioGroup` and `Select` bind an index into their
-options. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
+several lines. `Checkbox` binds a `bool`, and so does `Switch`, which takes the same props and
+draws a knob that sits right while on and left while off. `RadioGroup` and `Select` bind an
+index into their options. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
 `disabled`.
 
 `Combobox` is a select whose options are filtered by typing. It binds an `Option<usize>`, `None`
