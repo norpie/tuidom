@@ -119,6 +119,11 @@ impl Harness {
         self.act(|rt| rt.simulate_click(x, y));
     }
 
+    /// Click the cell at `(x, y)` with modifiers held.
+    pub fn click_with(&mut self, x: i32, y: i32, modifiers: KeyModifiers) {
+        self.act(|rt| rt.simulate_click_with_modifiers(x, y, modifiers));
+    }
+
     /// Press and release the right button at `(x, y)`, settling after each.
     pub fn right_click(&mut self, x: i32, y: i32) {
         self.act(|rt| rt.simulate_mouse_down(x, y, MouseButton::Right));
