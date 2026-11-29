@@ -1,0 +1,80 @@
+use tuidom::NodeId;
+use tuidom::event::KeyCode;
+use tuidom::style::ResolvedColor;
+use tuidom_ui::testing::Harness;
+use tuidom_ui::{Signal, state, view};
+
+use super::*;
+use crate::test_support::literal;
+use crate::theme::{Palette, Theme, install_theme};
+
+fn options() -> Vec<String> {
+    ["Day", "Week", "Month"].map(String::from).to_vec()
+}
+
+/// A focusable box, then the control, then another focusable box.
+fn harness(selected: Signal<usize>) -> Harness {
+    Harness::new(40, 1, move || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                box { test_id: "before", focusable: true, text("a ") },
+                SegmentedControl { options: options(), selected: selected },
+                box { test_id: "after", focusable: true, text(" b") },
+            }
+        }
+    })
+}
+
+/// The segment box holding `label`.
+fn segment(h: &mut Harness, label: &str) -> NodeId {
+    let (x, y) = h.find_text(label).unwrap();
+    let doc = h.document();
+    let text = doc.node_at(x, y).unwrap();
+    doc.get_node(text).unwrap().parent.unwrap()
+}
+
+fn fill(h: &mut Harness, label: &str) -> Option<ResolvedColor> {
+    let segment = segment(h, label);
+    h.document().resolved_style(segment).unwrap().background
+}
+
+#[test]
+fn the_selected_segment_is_filled() {
+    let selected = state(1);
+    let mut h = harness(selected);
+    assert_eq!(h.row(0), "a   Day    Week    Month   b");
+    let primary = literal(&Palette::dark().primary);
+    assert_eq!(fill(&mut h, "Week"), Some(primary));
+    assert_ne!(fill(&mut h, "Day"), Some(primary));
+}
+
+#[test]
+fn a_click_selects_a_segment() {
+    let selected = state(0);
+    let mut h = harness(selected);
+    h.click_text("Month");
+    assert_eq!(selected.get(), 2);
+}
+
+#[test]
+fn tab_lands_on_the_selected_segment_and_arrows_move_the_selection() {
+    let selected = state(1);
+    let mut h = harness(selected);
+    let before = h.find_attr("test_id", "before").unwrap();
+    h.focus(before);
+    h.press(KeyCode::Tab);
+    let week = segment(&mut h, "Week");
+    assert_eq!(h.document().focused(), Some(week));
+
+    h.press(KeyCode::Right);
+    assert_eq!(selected.get(), 2);
+    let month = segment(&mut h, "Month");
+    assert_eq!(h.document().focused(), Some(month));
+
+    // At the last segment Right leaves the control.
+    h.press(KeyCode::Right);
+    let after = h.find_attr("test_id", "after").unwrap();
+    assert_eq!(h.document().focused(), Some(after));
+    assert_eq!(selected.get(), 2);
+}
