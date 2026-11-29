@@ -2,9 +2,10 @@
 mod tests;
 
 use tuidom::event::KeyCode;
-use tuidom::style::{AlignItems, Color, JustifyContent, Length, Position, Style};
-use tuidom_ui::{Callback, Children, Signal, View, component, derived, state, view};
+use tuidom::style::{AlignItems, Color, FlexDirection, JustifyContent, Length, Position, Style};
+use tuidom_ui::{Callback, Children, Derived, Signal, View, component, derived, state, view};
 
+use crate::drawer::Edge;
 use crate::panel::{Panel, PanelProps};
 use crate::theme::{Theme, use_theme};
 
@@ -27,8 +28,49 @@ pub fn Modal(
     #[prop(default)] style: Style,
     children: Children,
 ) -> View {
+    overlay(Overlay {
+        open,
+        title,
+        dismissible,
+        on_dismiss,
+        style,
+        children,
+        place: derived(|| Place::Center),
+    })
+}
+
+/// Where an overlay's panel sits on the screen.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub(crate) enum Place {
+    #[default]
+    Center,
+    /// Against one edge, `size` cells deep and the full length of the edge.
+    Edge(Edge, u16),
+}
+
+/// What a [`Modal`] or a [`Drawer`](crate::Drawer) is built from.
+pub(crate) struct Overlay {
+    pub(crate) open: Signal<bool>,
+    pub(crate) title: Signal<String>,
+    pub(crate) dismissible: Signal<bool>,
+    pub(crate) on_dismiss: Callback<()>,
+    pub(crate) style: Signal<Style>,
+    pub(crate) children: Children,
+    pub(crate) place: Derived<Place>,
+}
+
+pub(crate) fn overlay(overlay: Overlay) -> View {
+    let Overlay {
+        open,
+        title,
+        dismissible,
+        on_dismiss,
+        style,
+        children,
+        place,
+    } = overlay;
     let theme = use_theme();
-    let backdrop = derived(move || backdrop(theme));
+    let backdrop = derived(move || backdrop(theme, place.get()));
     let on_dismiss = state(on_dismiss);
     let dismiss = move || {
         if dismissible.get() {
@@ -38,6 +80,14 @@ pub fn Modal(
             }
         }
     };
+    let panel = derived(move || {
+        let mut panel = Style::new();
+        if matches!(place.get(), Place::Edge(..)) {
+            panel.flex_grow(1.0);
+        }
+        panel.merge(&style.get());
+        panel
+    });
 
     view! {
         if open.get() {
@@ -46,7 +96,7 @@ pub fn Modal(
                     style: backdrop.get(),
                     box {
                         trap_focus: true,
-                        style: card(),
+                        style: card(place.get()),
                         on_press_outside: move |_| dismiss(),
                         on_key_press: move |ev| {
                             if ev.code == KeyCode::Esc {
@@ -55,7 +105,7 @@ pub fn Modal(
                                 dismiss();
                             }
                         },
-                        Panel { title: title.get(), style: style.get(), { children } },
+                        Panel { title: title.get(), style: panel.get(), { children } },
                     },
                 }
             }
@@ -63,9 +113,9 @@ pub fn Modal(
     }
 }
 
-/// The dimmed full-screen layer the panel is centered on. The palette is declared on it because
+/// The dimmed full-screen layer the panel is placed on. The palette is declared on it because
 /// the portal mounts it outside any `ThemeScope` the modal sits in.
-fn backdrop(theme: Option<Signal<Theme>>) -> Style {
+fn backdrop(theme: Option<Signal<Theme>>, place: Place) -> Style {
     let mut style = Style::new();
     if let Some(theme) = theme {
         theme.get().palette.declare_on(&mut style);
@@ -74,13 +124,36 @@ fn backdrop(theme: Option<Signal<Theme>>) -> Style {
     style.width(Length::Percent(100.0));
     style.height(Length::Percent(100.0));
     style.background(Color::var("--background").with_alpha(0.6));
-    style.justify_content(JustifyContent::Center);
-    style.align_items(AlignItems::Center);
+    match place {
+        Place::Center => {
+            style.justify_content(JustifyContent::Center);
+            style.align_items(AlignItems::Center);
+        }
+        Place::Edge(edge, _) => {
+            style.flex_direction(match edge {
+                Edge::Left | Edge::Right => FlexDirection::Row,
+                Edge::Top | Edge::Bottom => FlexDirection::Column,
+            });
+            style.justify_content(match edge {
+                Edge::Left | Edge::Top => JustifyContent::FlexStart,
+                Edge::Right | Edge::Bottom => JustifyContent::FlexEnd,
+            });
+            style.align_items(AlignItems::Stretch);
+        }
+    }
     style
 }
 
-fn card() -> Style {
+fn card(place: Place) -> Style {
     let mut style = Style::new();
     style.stacking_context(true);
+    if let Place::Edge(edge, size) = place {
+        style.flex_direction(FlexDirection::Column);
+        style.flex_shrink(0.0);
+        match edge {
+            Edge::Left | Edge::Right => style.width(Length::Cells(size)),
+            Edge::Top | Edge::Bottom => style.height(Length::Cells(size)),
+        }
+    }
     style
 }
