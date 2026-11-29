@@ -513,8 +513,27 @@ view! {
 ```
 
 A `Tree` takes `TreeNode`s and binds the set of expanded ids and the selected id. Right and Left
-expand and collapse, or move to the first child and to the parent. A `Table` takes `Column`s
-of fixed widths and asks for each cell's text by row and column:
+expand and collapse, or move to the first child and to the parent.
+
+A tree's children can also arrive when a node is first opened, for contents that are slow to
+find or too many to list up front. A node built with `.expandable(true)` shows `▸` with no
+children yet, and the tree calls `on_expand` with its id when it opens it; the app puts the
+children into `nodes`, and until it does the open node is labelled `loading…`. The tree cannot
+tell a node whose children have not arrived from one that has none, so once a node turns out to
+be empty the app clears `expandable`, and it shows as a leaf. `on_expand` is called only when
+the tree opens a node, not when the app writes `expanded`.
+
+`FilePicker` is a tree over the file system built that way. Given a `root` folder, it lists
+folders first, then files, each by name, and reads a folder when it is first opened. Enter on a
+file calls `on_pick` with its path, and Enter on a folder opens or closes it; with
+`mode: PickMode::Folder` files are left out and Enter picks the folder instead. `.` shows names
+starting with a dot, Backspace moves the root up a folder, and a line above the tree shows the
+selected path. A folder that cannot be read shows why, such as `(permission denied)`, in place
+of its contents. Folders are read synchronously on the event task: a local folder lists quickly,
+but one on a slow network mount holds the screen until it is read. The picker sits inline, so an
+app wanting a dialog puts it in a `Modal`.
+
+A `Table` takes `Column`s of fixed widths and asks for each cell's text by row and column:
 
 ```rust
 view! {

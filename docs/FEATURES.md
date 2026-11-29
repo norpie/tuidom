@@ -675,6 +675,8 @@ What stays true here regardless of the macro:
   - [x] Marking rows of a `List`, `Table` or `Tree` for a bulk action: Space, Shift ranges, Ctrl-A, Escape, Ctrl+click and Shift+click
   - [x] Sorting a `Table` by a sortable column: a header click or `s` and Shift-`s`, with an arrow in the header; the app orders the rows
   - [x] Resizing a `Table`'s columns by dragging the lines in its header, into a widths signal the app keeps
+  - [x] `Tree` nodes whose children are loaded when first expanded, through `on_expand`
+- [x] `FilePicker`, a tree of folders read as they open, picking a file or a folder
 - [x] `LogView`, virtualized lines that follow the newest one until scrolled up, with a count of
       lines added since
 - [x] Showcase and tracker examples
