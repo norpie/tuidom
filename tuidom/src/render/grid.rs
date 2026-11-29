@@ -262,6 +262,10 @@ pub(crate) struct CellAttrs {
     pub italic: bool,
     /// Underline.
     pub underline: bool,
+    /// Strikethrough.
+    pub strikethrough: bool,
+    /// Dim / reduced intensity.
+    pub dim: bool,
 }
 
 /// A byte range of text drawn in a style of its own, its colors already resolved.
@@ -952,6 +956,8 @@ impl Grid {
                             bold: attrs.bold || styled.attrs.bold,
                             italic: attrs.italic || styled.attrs.italic,
                             underline: attrs.underline || styled.attrs.underline,
+                            strikethrough: attrs.strikethrough || styled.attrs.strikethrough,
+                            dim: attrs.dim || styled.attrs.dim,
                         },
                     )
                 }
@@ -1570,6 +1576,7 @@ mod tests {
                 bold: true,
                 italic: false,
                 underline: true,
+                ..CellAttrs::default()
             },
         ];
 
@@ -1597,6 +1604,7 @@ mod tests {
                     bold: true,
                     italic: true,
                     underline: false,
+                    ..CellAttrs::default()
                 },
             })
             .collect();

@@ -500,13 +500,17 @@ fn queue_attr_transitions<W: Write>(
     current: &mut CellAttrs,
     target: CellAttrs,
 ) -> io::Result<()> {
-    if target.bold != current.bold {
-        let attr = if target.bold {
-            Attribute::Bold
-        } else {
-            Attribute::NormalIntensity
-        };
-        queue!(stdout, SetAttribute(attr))?;
+    // SGR 22 ends bold and dim together, so dropping either one ends both and the other is set
+    // again.
+    let dropped = (current.bold && !target.bold) || (current.dim && !target.dim);
+    if dropped {
+        queue!(stdout, SetAttribute(Attribute::NormalIntensity))?;
+    }
+    if target.bold && (dropped || !current.bold) {
+        queue!(stdout, SetAttribute(Attribute::Bold))?;
+    }
+    if target.dim && (dropped || !current.dim) {
+        queue!(stdout, SetAttribute(Attribute::Dim))?;
     }
     if target.italic != current.italic {
         let attr = if target.italic {
@@ -521,6 +525,14 @@ fn queue_attr_transitions<W: Write>(
             Attribute::Underlined
         } else {
             Attribute::NoUnderline
+        };
+        queue!(stdout, SetAttribute(attr))?;
+    }
+    if target.strikethrough != current.strikethrough {
+        let attr = if target.strikethrough {
+            Attribute::CrossedOut
+        } else {
+            Attribute::NotCrossedOut
         };
         queue!(stdout, SetAttribute(attr))?;
     }
@@ -759,6 +771,28 @@ mod tests {
             "{bytes:?}"
         );
         assert!(bytes.contains("a\x1b[1mb\x1b[22mc"), "{bytes:?}");
+    }
+
+    #[test]
+    fn ending_dim_under_bold_sets_bold_again() {
+        let mut both = glyph(0, 0, "a", 1);
+        both.cell.attrs.bold = true;
+        both.cell.attrs.dim = true;
+        let mut bold = glyph(1, 0, "b", 1);
+        bold.cell.attrs.bold = true;
+        let bytes = flushed(&[both, bold, glyph(2, 0, "c", 1)]);
+        assert!(
+            bytes.contains("\x1b[1m\x1b[2ma\x1b[22m\x1b[1mb\x1b[22mc"),
+            "{bytes:?}"
+        );
+    }
+
+    #[test]
+    fn strikethrough_is_written_on_and_off() {
+        let mut struck = glyph(1, 0, "b", 1);
+        struck.cell.attrs.strikethrough = true;
+        let bytes = flushed(&[glyph(0, 0, "a", 1), struck, glyph(2, 0, "c", 1)]);
+        assert!(bytes.contains("a\x1b[9mb\x1b[29mc"), "{bytes:?}");
     }
 
     #[test]

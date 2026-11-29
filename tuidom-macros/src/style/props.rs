@@ -84,6 +84,8 @@ pub(crate) const PROPS: &[Prop] = &[
     prop!(bold, PropType::Bool),
     prop!(italic, PropType::Bool),
     prop!(underline, PropType::Bool),
+    prop!(strikethrough, PropType::Bool),
+    prop!(dim, PropType::Bool),
     prop!(display, PropType::Enum("Display")),
     prop!(overflow_x, PropType::Enum("Overflow")),
     prop!(overflow_y, PropType::Enum("Overflow")),

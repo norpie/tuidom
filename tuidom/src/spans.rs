@@ -53,6 +53,10 @@ pub struct SpanStyle {
     pub italic: bool,
     /// Underlined glyphs.
     pub underline: bool,
+    /// Struck-through glyphs.
+    pub strikethrough: bool,
+    /// Dim glyphs, at reduced intensity.
+    pub dim: bool,
 }
 
 impl SpanStyle {
@@ -83,6 +87,18 @@ impl SpanStyle {
     /// Underline the glyphs.
     pub fn underline(mut self) -> Self {
         self.underline = true;
+        self
+    }
+
+    /// Strike through the glyphs.
+    pub fn strikethrough(mut self) -> Self {
+        self.strikethrough = true;
+        self
+    }
+
+    /// Draw the glyphs dim, at reduced intensity.
+    pub fn dim(mut self) -> Self {
+        self.dim = true;
         self
     }
 
@@ -177,6 +193,33 @@ mod tests {
         let plain = runtime.get_cell(4, 0).unwrap();
         assert!(!plain.bold);
         assert_ne!(plain.bg, styled.bg);
+    }
+
+    #[test]
+    fn strikethrough_and_dim_reach_the_cells_from_a_run_and_from_the_node() {
+        let (runtime, text) = painted(
+            vec![
+                Span::new("a", SpanStyle::default().strikethrough()),
+                Span::new("b", SpanStyle::default().dim()),
+                Span::plain("c"),
+            ],
+            12,
+            false,
+        );
+        let cell = |x| runtime.get_cell(x, 0).unwrap();
+        assert!(cell(0).strikethrough && !cell(0).dim);
+        assert!(cell(1).dim && !cell(1).strikethrough);
+        assert!(!cell(2).strikethrough && !cell(2).dim);
+
+        let mut runtime = runtime;
+        let doc = runtime.document().clone();
+        let mut style = Style::new();
+        style.strikethrough(true);
+        style.dim(true);
+        doc.set_style(text, &style).unwrap();
+        runtime.render().unwrap();
+        let cell = runtime.get_cell(2, 0).unwrap();
+        assert!(cell.strikethrough && cell.dim);
     }
 
     #[test]

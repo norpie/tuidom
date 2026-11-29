@@ -406,6 +406,8 @@ fn paint_runs(
                 bold: run.style.bold,
                 italic: run.style.italic,
                 underline: run.style.underline,
+                strikethrough: run.style.strikethrough,
+                dim: run.style.dim,
             },
         })
         .collect()
@@ -416,6 +418,8 @@ fn cell_attrs(node: &PaintEntry) -> CellAttrs {
         bold: node.resolved.bold,
         italic: node.resolved.italic,
         underline: node.resolved.underline,
+        strikethrough: node.resolved.strikethrough,
+        dim: node.resolved.dim,
     }
 }
 
@@ -593,6 +597,8 @@ fn paint_cells(
                     bold: node_attrs.bold || style.bold,
                     italic: node_attrs.italic || style.italic,
                     underline: node_attrs.underline || style.underline,
+                    strikethrough: node_attrs.strikethrough,
+                    dim: node_attrs.dim,
                 };
                 if grid.write_canvas_cell(col, row, &cell.content, Some(fg), bg, alpha, attrs) {
                     glyphs += 1;

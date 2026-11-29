@@ -520,6 +520,10 @@ pub struct Style {
     pub(crate) italic: StyleValue<bool>,
     /// Underlined text.
     pub(crate) underline: StyleValue<bool>,
+    /// Struck-through text.
+    pub(crate) strikethrough: StyleValue<bool>,
+    /// Dim text, at reduced intensity.
+    pub(crate) dim: StyleValue<bool>,
     /// Input cursor shape.
     pub(crate) cursor_shape: StyleValue<CursorShape>,
     /// Whether text wraps at the node's width.
@@ -588,6 +592,8 @@ impl Style {
             bold: StyleValue::Unset,
             italic: StyleValue::Unset,
             underline: StyleValue::Unset,
+            strikethrough: StyleValue::Unset,
+            dim: StyleValue::Unset,
             cursor_shape: StyleValue::Unset,
             text_wrap: StyleValue::Unset,
             custom: HashMap::new(),
@@ -881,6 +887,37 @@ impl Style {
     /// Reset underlining to the document/default style.
     pub fn unset_underline(&mut self) {
         self.underline = StyleValue::Unset;
+    }
+
+    /// Strike through this node's text.
+    pub fn strikethrough(&mut self, value: bool) {
+        self.strikethrough = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit strikethrough from the parent node.
+    pub fn inherit_strikethrough(&mut self) {
+        self.strikethrough = StyleValue::Inherit;
+    }
+
+    /// Reset strikethrough to the document/default style.
+    pub fn unset_strikethrough(&mut self) {
+        self.strikethrough = StyleValue::Unset;
+    }
+
+    /// Draw this node's text dim, at reduced intensity. Terminals draw text that is both bold and
+    /// dim as one or the other, or as neither.
+    pub fn dim(&mut self, value: bool) {
+        self.dim = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit dimming from the parent node.
+    pub fn inherit_dim(&mut self) {
+        self.dim = StyleValue::Inherit;
+    }
+
+    /// Reset dimming to the document/default style.
+    pub fn unset_dim(&mut self) {
+        self.dim = StyleValue::Unset;
     }
 
     // -- Display --------------------------------------------------------
@@ -1534,6 +1571,8 @@ impl Style {
             bold,
             italic,
             underline,
+            strikethrough,
+            dim,
             cursor_shape,
             text_wrap,
             custom,
@@ -1586,6 +1625,8 @@ impl Style {
         layer(&mut self.bold, bold);
         layer(&mut self.italic, italic);
         layer(&mut self.underline, underline);
+        layer(&mut self.strikethrough, strikethrough);
+        layer(&mut self.dim, dim);
         layer(&mut self.cursor_shape, cursor_shape);
         layer(&mut self.text_wrap, text_wrap);
         self.custom.extend(custom.clone());
@@ -1866,6 +1907,8 @@ mod tests {
             bold: StyleValue::Inherit,
             italic: StyleValue::Inherit,
             underline: StyleValue::Inherit,
+            strikethrough: StyleValue::Inherit,
+            dim: StyleValue::Inherit,
             cursor_shape: StyleValue::Inherit,
             text_wrap: StyleValue::Inherit,
             custom: HashMap::from([(String::from("--role"), String::from("panel"))]),

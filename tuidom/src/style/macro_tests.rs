@@ -24,6 +24,8 @@ fn expressions_reach_their_setters() {
         flex_direction: FlexDirection::Column,
         z_index: 3,
         stacking_context: true,
+        strikethrough: true,
+        dim: true,
     };
 
     let mut expected = Style::new();
@@ -35,6 +37,8 @@ fn expressions_reach_their_setters() {
     expected.flex_direction(FlexDirection::Column);
     expected.z_index(3);
     expected.stacking_context(true);
+    expected.strikethrough(true);
+    expected.dim(true);
 
     assert_eq!(built, expected);
 }

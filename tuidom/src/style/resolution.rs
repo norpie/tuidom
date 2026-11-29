@@ -122,6 +122,10 @@ pub struct ResolvedStyle {
     pub italic: bool,
     /// Whether text is drawn underlined.
     pub underline: bool,
+    /// Whether text is drawn struck through.
+    pub strikethrough: bool,
+    /// Whether text is drawn dim, at reduced intensity.
+    pub dim: bool,
     /// Resolved input cursor shape.
     pub cursor_shape: CursorShape,
     /// Whether text wraps at the node's width.
@@ -209,6 +213,8 @@ pub(crate) struct StyleDefaults {
     bold: bool,
     italic: bool,
     underline: bool,
+    strikethrough: bool,
+    dim: bool,
     cursor_shape: CursorShape,
     text_wrap: TextWrap,
     /// The document's color variables. Only the root reads these — every other node inherits its
@@ -270,6 +276,8 @@ impl Default for StyleDefaults {
             bold: false,
             italic: false,
             underline: false,
+            strikethrough: false,
+            dim: false,
             cursor_shape: CursorShape::Block,
             text_wrap: TextWrap::NoWrap,
             color_vars: ColorScope::default(),
@@ -363,6 +371,8 @@ impl StyleDefaults {
             bold: self.bold,
             italic: self.italic,
             underline: self.underline,
+            strikethrough: self.strikethrough,
+            dim: self.dim,
             cursor_shape: self.cursor_shape,
             text_wrap: self.text_wrap,
             color_vars: self.color_vars.clone(),
@@ -643,6 +653,12 @@ impl ResolvedStyle {
                 parent.map(|p| &p.underline),
                 &defaults.underline,
             ),
+            strikethrough: resolve(
+                &data.style.strikethrough,
+                parent.map(|p| &p.strikethrough),
+                &defaults.strikethrough,
+            ),
+            dim: resolve(&data.style.dim, parent.map(|p| &p.dim), &defaults.dim),
             cursor_shape: resolve(
                 &data.style.cursor_shape,
                 parent.map(|p| &p.cursor_shape),
@@ -976,6 +992,18 @@ impl ResolvedStyle {
             &style.underline,
             parent.map(|p| &p.underline),
             &defaults.underline,
+        );
+        apply_override(
+            &mut self.strikethrough,
+            &style.strikethrough,
+            parent.map(|p| &p.strikethrough),
+            &defaults.strikethrough,
+        );
+        apply_override(
+            &mut self.dim,
+            &style.dim,
+            parent.map(|p| &p.dim),
+            &defaults.dim,
         );
         apply_override(
             &mut self.cursor_shape,

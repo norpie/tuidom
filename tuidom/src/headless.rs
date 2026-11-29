@@ -706,6 +706,10 @@ pub struct ScreenCell {
     pub italic: bool,
     /// Whether this cell's glyph is underlined.
     pub underline: bool,
+    /// Whether this cell's glyph is struck through.
+    pub strikethrough: bool,
+    /// Whether this cell's glyph is dim.
+    pub dim: bool,
     /// The image this cell shows part of, when images are drawn over cells with sixel or
     /// iTerm2. The cell's text is then a space and its background what lies beneath the image.
     pub image: Option<ScreenImageCell>,
@@ -738,6 +742,8 @@ impl ScreenCell {
             bold: cell.attrs.bold,
             italic: cell.attrs.italic,
             underline: cell.attrs.underline,
+            strikethrough: cell.attrs.strikethrough,
+            dim: cell.attrs.dim,
             image: match cell.content {
                 CellContent::Image { id, column, row } => Some(ScreenImageCell { id, column, row }),
                 _ => None,
