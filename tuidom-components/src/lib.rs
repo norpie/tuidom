@@ -25,6 +25,8 @@ mod key_help;
 mod label;
 mod list;
 mod log_view;
+#[cfg(feature = "markdown")]
+mod markdown_view;
 mod marking;
 mod menu;
 mod menu_bar;
@@ -74,6 +76,8 @@ pub use key_help::{KeyHelp, KeyHelpProps};
 pub use label::{Label, LabelProps, LabelTone};
 pub use list::{List, ListProps};
 pub use log_view::{LogView, LogViewProps};
+#[cfg(feature = "markdown")]
+pub use markdown_view::{MarkdownView, MarkdownViewProps};
 pub use menu::{Menu, MenuItem, MenuProps};
 pub use menu_bar::{MenuBar, MenuBarMenu, MenuBarProps};
 pub use modal::{Modal, ModalProps};

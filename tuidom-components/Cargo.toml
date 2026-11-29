@@ -20,7 +20,13 @@ tuidom = { path = "../tuidom" }
 tuidom-ui = { path = "../tuidom-ui" }
 tracing = "0.1.44"
 unicode-width = "0.2.2"
+pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
 
 [dev-dependencies]
 tuidom-ui = { path = "../tuidom-ui", features = ["testing"] }
 tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread", "time"] }
+
+[features]
+default = ["markdown"]
+# `MarkdownView`, which parses with pulldown-cmark.
+markdown = ["dep:pulldown-cmark"]
