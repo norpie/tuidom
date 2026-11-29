@@ -15,6 +15,7 @@ mod combobox;
 mod command_palette;
 mod confirm_dialog;
 mod context_menu;
+mod date;
 mod divider;
 mod drawer;
 mod field;
@@ -69,6 +70,9 @@ pub use combobox::{Combobox, ComboboxProps};
 pub use command_palette::{CommandPalette, CommandPaletteProps};
 pub use confirm_dialog::{ConfirmDialog, ConfirmDialogProps};
 pub use context_menu::{ContextMenu, ContextMenuProps};
+#[cfg(feature = "chrono")]
+pub use date::OutOfRange;
+pub use date::{Date, ParseDateError, Weekday};
 pub use divider::{Divider, DividerProps, Orientation};
 pub use drawer::{Drawer, DrawerProps, Edge};
 pub use file_picker::{FilePicker, FilePickerProps, PickMode};
