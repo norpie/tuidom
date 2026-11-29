@@ -9,6 +9,7 @@
 //! Space, Shift+arrows — mark tasks, which the row menu can mark done together
 //! Ctrl-A / Escape   — mark every task in view, or clear the marks
 //! s / Shift-S, click a header — sort the tasks by the next column or that one, or flip the order
+//! Drag a header line — resize the column before it
 //! Mouse drag        — move the divider between the projects and the tasks
 //! Ctrl-P            — the command palette: tasks, projects to show, keys, quit
 //! n                 — new task (outside a text field)
@@ -248,6 +249,8 @@ struct Tracker {
     /// The tree's selection: a group or a project.
     scope: Signal<Option<String>>,
     sort: Signal<Option<Sort>>,
+    /// The task table's column widths, kept here so a drag outlives switching tabs.
+    widths: Signal<Vec<u16>>,
     /// Indices into `tasks` of the ones in scope, in table order.
     visible: Derived<Vec<usize>>,
     /// Tasks in scope that are done, and all of them.
@@ -313,6 +316,7 @@ impl Tracker {
             expanded: state(HashSet::from([slug(GROUPS[0].0)])),
             scope,
             sort,
+            widths: state(Vec::new()),
             visible,
             progress,
             row: state(0),
@@ -689,6 +693,7 @@ fn tasks_pane(app: Tracker) -> View {
                     selected: app.row,
                     marked: Some(app.marked),
                     sort: Some(app.sort),
+                    widths: Some(app.widths),
                     on_activate: move |row: usize| app.open(row),
                     style: grow(),
                 },
@@ -1138,6 +1143,23 @@ mod tests {
         h.click_text("Title");
         h.type_text("x");
         assert!(h.find_text(error).is_none());
+    }
+
+    #[test]
+    fn a_resized_column_stays_resized_across_a_tab_switch() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let (title, y) = h.find_text("Title").unwrap();
+        // The line before the title ends the ID column.
+        h.drag((title - 2, y), &[(title + 2, y)]);
+        assert_eq!(h.find_text("Title"), Some((title + 4, y)));
+
+        h.click_text("Details");
+        assert!(h.find_text("Title").is_none());
+        h.click_text("Tasks");
+        assert_eq!(h.find_text("Title"), Some((title + 4, y)));
     }
 
     #[test]
