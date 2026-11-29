@@ -498,9 +498,8 @@ fn body() -> Style {
 }
 
 fn pane() -> Style {
-    let mut style = Style::new();
+    let mut style = grow();
     style.flex_direction(FlexDirection::Column);
-    style.flex_grow(1.0);
     style.padding(EdgeInsets::new(1, 1, 0, 1));
     style.gap(FlexGap::new(1, 0));
     style
@@ -532,9 +531,12 @@ fn bold() -> Style {
     style
 }
 
+/// Grows into the space its column has left, and no further. A column item otherwise floors at
+/// its content, and the task table would be as tall as every task it holds.
 fn grow() -> Style {
     let mut style = Style::new();
     style.flex_grow(1.0);
+    style.min_height(Length::Cells(0));
     style
 }
 
@@ -1160,6 +1162,20 @@ mod tests {
         assert!(h.find_text("Title").is_none());
         h.click_text("Tasks");
         assert_eq!(h.find_text("Title"), Some((title + 4, y)));
+    }
+
+    #[test]
+    fn the_task_table_fits_the_screen_and_scrolls() {
+        let mut h = Harness::new(120, 30, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        assert!(h.row(29).contains("done"), "{:?}", h.row(29));
+        assert!(h.find_text("T-1 ").is_some());
+        h.click_text("T-1 ");
+        h.press(KeyCode::End);
+        assert!(h.find_text("T-1 ").is_none(), "{}", h.screen());
+        assert!(h.row(29).contains("done"), "{:?}", h.row(29));
     }
 
     #[test]
