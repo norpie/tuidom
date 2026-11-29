@@ -2,7 +2,7 @@
 mod tests;
 
 use tuidom::event::KeyCode;
-use tuidom::style::{Color, Style};
+use tuidom::style::{Color, EdgeInsets, Style};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
 use crate::calendar::{Calendar, CalendarProps};
@@ -91,6 +91,7 @@ pub fn DatePicker(
                     Popover {
                         placement: trigger.node().map_or_else(PopoverPlacement::default, PopoverPlacement::Below),
                         on_dismiss: move |_| open.set(false),
+                        style: surface(),
                         Calendar {
                             selected: shown,
                             on_pick: move |date: Date| {
@@ -118,6 +119,12 @@ pub fn DatePicker(
         Style::new(),
         field,
     )
+}
+
+fn surface() -> Style {
+    let mut style = Style::new();
+    style.padding(EdgeInsets::symmetric(1, 0));
+    style
 }
 
 fn muted() -> Style {
