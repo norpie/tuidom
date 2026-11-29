@@ -675,7 +675,10 @@ all fit, the key is left to focus navigation, as Up is on the first row.
 highlighter returns a line's tokens as spans in colors of its choosing, and plain code a single
 `Span::plain`. Colors from the palette, such as `--primary` for keywords, follow the theme. The
 gutter cannot be selected, so copied code leaves the numbers behind. Lines are not wrapped, as
-in a log, and the keys scroll it as they scroll a log.
+in a log, and the keys scroll it as they scroll a log. Left and Right, or a sideways wheel,
+scroll the code sideways while the gutter stays put. They go as far as the widest line in view
+needs, so the limit is worked out from the lines on screen rather than from every line, which
+would mean calling `line` for all of them; the shift stays when shorter lines scroll into view.
 
 `MarkdownView` lays out a Markdown `source`, parsed with pulldown-cmark behind the crate's
 `markdown` feature, which is on by default. Headings, paragraphs that wrap with their emphasis
