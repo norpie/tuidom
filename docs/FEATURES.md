@@ -345,7 +345,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 
 - [x] Crossterm as primary backend (possibly backend-agnostic later if easy)
 - [x] Virtual screen buffer — full cell-by-cell diff each frame
-- [x] Terminal text attributes: bold, italic, underline (sticky SGR state, emitted as transitions)
+- [x] Terminal text attributes: bold, italic, underline, strikethrough, dim (sticky SGR state,
+      emitted as transitions)
 - [x] Spans: a Text node's content set as pieces in styles of their own, colors evaluated at
       the node when painted; a restyle of the same text repaints without a relayout
 - [x] Soft wrap with `text_wrap: Wrap` on Text and multiline Input, measured, painted,

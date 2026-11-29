@@ -680,9 +680,8 @@ in a log, and the keys scroll it as they scroll a log.
 `MarkdownView` lays out a Markdown `source`, parsed with pulldown-cmark behind the crate's
 `markdown` feature, which is on by default. Headings, paragraphs that wrap with their emphasis
 and links styled as spans, code blocks, quotes, lists with their numbers and task boxes, rules and
-tables each get a layout of their own, in a scrolling area. A terminal has no strikethrough, so
-struck text is muted instead. The whole document is laid out, which suits a page of notes or a
-README rather than a book.
+tables each get a layout of their own, in a scrolling area, and struck text is struck through.
+The whole document is laid out, which suits a page of notes or a README rather than a book.
 
 `LogView` shows `count` lines, each `line(i)`, one row apiece, with nothing selected. It keeps
 the newest line in view through the engine's

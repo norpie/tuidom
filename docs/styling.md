@@ -315,9 +315,9 @@ into arbitrary content rather than requiring you to know what is behind it.
 
 ## Text attributes
 
-`bold`, `italic`, and `underline` are three independent boolean properties on `Style`.
-They are separate here because they merge separately — a focus style can add bold without
-disturbing italic.
+`bold`, `italic`, `underline`, `strikethrough` and `dim` are independent boolean properties
+on `Style`. They are separate here because they merge separately — a focus style can add bold
+without disturbing italic.
 
 ```rust
 let mut heading = Style::new();
@@ -326,6 +326,12 @@ heading.bold(true);
 
 They are emitted as sticky SGR state and only written when they change between cells, so
 a long run of bold text costs one escape sequence rather than one per character.
+
+Bold and dim share one escape to end them, so ending either ends both and the engine sets the
+other again. Text that is both is drawn by most terminals as one or the other, or neither: they
+are opposite intensities, not separate effects. `dim` suits text that should recede without a
+color of its own; a muted color from the palette does the same while staying readable on any
+background, which is why the components use that instead.
 
 ## Text in several styles
 
