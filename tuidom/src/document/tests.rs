@@ -10836,6 +10836,60 @@ fn a_drag_over_a_soft_break_selects_and_copies_without_a_newline() {
 }
 
 #[test]
+fn text_offset_at_finds_the_glyph_on_a_wrapped_row() {
+    let (runtime, text) = wrapped_text("the quick brown fox");
+    let doc = runtime.document();
+    let at = |x, y| {
+        doc.text_offset_at(x, y)
+            .map(|point| (point.node, point.offset))
+    };
+    assert_eq!(at(4, 0), Some((text, 4)));
+    assert_eq!(at(0, 1), Some((text, 10)));
+    assert_eq!(at(8, 1), Some((text, 18)));
+    assert_eq!(at(9, 1), None, "past the row's last glyph");
+    assert_eq!(at(0, 2), None, "below the text");
+
+    let (runtime, text) = wrapped_text("the quick a");
+    let doc = runtime.document();
+    assert_eq!(doc.text_offset_at(0, 1).map(|point| point.node), Some(text));
+    assert_eq!(
+        doc.text_offset_at(3, 1),
+        None,
+        "inside the node, past the short row"
+    );
+}
+
+#[test]
+fn text_offset_at_answers_on_both_cells_of_a_wide_glyph() {
+    let (runtime, text) = wrapped_text("a世b");
+    let doc = runtime.document();
+    let at = |x| {
+        doc.text_offset_at(x, 0)
+            .map(|point| (point.node, point.offset))
+    };
+    assert_eq!(at(1), Some((text, 1)));
+    assert_eq!(at(2), Some((text, 1)));
+    assert_eq!(at(3), Some((text, 4)));
+}
+
+#[test]
+fn text_offset_at_misses_text_another_node_covers() {
+    let (mut runtime, _) = wrapped_text("the quick brown fox");
+    let doc = runtime.document().clone();
+    let cover = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.position(Position::Absolute { x: 0, y: 0 });
+    style.width(Length::Cells(3));
+    style.height(Length::Cells(1));
+    style.background(Color::blue());
+    doc.set_style(cover, &style).unwrap();
+    doc.append_child(doc.root(), cover).unwrap();
+    runtime.render().unwrap();
+    assert_eq!(doc.text_offset_at(1, 0), None);
+    assert!(doc.text_offset_at(4, 0).is_some());
+}
+
+#[test]
 fn a_drag_past_a_wrapped_rows_end_selects_to_that_end() {
     // "one two " over "three four".
     let (mut runtime, _) = wrapped_text("one two three four");

@@ -122,23 +122,29 @@ impl Document {
         else {
             return false;
         };
+        glyph_at(&entry, content, x, y).is_some_and(|offset| range.contains(&offset))
+    }
 
-        let rect = entry.layout.content_rect(&entry.resolved);
-        if x >= rect.x.saturating_add(i32::from(rect.width)) {
-            return false;
+    /// The Text node and byte offset of the glyph drawn at `(x, y)`, for acting on a click in
+    /// part of a text, such as a link in a span.
+    ///
+    /// Only a glyph of the topmost node drawn at the cell counts, as for
+    /// [`selection_contains`](Self::selection_contains): a cell past the end of a line, or
+    /// covered by another node, has no offset. A wide glyph answers on both its cells. The
+    /// offset is the glyph's first byte, and it holds for the content as last laid out.
+    pub fn text_offset_at(&self, x: i32, y: i32) -> Option<SelectionPoint> {
+        let entry = entry_at(self, x, y)?;
+        let NodeKindView::Text { content, .. } = &entry.kind else {
+            return None;
+        };
+        if entry.scrollbar.is_some() {
+            return None;
         }
-        let Ok(row) = usize::try_from(y - rect.y) else {
-            return false;
-        };
-        let wrap = entry.resolved.wrap_width(rect.width);
-        let Some(row) = rows(lines(content), wrap)
-            .take(usize::from(rect.height))
-            .nth(row)
-        else {
-            return false;
-        };
-        let hit = VisualLine::new(row.text).offset_at(x - rect.x);
-        hit.distance == 0 && range.contains(&(row.start + hit.offset))
+        let offset = glyph_at(&entry, content, x, y)?;
+        Some(SelectionPoint {
+            node: entry.id,
+            offset,
+        })
     }
 
     /// The selected text in reading order, or `None` when nothing is selected.
@@ -771,6 +777,21 @@ pub(crate) fn value_to_display_offset(value: &str, display: &str, offset: usize)
 
 /// The best character position this text node offers for a pointer cell, with its
 /// `(row, column)` cell distance. A direct glyph hit has distance `(0, 0)`.
+/// The byte offset of the glyph `entry` draws at `(x, y)`, if it draws one there.
+fn glyph_at(entry: &PaintEntry, content: &str, x: i32, y: i32) -> Option<usize> {
+    let rect = entry.layout.content_rect(&entry.resolved);
+    if x >= rect.x.saturating_add(i32::from(rect.width)) {
+        return None;
+    }
+    let row = usize::try_from(y - rect.y).ok()?;
+    let wrap = entry.resolved.wrap_width(rect.width);
+    let row = rows(lines(content), wrap)
+        .take(usize::from(rect.height))
+        .nth(row)?;
+    let hit = VisualLine::new(row.text).offset_at(x - rect.x);
+    (hit.distance == 0).then_some(row.start + hit.offset)
+}
+
 fn text_candidate(
     entry: &PaintEntry,
     content: &str,
