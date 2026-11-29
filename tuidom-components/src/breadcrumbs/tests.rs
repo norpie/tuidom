@@ -1,0 +1,71 @@
+use tuidom::event::KeyCode;
+use tuidom_ui::testing::Harness;
+use tuidom_ui::{Signal, state, view};
+
+use super::*;
+use crate::theme::{Theme, install_theme};
+
+fn items() -> Vec<String> {
+    ["home", "src", "view"].map(String::from).to_vec()
+}
+
+/// Breadcrumbs after a focusable box, recording each selection.
+fn harness(selected: Signal<Vec<usize>>) -> Harness {
+    Harness::new(30, 1, move || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                box { test_id: "before", focusable: true, text("x ") },
+                Breadcrumbs {
+                    items: items(),
+                    on_select: move |i: usize| selected.update(|s| s.push(i)),
+                },
+            }
+        }
+    })
+}
+
+fn focused_text(h: &mut Harness) -> Option<String> {
+    let doc = h.document();
+    let node = doc.focused()?;
+    let child = doc.get_node(node)?.children.first().copied()?;
+    match doc.get_node(child)?.kind {
+        tuidom::NodeKindView::Text { content } => Some(content.to_string()),
+        _ => None,
+    }
+}
+
+#[test]
+fn parts_are_joined_by_separators() {
+    let mut h = harness(state(Vec::new()));
+    assert_eq!(h.row(0), "x home › src › view");
+}
+
+#[test]
+fn a_click_on_a_link_selects_it_and_the_last_part_is_not_a_link() {
+    let selected = state(Vec::new());
+    let mut h = harness(selected);
+    h.click_text("home");
+    h.click_text("view");
+    assert_eq!(selected.get(), vec![0]);
+}
+
+#[test]
+fn tab_lands_on_the_last_link_and_arrows_move_along_the_links() {
+    let selected = state(Vec::new());
+    let mut h = harness(selected);
+    let before = h.find_attr("test_id", "before").unwrap();
+    h.focus(before);
+    h.press(KeyCode::Tab);
+    assert_eq!(focused_text(&mut h).as_deref(), Some("src"));
+
+    h.press(KeyCode::Left);
+    assert_eq!(focused_text(&mut h).as_deref(), Some("home"));
+    h.press(KeyCode::Enter);
+    assert_eq!(selected.get(), vec![0]);
+
+    // Right stops at the last link rather than reaching the current part.
+    h.press(KeyCode::Right);
+    h.press(KeyCode::Right);
+    assert_eq!(focused_text(&mut h).as_deref(), Some("src"));
+}

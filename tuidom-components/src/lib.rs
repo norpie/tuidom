@@ -5,6 +5,7 @@
 #![warn(missing_docs)]
 
 mod badge;
+mod breadcrumbs;
 mod button;
 mod checkbox;
 mod choice;
@@ -50,6 +51,7 @@ mod tooltip;
 mod tree;
 
 pub use badge::{Badge, BadgeProps};
+pub use breadcrumbs::{Breadcrumbs, BreadcrumbsProps};
 pub use button::{Button, ButtonProps, ButtonVariant};
 pub use checkbox::{Checkbox, CheckboxProps};
 pub use combobox::{Combobox, ComboboxProps};
