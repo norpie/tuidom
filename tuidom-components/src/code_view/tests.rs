@@ -80,9 +80,13 @@ fn each_span_is_drawn_in_its_own_style() {
 fn a_line_redraws_when_what_it_read_changes() {
     let lines = numbered(3);
     let mut h = harness(lines, false);
+    h.row(0);
+    let before = h.document().node_at(0, 2).unwrap();
     lines.update(|lines| lines[1] = "let x = 1;".to_string());
     assert_eq!(row(&mut h, 2), "let x = 1;");
     assert!(!h.cell(0, 2).unwrap().bold);
+    // Patched in place, so a selection or anything else held on the node survives.
+    assert_eq!(h.document().node_at(0, 2), Some(before));
 }
 
 #[test]
