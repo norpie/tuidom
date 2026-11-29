@@ -1128,6 +1128,8 @@ fn text_section() -> View {
                         Label { text: "Bold".to_string(), style: styled(|s| s.bold(true)) },
                         Label { text: "Italic".to_string(), style: styled(|s| s.italic(true)) },
                         Label { text: "Underlined".to_string(), style: styled(|s| s.underline(true)) },
+                        Label { text: "Struck".to_string(), style: styled(|s| s.strikethrough(true)) },
+                        Label { text: "Dim".to_string(), style: styled(|s| s.dim(true)) },
                     },
                 },
             },
