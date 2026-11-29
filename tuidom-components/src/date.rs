@@ -17,6 +17,17 @@ pub struct Date {
     day: u8,
 }
 
+/// 1970-01-01, the day the date arithmetic counts from.
+impl Default for Date {
+    fn default() -> Date {
+        Date {
+            year: 1970,
+            month: 1,
+            day: 1,
+        }
+    }
+}
+
 /// A day of the week.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Weekday {
