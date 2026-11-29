@@ -685,7 +685,11 @@ would mean calling `line` for all of them; the shift stays when shorter lines sc
 and links styled as spans, code blocks, quotes, lists with their numbers and task boxes, rules and
 tables each get a layout of their own, in a scrolling area, and struck text is struck through. A
 click on a link calls `on_link` with its destination as written, leaving the app to open it, load
-another document, or ignore it; links are not reachable from the keyboard.
+another document, or ignore it. From the keyboard, the view is one tab stop with its links after
+it: once it is focused, Tab moves through them in order, marking the current one with the theme's
+focus mark and scrolling it into view, Enter follows it, and Tab past the last moves focus on. The
+links are not focusable nodes, since a link is a span inside a paragraph's one Text node, so the
+view keeps track of which one the keyboard is on and forgets it when focus leaves.
 The whole document is laid out, which suits a page of notes or a README rather than a book.
 
 `LogView` shows `count` lines, each `line(i)`, one row apiece, with nothing selected. It keeps

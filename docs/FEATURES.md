@@ -690,6 +690,7 @@ What stays true here regardless of the macro:
       sideways under a fixed gutter
 - [x] `MarkdownView` behind the default `markdown` feature: headings, wrapped paragraphs with
       inline marks, code blocks, quotes, nested and task lists, rules and tables
+  - [x] Links reported by `on_link` when clicked, or followed with Enter after Tab reaches them
 - [x] `LogView`, virtualized lines that follow the newest one until scrolled up, with a count of
       lines added since
 - [x] Showcase and tracker examples
