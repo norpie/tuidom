@@ -287,6 +287,13 @@ bar with the selected one filled and moves the selection with Left and Right, as
 does. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
 `disabled`.
 
+`NumberInput` binds an `f64` too, as a text field. Up and Down add or take `step`, and typed
+text is read on Enter or when the field loses focus: a number outside `min` and `max` is clamped
+into them, and anything that is not a number goes back to the last value. Reading it only then
+lets a user type through text that is not yet a number, such as `-` or `1.`, without it being
+thrown away. The value is shown with as many decimals as `step` has, which hides the drift of
+adding 0.1 repeatedly.
+
 `Combobox` is a select whose options are filtered by typing. It binds an `Option<usize>`, `None`
 until something is picked, and shows `placeholder` until then. Its list opens with a filter input
 at the top, and typing a character into the closed field opens it with that character already
@@ -341,7 +348,13 @@ view! {
 
 `Modal` centers a panel over a dimmed, inert screen while its `open` signal is true. Escape or
 a press outside closes it unless `dismissible` is false, and calls `on_dismiss`. Setting `open` to
-false from code does not, so `on_dismiss` tells a dismissal apart from the app closing it.
+false from code does not, so `on_dismiss` tells a dismissal apart from the app closing it. A
+modal is never larger than the screen: content that can shrink, such as a `Scrollable` given
+`min_height(0)` in a panel given the same, scrolls instead of pushing the panel's edges off.
+
+`Drawer` is a modal against an `edge` of the screen, `size` cells deep and the full length of
+the edge, and it behaves as a modal does in every other way. The two share their code, so a
+change to how a modal traps focus or closes reaches both.
 
 `ConfirmDialog` is a modal asking a yes-or-no question: a `title`, a `message` that wraps within
 50 cells, and a cancel and a confirm button. It calls `on_result` once each time it is answered,
@@ -359,6 +372,11 @@ ConfirmDialog {
     on_result: move |confirmed| if confirmed { delete() },
 }
 ```
+
+`Accordion` is a column of `sections`, each a title that opens the content under it, with the
+open indices in the `open` set the app binds. `content` builds a section's content by index when
+it opens, as a list's `render` builds a row, and a closed section's content is unmounted, as a
+tab's pane is when another tab is picked. `single` closes the others when one opens.
 
 `CommandPalette` is a modal holding a list of `MenuItem` commands filtered by typing, ranked as a
 combobox's are, with their hints. Picking one closes it and calls `on_select` with the command's
@@ -500,6 +518,11 @@ the component's `selected`.
 
 `StatusBar` is a bar in `--muted` with a `left` and a `right` slot, and `KeyHint` draws a key
 and what it does. The bar does not pin itself, so make it the last child of a full-height column.
+
+`KeyHelp` is a modal listing the keys an app takes, as titled groups of `(key, description)`
+pairs with each group's keys right-aligned. The groups sit side by side while they fit, wrap
+below each other when they do not, and scroll when even that is too tall. Binding the key that
+opens it, `?` in the showcase, is up to the app.
 
 ### Data
 

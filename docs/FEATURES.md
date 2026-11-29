@@ -654,13 +654,14 @@ What stays true here regardless of the macro:
   - [x] `--chart-1` to `--chart-5`, and `use_palette` for colors evaluated in code
 - [x] Every component takes a `style` merged over its own
 - [x] Primitives: `Button` (five variants), `Label`, `Divider`
-- [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`, `SegmentedControl`, `Select`, `Combobox`, `Slider`
+- [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`, `SegmentedControl`, `Select`, `Combobox`, `Slider`, `NumberInput`
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] Popup lists scroll past a row limit, eight in a select or combobox
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`
   - [x] `TextArea` wraps its lines unless `wrap: false`
   - [x] `TextArea` scrolls with the wheel and shows a bar in a column kept for it
-- [x] Containers: `Panel`, `Split`, `Tabs`, `Modal`, `ConfirmDialog`, `CommandPalette`, `Scrollable`
+- [x] Containers: `Panel`, `Split`, `Tabs`, `Accordion`, `Modal`, `Drawer`, `ConfirmDialog`, `CommandPalette`, `KeyHelp`, `Scrollable`
+  - [x] A modal never grows past the screen, so content that can shrink scrolls inside it
 - [x] Feedback: `Spinner`, `ProgressBar`, `Badge`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items and separators; `MenuBar`; `ContextMenu`;
       `StatusBar` and `KeyHint`; `Breadcrumbs`; `Pagination`
