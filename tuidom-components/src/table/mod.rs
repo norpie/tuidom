@@ -17,23 +17,42 @@ use crate::marking::{GUTTER, Marking, gutter, gutter_style};
 use crate::popup_list::padded;
 use crate::theme::{Shape, use_shape};
 
-/// One column of a [`Table`]: the `title` in its header and its `width` in cells.
+/// One column of a [`Table`]: the `title` in its header, its `width` in cells, and whether the
+/// table can be sorted by it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Column {
     /// The text in the column's header.
     pub title: String,
     /// How many cells the column takes. Text wider than that is cut short with `…`.
     pub width: u16,
+    /// Whether a click on the title or the sort keys can sort the table by this column.
+    pub sortable: bool,
 }
 
 impl Column {
-    /// A column titled `title`, `width` cells wide.
+    /// A column titled `title`, `width` cells wide, that the table cannot be sorted by.
     pub fn new(title: impl Into<String>, width: u16) -> Self {
         Column {
             title: title.into(),
             width,
+            sortable: false,
         }
     }
+
+    /// Lets the table be sorted by this column.
+    pub fn sortable(mut self) -> Self {
+        self.sortable = true;
+        self
+    }
+}
+
+/// Which column a [`Table`] is sorted by, and in which direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Sort {
+    /// The sorted column's index in the table's columns.
+    pub column: usize,
+    /// Largest first, rather than smallest.
+    pub descending: bool,
 }
 
 /// A scrolling table of `count` rows under a header naming its `columns`, with one row
@@ -48,6 +67,13 @@ impl Column {
 /// Given `marked`, rows are marked as a list's are, the marks drawn in a column before the first,
 /// which scrolls sideways with the rest.
 ///
+/// Given `sort`, the sorted column's title ends in `▲`, or `▼` while descending. A click on a
+/// sortable column's title sorts by it, smallest first, or flips the direction when it is already
+/// the sorted column. While focused, `s` moves the sort to the next sortable column, wrapping
+/// around, and Shift-`s` flips its direction. The table only shows and changes the sort: `cell`
+/// and `count` give the rows in the sorted order, and since `selected` and `marked` are row
+/// indices, keeping them on the same rows across a new order is the app's to do.
+///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
 pub fn Table(
@@ -57,6 +83,7 @@ pub fn Table(
     selected: Signal<usize>,
     #[prop(default)] on_activate: Callback<usize>,
     #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
+    #[prop(default)] sort: Option<Signal<Option<Sort>>>,
     #[prop(default)] style: Style,
 ) -> View {
     let shape = use_shape();
@@ -81,6 +108,24 @@ pub fn Table(
                 .map(|c| c.title.clone())
                 .unwrap_or_default()
         })
+    };
+    let sorted = move |column: usize| {
+        sort.get()
+            .and_then(|sort| sort.get())
+            .filter(|sort| sort.column == column)
+    };
+    // Whether the sort changed, so a key that cannot sort is left to bubble.
+    let resort = move |change: SortChange| {
+        let Some(sort) = sort.get() else {
+            return false;
+        };
+        match sorted_by(&columns.get(), sort.get(), change) {
+            Some(next) => {
+                sort.set(Some(next));
+                true
+            }
+            None => false,
+        }
     };
     let widths = derived(move || grid_widths(&columns.get(), marking.enabled()));
     let width = derived(move || widths.with(|widths| total_width(widths)));
@@ -196,6 +241,13 @@ pub fn Table(
                     }
                     return;
                 }
+                if let Some(change) = sort_key(ev.code, ev.modifiers) {
+                    if resort(change) {
+                        ev.prevent_default();
+                        ev.stop_propagation();
+                    }
+                    return;
+                }
                 let count = count.get();
                 if count == 0 {
                     return;
@@ -240,7 +292,13 @@ pub fn Table(
                         } else if marking.enabled() {
                             text(" ".repeat(usize::from(GUTTER)))
                         },
-                        text(fit(&title_of(c), width_of(c))) { style: title() },
+                        box {
+                            on_click: move |_| {
+                                resort(SortChange::By(c));
+                                frame_ref.focus();
+                            },
+                            text(heading(&title_of(c), width_of(c), sorted(c))) { style: title() },
+                        },
                     },
                 },
             },
@@ -250,6 +308,70 @@ pub fn Table(
 }
 
 const SEPARATOR_WIDTH: u16 = 3;
+
+#[derive(Clone, Copy)]
+enum SortChange {
+    /// By this column, or the other way round if already sorted by it.
+    By(usize),
+    /// By the next sortable column, wrapping around.
+    Next,
+    /// The other way round.
+    Flip,
+}
+
+fn sort_key(code: KeyCode, modifiers: KeyModifiers) -> Option<SortChange> {
+    if modifiers.contains(KeyModifiers::CONTROL) || modifiers.contains(KeyModifiers::ALT) {
+        return None;
+    }
+    match code {
+        KeyCode::Char('s') => Some(SortChange::Next),
+        KeyCode::Char('S') => Some(SortChange::Flip),
+        _ => None,
+    }
+}
+
+/// The sort after `change`, or `None` when it changes nothing.
+fn sorted_by(columns: &[Column], current: Option<Sort>, change: SortChange) -> Option<Sort> {
+    let ascending = |column| Sort {
+        column,
+        descending: false,
+    };
+    let flipped = |sort: Sort| Sort {
+        descending: !sort.descending,
+        ..sort
+    };
+    match change {
+        SortChange::By(column) if !columns.get(column)?.sortable => None,
+        SortChange::By(column) => Some(match current {
+            Some(sort) if sort.column == column => flipped(sort),
+            _ => ascending(column),
+        }),
+        SortChange::Next => {
+            let after = current.map_or(0, |sort| sort.column + 1);
+            let next = (after..columns.len())
+                .chain(0..after)
+                .find(|&c| columns[c].sortable)?;
+            Some(ascending(next))
+        }
+        SortChange::Flip => current.map(flipped),
+    }
+}
+
+/// A column's title in exactly `width` columns, ending in the sort's arrow while it is sorted
+/// by, the title cut shorter to make room.
+fn heading(title: &str, width: u16, sort: Option<Sort>) -> String {
+    let Some(sort) = sort.filter(|_| width >= 2) else {
+        return fit(title, width);
+    };
+    let arrow = if sort.descending { "▼" } else { "▲" };
+    let room = width - 2;
+    let title = if title.width() <= usize::from(room) {
+        title.to_string()
+    } else {
+        fit(title, room)
+    };
+    padded(&format!("{title} {arrow}"), usize::from(width))
+}
 
 /// Each column's width in the grid: its own, plus the separator before it after the first, or
 /// the mark column before the first.

@@ -373,3 +373,153 @@ fn the_mark_column_scrolls_sideways_with_the_first() {
     assert!(h.row(0).starts_with("  Name"), "{:?}", h.row(0));
     assert!(h.row(2).starts_with("✓ file_0"), "{:?}", h.row(2));
 }
+
+fn sortable_columns() -> Vec<Column> {
+    vec![
+        Column::new("Name", 8).sortable(),
+        Column::new("Size", 6).sortable(),
+        Column::new("Kind", 6),
+    ]
+}
+
+/// A 50-row table `width` cells wide, sorted into `sort`, under a box recording the keys that
+/// reach it.
+fn sorting(width: u16, sort: Signal<Option<Sort>>, keys: Signal<Vec<KeyCode>>) -> Harness {
+    Harness::new(width, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(width));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                on_key_press: move |ev| keys.update(|k| k.push(ev.code)),
+                Table {
+                    columns: sortable_columns(),
+                    count: 50,
+                    cell: move |(row, column): (usize, usize)| format!("{row}:{column}"),
+                    selected: state(0),
+                    sort: Some(sort),
+                    style: style.clone(),
+                },
+            }
+        }
+    })
+}
+
+#[test]
+fn the_sorted_column_ends_in_an_arrow_for_its_direction() {
+    let sort = state(Some(Sort {
+        column: 1,
+        descending: false,
+    }));
+    let mut h = sorting(27, sort, state(Vec::new()));
+    assert_eq!(h.row(0).trim_end(), "Name     │ Size ▲ │ Kind");
+    sort.set(Some(Sort {
+        column: 1,
+        descending: true,
+    }));
+    assert_eq!(h.row(0).trim_end(), "Name     │ Size ▼ │ Kind");
+    sort.set(None);
+    assert_eq!(h.row(0).trim_end(), "Name     │ Size   │ Kind");
+}
+
+#[test]
+fn a_title_is_cut_shorter_to_make_room_for_the_arrow() {
+    let ascending = Some(Sort::default());
+    assert_eq!(heading("Name", 8, ascending), "Name ▲  ");
+    assert_eq!(heading("Filename", 8, ascending), "Filen… ▲");
+    assert_eq!(heading("Filename", 8, None), "Filename");
+    assert_eq!(heading("Name", 1, ascending), "…");
+}
+
+#[test]
+fn a_click_on_a_sortable_title_sorts_by_it_then_flips_it() {
+    let sort = state(None);
+    let mut h = sorting(27, sort, state(Vec::new()));
+    h.click_text("Size");
+    assert_eq!(
+        sort.get(),
+        Some(Sort {
+            column: 1,
+            descending: false
+        })
+    );
+    assert_eq!(h.document().focused(), Some(table(&mut h)));
+    h.click_text("Size");
+    assert_eq!(
+        sort.get(),
+        Some(Sort {
+            column: 1,
+            descending: true
+        })
+    );
+    h.click_text("Kind");
+    assert_eq!(
+        sort.get(),
+        Some(Sort {
+            column: 1,
+            descending: true
+        })
+    );
+    h.click_text("Name");
+    assert_eq!(sort.get(), Some(Sort::default()));
+}
+
+#[test]
+fn s_moves_the_sort_through_the_sortable_columns_and_shift_s_flips_it() {
+    let (sort, keys) = (state(None), state(Vec::new()));
+    let mut h = sorting(27, sort, keys);
+    let table = table(&mut h);
+    h.focus(table);
+    h.press(KeyCode::Char('S'));
+    assert_eq!(sort.get(), None);
+    assert_eq!(keys.get(), vec![KeyCode::Char('S')]);
+
+    h.press(KeyCode::Char('s'));
+    assert_eq!(sort.get(), Some(Sort::default()));
+    h.press(KeyCode::Char('s'));
+    assert_eq!(sort.get().map(|s| s.column), Some(1));
+    h.press(KeyCode::Char('s'));
+    assert_eq!(sort.get(), Some(Sort::default()));
+    h.press_with(KeyCode::Char('S'), KeyModifiers::SHIFT);
+    assert_eq!(
+        sort.get(),
+        Some(Sort {
+            column: 0,
+            descending: true
+        })
+    );
+    assert_eq!(keys.get(), vec![KeyCode::Char('S')]);
+}
+
+#[test]
+fn the_sort_keys_pass_on_without_a_sort() {
+    let keys = state(Vec::new());
+    let mut h = many(2, keys);
+    let table = table(&mut h);
+    h.focus(table);
+    h.press(KeyCode::Char('s'));
+    assert_eq!(keys.get(), vec![KeyCode::Char('s')]);
+}
+
+#[test]
+fn the_arrow_scrolls_sideways_in_line_with_the_rows() {
+    let sort = state(Some(Sort {
+        column: 1,
+        descending: false,
+    }));
+    let mut h = sorting(14, sort, state(Vec::new()));
+    let (table, body) = (table(&mut h), parts(&mut h).1);
+    h.focus(table);
+    h.press(KeyCode::Right);
+    assert_ne!(h.document().scroll_offset(body).x, 0);
+    let lines = |row: String| {
+        row.char_indices()
+            .filter(|(_, c)| *c == '│')
+            .map(|(i, _)| row[..i].chars().count())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(h.row(0)), lines(h.row(2)));
+    assert!(h.row(0).contains('▲'), "{:?}", h.row(0));
+}

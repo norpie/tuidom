@@ -69,7 +69,7 @@ pub use spinner::{Spinner, SpinnerProps};
 pub use split::{Split, SplitProps};
 pub use status_bar::{KeyHint, KeyHintProps, StatusBar, StatusBarProps};
 pub use switch::{Switch, SwitchProps};
-pub use table::{Column, Table, TableProps};
+pub use table::{Column, Sort, Table, TableProps};
 pub use tabs::{Tabs, TabsProps};
 pub use text_area::{TextArea, TextAreaProps};
 pub use text_input::{TextInput, TextInputProps};
