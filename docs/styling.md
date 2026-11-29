@@ -359,6 +359,12 @@ re-themed subtree, without the spans being set again; a canvas, whose cells hold
 has to be redrawn for the same change. Setting spans that differ only in style repaints without a
 relayout, since no style changes a glyph's width, and `set_text_content` sets plain text again.
 
+A span is not a node, so it takes no listeners of its own. To act on a click in one, such as a
+link, listen on the Text node or an ancestor and ask `doc.text_offset_at(ev.x, ev.y)` which node
+and byte offset the click landed on. The offset falls in exactly one span's text, joined in
+order, so finding the span is a matter of adding up their lengths. Only a glyph counts: a cell
+past the end of a row, or one another node covers, has no offset.
+
 ## Wrapping text
 
 A Text node or a multiline Input shows each line on one row unless `text_wrap` is `Wrap`:

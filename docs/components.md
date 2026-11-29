@@ -680,7 +680,9 @@ in a log, and the keys scroll it as they scroll a log.
 `MarkdownView` lays out a Markdown `source`, parsed with pulldown-cmark behind the crate's
 `markdown` feature, which is on by default. Headings, paragraphs that wrap with their emphasis
 and links styled as spans, code blocks, quotes, lists with their numbers and task boxes, rules and
-tables each get a layout of their own, in a scrolling area, and struck text is struck through.
+tables each get a layout of their own, in a scrolling area, and struck text is struck through. A
+click on a link calls `on_link` with its destination as written, leaving the app to open it, load
+another document, or ignore it; links are not reachable from the keyboard.
 The whole document is laid out, which suits a page of notes or a README rather than a book.
 
 `LogView` shows `count` lines, each `line(i)`, one row apiece, with nothing selected. It keeps
