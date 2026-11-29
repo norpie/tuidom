@@ -8,12 +8,14 @@
 //! Right press, Shift-F10 — open, finish or delete a task from its row; deleting asks first
 //! Space, Shift+arrows — mark tasks, which the row menu can mark done together
 //! Ctrl-A / Escape   — mark every task in view, or clear the marks
+//! s / Shift-S, click a header — sort the tasks by the next column or that one, or flip the order
 //! Mouse drag        — move the divider between the projects and the tasks
 //! Ctrl-P            — the command palette: tasks, projects to show, keys, quit
 //! n                 — new task (outside a text field)
 //! ?                 — the key list (outside a text field)
 //! q                 — quit (outside a text field)
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::iter;
 use tuidom::Document;
@@ -24,7 +26,7 @@ use tuidom_components::{
     CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu, ContextMenuProps, KeyHint,
     KeyHintProps, Label, LabelProps, LabelTone, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
     Modal, ModalProps, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup,
-    RadioGroupProps, Select, SelectProps, Side, Split, SplitProps, StatusBar, StatusBarProps,
+    RadioGroupProps, Select, SelectProps, Side, Sort, Split, SplitProps, StatusBar, StatusBarProps,
     Table, TableProps, Tabs, TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster,
     ToasterHandle, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
     install_theme, use_toaster,
@@ -157,13 +159,24 @@ fn options(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }
 
+/// Two tasks in the order of the table's `column`.
+fn compare(a: &Task, b: &Task, column: usize) -> Ordering {
+    match column {
+        0 => a.id.cmp(&b.id),
+        1 => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+        2 => a.status.cmp(&b.status),
+        3 => a.priority.cmp(&b.priority),
+        _ => PEOPLE[a.assignee].cmp(PEOPLE[b.assignee]),
+    }
+}
+
 fn task_columns() -> Vec<Column> {
     vec![
-        Column::new("ID", 6),
-        Column::new("Title", 34),
-        Column::new("Status", 11),
-        Column::new("Priority", 8),
-        Column::new("Assignee", 8),
+        Column::new("ID", 6).sortable(),
+        Column::new("Title", 34).sortable(),
+        Column::new("Status", 11).sortable(),
+        Column::new("Priority", 10).sortable(),
+        Column::new("Assignee", 10).sortable(),
     ]
 }
 
@@ -234,6 +247,7 @@ struct Tracker {
     expanded: Signal<HashSet<String>>,
     /// The tree's selection: a group or a project.
     scope: Signal<Option<String>>,
+    sort: Signal<Option<Sort>>,
     /// Indices into `tasks` of the ones in scope, in table order.
     visible: Derived<Vec<usize>>,
     /// Tasks in scope that are done, and all of them.
@@ -259,15 +273,28 @@ impl Tracker {
     fn new(toaster: Option<ToasterHandle>) -> Self {
         let tasks = state(seed());
         let scope = state(Some(slug(GROUPS[0].0)));
+        let sort: Signal<Option<Sort>> = state(None);
         let visible: Derived<Vec<usize>> = derived(move || {
             let scope = scope.get();
+            let sort = sort.get();
             tasks.with(|tasks| {
-                tasks
+                let mut visible: Vec<usize> = tasks
                     .iter()
                     .enumerate()
                     .filter(|(_, task)| in_scope(task, scope.as_deref()))
                     .map(|(i, _)| i)
-                    .collect()
+                    .collect();
+                if let Some(sort) = sort {
+                    visible.sort_by(|&a, &b| {
+                        let order = compare(&tasks[a], &tasks[b], sort.column);
+                        if sort.descending {
+                            order.reverse()
+                        } else {
+                            order
+                        }
+                    });
+                }
+                visible
             })
         });
         let progress = derived(move || {
@@ -285,6 +312,7 @@ impl Tracker {
             next_id: state(TASKS + 1),
             expanded: state(HashSet::from([slug(GROUPS[0].0)])),
             scope,
+            sort,
             visible,
             progress,
             row: state(0),
@@ -660,6 +688,7 @@ fn tasks_pane(app: Tracker) -> View {
                     cell: move |(row, column): (usize, usize)| app.cell(row, column),
                     selected: app.row,
                     marked: Some(app.marked),
+                    sort: Some(app.sort),
                     on_activate: move |row: usize| app.open(row),
                     style: grow(),
                 },
@@ -755,6 +784,7 @@ fn help_modal(app: Tracker) -> View {
         "Left / Right      collapse or expand a group, or switch tabs",
         "Enter             open the highlighted task",
         "Right press       task actions, or Shift-F10",
+        "s / Shift-S       sort the tasks by the next column, or flip it",
         "n                 new task",
         "Ctrl-P            the command palette",
         "q                 quit",
@@ -832,6 +862,7 @@ fn Screen() -> View {
 
     effect(move || {
         app.scope.get();
+        app.sort.get();
         app.row.set(0);
     });
     // The marks are row indices, which mean other tasks once the rows change.
@@ -1015,6 +1046,44 @@ mod tests {
             assert!(h.row(y).contains("Done"), "{:?}", h.row(y));
         }
         assert!(!h.screen().contains('✓'));
+    }
+
+    /// The titles of the task rows on screen, top to bottom.
+    fn titles(h: &mut Harness) -> Vec<String> {
+        (0..40)
+            .map(|y| h.row(y))
+            .filter(|row| row.contains("T-"))
+            .map(|row| {
+                let fields: Vec<&str> = row.split('│').collect();
+                let id = fields.iter().position(|f| f.contains("T-")).unwrap();
+                fields[id + 1]
+                    .trim()
+                    .trim_end_matches(" (blocked)")
+                    .to_lowercase()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_click_on_a_header_sorts_the_tasks_by_it() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let unsorted = titles(&mut h);
+        let mut ascending = unsorted.clone();
+        ascending.sort();
+        assert_ne!(unsorted, ascending, "the seed starts out of order");
+
+        h.click_text("Title");
+        let shown = titles(&mut h);
+        assert!(shown.is_sorted(), "{shown:?}");
+        assert!(h.screen().contains("Title ▲"));
+
+        h.click_text("Title");
+        let shown = titles(&mut h);
+        assert!(shown.iter().rev().is_sorted(), "{shown:?}");
+        assert!(h.screen().contains("Title ▼"));
     }
 
     #[test]
