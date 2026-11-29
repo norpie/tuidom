@@ -53,6 +53,8 @@ pub struct ResolvedStyle {
     pub overflow_x: Overflow,
     /// Resolved vertical overflow behavior.
     pub overflow_y: Overflow,
+    /// Whether a vertical scroll offset at the end of its range follows the end as content grows.
+    pub scroll_follow_end: bool,
     /// Resolved scrollbar visibility.
     pub scrollbar_show: ScrollbarShow,
     /// Resolved hold time before a [`ScrollbarShow::WhenScrolling`] bar starts fading.
@@ -177,6 +179,7 @@ pub(crate) struct StyleDefaults {
     display: Display,
     overflow_x: Overflow,
     overflow_y: Overflow,
+    scroll_follow_end: bool,
     scrollbar_show: ScrollbarShow,
     scrollbar_hide_delay: Duration,
     scrollbar_fade_duration: Duration,
@@ -237,6 +240,7 @@ impl Default for StyleDefaults {
             display: Display::Flex,
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
+            scroll_follow_end: false,
             scrollbar_show: ScrollbarShow::Always,
             scrollbar_hide_delay: Duration::from_secs(1),
             scrollbar_fade_duration: Duration::from_millis(250),
@@ -329,6 +333,7 @@ impl StyleDefaults {
             display: self.display,
             overflow_x: self.overflow_x,
             overflow_y: self.overflow_y,
+            scroll_follow_end: self.scroll_follow_end,
             scrollbar_show: self.scrollbar_show,
             scrollbar_hide_delay: self.scrollbar_hide_delay,
             scrollbar_fade_duration: self.scrollbar_fade_duration,
@@ -501,6 +506,11 @@ impl ResolvedStyle {
                 &data.style.overflow_y,
                 parent.map(|p| &p.overflow_y),
                 &defaults.overflow_y,
+            ),
+            scroll_follow_end: resolve(
+                &data.style.scroll_follow_end,
+                parent.map(|p| &p.scroll_follow_end),
+                &defaults.scroll_follow_end,
             ),
             scrollbar_show: resolve(
                 &data.style.scrollbar_show,
@@ -794,6 +804,12 @@ impl ResolvedStyle {
             &style.overflow_y,
             parent.map(|p| &p.overflow_y),
             &defaults.overflow_y,
+        );
+        apply_override(
+            &mut self.scroll_follow_end,
+            &style.scroll_follow_end,
+            parent.map(|p| &p.scroll_follow_end),
+            &defaults.scroll_follow_end,
         );
         apply_override(
             &mut self.scrollbar_show,

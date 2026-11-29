@@ -4608,6 +4608,111 @@ fn a_frames_reclamp_is_queued_rather_than_dispatched() {
     assert_eq!(*calls.lock().unwrap(), 1);
 }
 
+/// A four-row scroll container that follows its end, holding `lines` one-row lines, laid out.
+fn following_column(lines: usize) -> (Document, NodeId) {
+    let doc = Document::new().unwrap();
+    let container = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_y(Overflow::Scroll);
+    style.scroll_follow_end(true);
+    doc.set_style(container, &style).unwrap();
+    doc.append_child(doc.root(), container).unwrap();
+    for _ in 0..lines {
+        add_line(&doc, container);
+    }
+    doc.compute_layout(10, 4).unwrap();
+    (doc, container)
+}
+
+fn add_line(doc: &Document, container: NodeId) {
+    let text = doc.create_text("line").unwrap();
+    doc.append_child(container, text).unwrap();
+}
+
+#[test]
+fn a_follower_stays_at_the_end_as_its_content_grows() {
+    let (doc, container) = following_column(2);
+    assert_eq!(doc.scroll_offset(container).y, 0);
+
+    // Content that first overflows moves the offset off zero.
+    for _ in 0..4 {
+        add_line(&doc, container);
+    }
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 2);
+
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 3);
+}
+
+#[test]
+fn a_follower_mounted_with_overflowing_content_starts_at_the_end() {
+    let (doc, container) = following_column(8);
+    assert_eq!(doc.scroll_offset(container).y, 4);
+}
+
+#[test]
+fn a_follower_scrolled_up_stays_put_until_scrolled_back_to_the_end() {
+    let (doc, container) = following_column(8);
+    doc.scroll_to(container, 0, 1).unwrap();
+
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 1);
+
+    doc.scroll_to(container, 0, 5).unwrap();
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 6);
+}
+
+#[test]
+fn a_hidden_follower_scrolled_up_is_still_scrolled_up_when_shown() {
+    let (doc, container) = following_column(8);
+    doc.scroll_to(container, 0, 1).unwrap();
+
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_y(Overflow::Scroll);
+    style.scroll_follow_end(true);
+    style.display(Display::None);
+    doc.set_style(container, &style).unwrap();
+    doc.compute_layout(10, 4).unwrap();
+
+    add_line(&doc, container);
+    style.display(Display::Flex);
+    doc.set_style(container, &style).unwrap();
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 1);
+}
+
+#[test]
+fn following_the_end_fires_on_scroll() {
+    let (doc, container) = following_column(8);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let events_for_handler = events.clone();
+    doc.on_scroll(container, move |event| {
+        events_for_handler.lock().unwrap().push(event.y);
+    })
+    .unwrap();
+
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(*events.lock().unwrap(), vec![5]);
+}
+
+#[test]
+fn a_container_that_does_not_follow_keeps_its_offset_as_content_grows() {
+    let (doc, container, _) = scrolling_column();
+    doc.scroll_to(container, 0, 4).unwrap();
+
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 4);
+}
+
 type SizeLog = Arc<Mutex<Vec<(u16, u16)>>>;
 
 /// A 6x3 box with a single border and one cell of padding on the left, under the root, plus

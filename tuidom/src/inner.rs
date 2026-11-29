@@ -300,6 +300,11 @@ pub(crate) struct DocumentInner {
     /// Current scroll offset per scroll container. Absent means `(0, 0)`.
     pub scroll_offsets: Mutex<NodeMap<ScrollOffset>>,
 
+    /// The vertical scroll range each `scroll_follow_end` container had at its last layout, so
+    /// the next layout can tell whether its offset was at the end. Kept while the container is
+    /// hidden, so showing it again does not mistake a scrolled-up offset for the end.
+    pub follow_ends: Mutex<NodeMap<u16>>,
+
     /// Last scroll activity per `WhenScrolling` container, for auto-hide timing.
     ///
     /// Recorded only for containers whose resolved `scrollbar_show` is

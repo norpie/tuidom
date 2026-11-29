@@ -87,6 +87,7 @@ pub(crate) const PROPS: &[Prop] = &[
     prop!(display, PropType::Enum("Display")),
     prop!(overflow_x, PropType::Enum("Overflow")),
     prop!(overflow_y, PropType::Enum("Overflow")),
+    prop!(scroll_follow_end, PropType::Bool),
     // The one shorthand the engine itself provides: `overflow` sets both axes, so its
     // `inherit` and `unset` forms have to reach both.
     prop!(overflow, PropType::Enum("Overflow"), states: [overflow_x, overflow_y]),

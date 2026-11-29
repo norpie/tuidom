@@ -460,6 +460,8 @@ pub struct Style {
     pub(crate) overflow_x: StyleValue<Overflow>,
     /// Vertical overflow behavior.
     pub(crate) overflow_y: StyleValue<Overflow>,
+    /// Whether a vertical scroll offset at the end of its range stays there as content grows.
+    pub(crate) scroll_follow_end: StyleValue<bool>,
     /// When this scroll container draws its scrollbars.
     pub(crate) scrollbar_show: StyleValue<ScrollbarShow>,
     /// How long a [`ScrollbarShow::WhenScrolling`] bar stays fully visible after activity.
@@ -556,6 +558,7 @@ impl Style {
             display: StyleValue::Unset,
             overflow_x: StyleValue::Unset,
             overflow_y: StyleValue::Unset,
+            scroll_follow_end: StyleValue::Unset,
             scrollbar_show: StyleValue::Unset,
             scrollbar_hide_delay: StyleValue::Unset,
             scrollbar_fade_duration: StyleValue::Unset,
@@ -933,6 +936,25 @@ impl Style {
     pub fn overflow(&mut self, value: Overflow) {
         self.overflow_x = StyleValue::Set(value);
         self.overflow_y = StyleValue::Set(value);
+    }
+
+    // -- Scroll Follow End ---------------------------------------------
+
+    /// Set whether a vertical scroll offset at the end of its range stays at the end when a
+    /// relayout grows the content, the way a log or chat pane follows new lines. Scrolling away
+    /// from the end stops the following, and scrolling back to it starts it again.
+    pub fn scroll_follow_end(&mut self, value: bool) {
+        self.scroll_follow_end = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit end following from the parent node.
+    pub fn inherit_scroll_follow_end(&mut self) {
+        self.scroll_follow_end = StyleValue::Inherit;
+    }
+
+    /// Reset end following to the document/default style.
+    pub fn unset_scroll_follow_end(&mut self) {
+        self.scroll_follow_end = StyleValue::Unset;
     }
 
     // -- Scrollbars -----------------------------------------------------
@@ -1482,6 +1504,7 @@ impl Style {
             display,
             overflow_x,
             overflow_y,
+            scroll_follow_end,
             scrollbar_show,
             scrollbar_hide_delay,
             scrollbar_fade_duration,
@@ -1533,6 +1556,7 @@ impl Style {
         layer(&mut self.display, display);
         layer(&mut self.overflow_x, overflow_x);
         layer(&mut self.overflow_y, overflow_y);
+        layer(&mut self.scroll_follow_end, scroll_follow_end);
         layer(&mut self.scrollbar_show, scrollbar_show);
         layer(&mut self.scrollbar_hide_delay, scrollbar_hide_delay);
         layer(&mut self.scrollbar_fade_duration, scrollbar_fade_duration);
@@ -1812,6 +1836,7 @@ mod tests {
             display: StyleValue::Inherit,
             overflow_x: StyleValue::Inherit,
             overflow_y: StyleValue::Inherit,
+            scroll_follow_end: StyleValue::Inherit,
             scrollbar_show: StyleValue::Inherit,
             scrollbar_hide_delay: StyleValue::Inherit,
             scrollbar_fade_duration: StyleValue::Inherit,

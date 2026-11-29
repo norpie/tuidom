@@ -16,7 +16,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::document::Document;
 use crate::document::input::input_scroll_range;
 use crate::error::{Result, TuidomError};
-use crate::id::NodeId;
+use crate::id::{NodeId, NodeMap};
 use crate::image::{ASSUMED_CELL_PIXELS, intrinsic_cells};
 use crate::lock;
 use crate::node::{LayoutRect, NodeKind, NodeLayout, ScrollOffset};
@@ -507,10 +507,11 @@ pub fn compute_layout(
             visible,
             tree,
             anchored,
+            followers,
             ids,
             layouts,
         } = &mut *scratch;
-        collect_visible_tree(doc, root, visible, tree, anchored, ids)?;
+        collect_visible_tree(doc, root, visible, tree, anchored, followers, ids)?;
         span.record("nodes", visible.len());
         let anchoring = Anchoring::collect(doc, anchored, visible)?;
 
@@ -527,17 +528,36 @@ pub fn compute_layout(
         // stale offset would keep a container scrolled past content that no longer exists.
         // A node absent from the snapshot (hidden subtree) keeps its offset untouched.
         let mut scroll_offsets = lock::mutex(&doc.inner.scroll_offsets);
+        let at_end = followers_at_end(doc, followers, &scroll_offsets, &layout_snapshot);
         let mut reclamped = Vec::new();
         for (id, offset) in scroll_offsets.iter_mut() {
             if let Some(layout) = layout_snapshot.get(id) {
                 let clamped = ScrollOffset {
                     x: offset.x.min(layout.max_scroll_x),
-                    y: offset.y.min(layout.max_scroll_y),
+                    y: if at_end.contains(id) {
+                        layout.max_scroll_y
+                    } else {
+                        offset.y.min(layout.max_scroll_y)
+                    },
                 };
                 if clamped != *offset {
                     *offset = clamped;
                     reclamped.push((*id, clamped));
                 }
+            }
+        }
+        // A follower at offset zero has no stored offset for the loop above to move.
+        for id in at_end {
+            if let Some(layout) = layout_snapshot.get(&id)
+                && layout.max_scroll_y > 0
+                && !scroll_offsets.contains_key(&id)
+            {
+                let followed = ScrollOffset {
+                    x: 0,
+                    y: layout.max_scroll_y,
+                };
+                scroll_offsets.insert(id, followed);
+                reclamped.push((id, followed));
             }
         }
 
@@ -554,6 +574,30 @@ pub fn compute_layout(
     Ok(reclamped)
 }
 
+/// The followers whose vertical offset was at the end of the range they had at their last
+/// layout, recording the range each has now for the next. A follower never laid out had no
+/// range, so its zero offset counts as at the end.
+fn followers_at_end(
+    doc: &Document,
+    followers: &[NodeId],
+    offsets: &NodeMap<ScrollOffset>,
+    snapshot: &NodeMap<NodeLayout>,
+) -> HashSet<NodeId> {
+    let mut ends = lock::mutex(&doc.inner.follow_ends);
+    let mut at_end = HashSet::new();
+    for id in followers {
+        let Some(layout) = snapshot.get(id) else {
+            continue;
+        };
+        let offset = offsets.get(id).map_or(0, |offset| offset.y);
+        if offset >= ends.get(id).copied().unwrap_or(0) {
+            at_end.insert(*id);
+        }
+        ends.insert(*id, layout.max_scroll_y);
+    }
+    at_end
+}
+
 /// The collections a layout pass builds, kept between passes so a relayout reuses their
 /// storage.
 #[derive(Debug, Default)]
@@ -561,6 +605,7 @@ pub(crate) struct LayoutScratch {
     visible: HashSet<NodeId>,
     tree: VisibleTree,
     anchored: Vec<NodeId>,
+    followers: Vec<NodeId>,
     ids: Vec<NodeId>,
     layouts: Vec<(NodeId, NodeLayout)>,
 }
@@ -571,6 +616,7 @@ impl LayoutScratch {
         self.tree.ranges.clear();
         self.tree.child_ids.clear();
         self.anchored.clear();
+        self.followers.clear();
         self.layouts.clear();
     }
 }
@@ -599,6 +645,7 @@ fn collect_visible_tree(
     visible: &mut HashSet<NodeId>,
     tree: &mut VisibleTree,
     anchored: &mut Vec<NodeId>,
+    followers: &mut Vec<NodeId>,
     ids: &mut Vec<NodeId>,
 ) -> Result<()> {
     let resolved = doc.resolved_style_unlocked(node_id)?;
@@ -612,6 +659,9 @@ fn collect_visible_tree(
         Position::Anchored { .. } | Position::Adaptive { .. }
     ) {
         anchored.push(node_id);
+    }
+    if resolved.scroll_follow_end && resolved.overflow_y == Overflow::Scroll {
+        followers.push(node_id);
     }
 
     doc.children_into_unlocked(node_id, ids);
@@ -628,7 +678,7 @@ fn collect_visible_tree(
     // Walked by index, since each child pushes its own children after this range.
     for index in start..end {
         let child = tree.child_ids[index];
-        collect_visible_tree(doc, child, visible, tree, anchored, ids)?;
+        collect_visible_tree(doc, child, visible, tree, anchored, followers, ids)?;
     }
 
     Ok(())

@@ -150,6 +150,7 @@ impl Document {
                 half_block_images: Mutex::new(NodeMap::default()),
                 image_ids: Mutex::new((NodeMap::default(), 0)),
                 scroll_offsets: Mutex::new(NodeMap::default()),
+                follow_ends: Mutex::new(NodeMap::default()),
                 scroll_activity: Mutex::new(NodeMap::default()),
                 scrollbar_grab: Mutex::new(None),
                 selection: Mutex::new(None),
