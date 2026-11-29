@@ -191,3 +191,95 @@ fn links_work_on_a_wrapped_row_and_in_a_table_cell() {
     h.click_text("cell");
     assert_eq!(urls.get(), ["a", "b"]);
 }
+
+/// A focusable box, then the view, then another box, each tagged so focus can be checked.
+fn tabbed(source: &'static str, height: u16) -> (Harness, tuidom_ui::Signal<Vec<String>>) {
+    let urls = tuidom_ui::state(Vec::new());
+    let mut h = Harness::new(30, height + 2, move || {
+        install_theme(Theme::dark());
+        let mut column = Style::new();
+        column.flex_direction(tuidom::style::FlexDirection::Column);
+        let mut sized = Style::new();
+        sized.width(Length::Cells(30));
+        sized.height(Length::Cells(height));
+        view! {
+            box {
+                style: column.clone(),
+                box { test_id: "before", focusable: true, text("before") },
+                MarkdownView {
+                    source: source.to_string(),
+                    on_link: move |url: String| urls.update(|u| u.push(url)),
+                    style: sized.clone(),
+                },
+                box { test_id: "after", focusable: true, text("after") },
+            }
+        }
+    });
+    let before = h.find_attr("test_id", "before").unwrap();
+    h.focus(before);
+    (h, urls)
+}
+
+fn marked(h: &mut Harness, label: &str) -> bool {
+    let (x, y) = h.find_text(label).unwrap();
+    let (px, py) = h.find_text("see").unwrap();
+    h.cell(x, y).unwrap().bg != h.cell(px, py).unwrap().bg
+}
+
+fn focused_is(h: &mut Harness, id: &str) -> bool {
+    let node = h.find_attr("test_id", id).unwrap();
+    h.document().focused() == Some(node)
+}
+
+const TWO_LINKS: &str = "see [one](https://one.test) or [two](two.md)";
+
+#[test]
+fn tab_stops_on_the_view_then_on_each_link_then_moves_on() {
+    let (mut h, _) = tabbed(TWO_LINKS, 3);
+    h.press(KeyCode::Tab);
+    assert!(!focused_is(&mut h, "before"));
+    assert!(!marked(&mut h, "one") && !marked(&mut h, "two"));
+    h.press(KeyCode::Tab);
+    assert!(marked(&mut h, "one") && !marked(&mut h, "two"));
+    h.press(KeyCode::Tab);
+    assert!(!marked(&mut h, "one") && marked(&mut h, "two"));
+    h.press(KeyCode::Tab);
+    assert!(focused_is(&mut h, "after"));
+    assert!(!marked(&mut h, "two"), "leaving forgets the link");
+}
+
+#[test]
+fn shift_tab_goes_back_through_the_links_to_the_view_and_out() {
+    let (mut h, _) = tabbed(TWO_LINKS, 3);
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::BackTab);
+    assert!(marked(&mut h, "one"));
+    h.press(KeyCode::BackTab);
+    assert!(!marked(&mut h, "one"));
+    assert!(!focused_is(&mut h, "before"));
+    h.press(KeyCode::BackTab);
+    assert!(focused_is(&mut h, "before"));
+}
+
+#[test]
+fn enter_follows_the_link_the_keyboard_is_on() {
+    let (mut h, urls) = tabbed(TWO_LINKS, 3);
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Enter);
+    assert!(urls.get().is_empty(), "no link yet");
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Enter);
+    assert_eq!(urls.get(), ["two.md"]);
+}
+
+#[test]
+fn tabbing_to_a_link_below_the_view_scrolls_it_into_view() {
+    let (mut h, _) = tabbed("see\n\n1\n\n2\n\n3\n\n4\n\n[far](far.md)", 4);
+    assert!(h.find_text("far").is_none());
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Tab);
+    assert!(h.find_text("far").is_some());
+}

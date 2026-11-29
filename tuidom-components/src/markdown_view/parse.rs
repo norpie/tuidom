@@ -40,11 +40,20 @@ pub(crate) struct Inline {
     pub(crate) links: Vec<Link>,
 }
 
-/// A link's bytes in its [`Inline`]'s text, and where it goes.
+/// A link's bytes in its [`Inline`]'s text, where it goes, and its place among the document's
+/// links.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Link {
     pub(crate) range: Range<usize>,
     pub(crate) url: String,
+    pub(crate) index: usize,
+}
+
+/// A parsed document: its blocks, and every link's destination in the order they appear.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Parsed {
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) links: Vec<String>,
 }
 
 impl Inline {
@@ -64,11 +73,41 @@ pub(crate) struct Item {
     pub(crate) blocks: Vec<Block>,
 }
 
-pub(crate) fn parse(source: &str) -> Vec<Block> {
+pub(crate) fn parse(source: &str) -> Parsed {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut events = Parser::new_ext(source, options).peekable();
-    blocks(&mut events, None)
+    let mut blocks = blocks(&mut events, None);
+    let mut links = Vec::new();
+    number(&mut blocks, &mut links);
+    Parsed { blocks, links }
+}
+
+/// Number the links in `blocks` in reading order, collecting where each goes.
+fn number(blocks: &mut [Block], links: &mut Vec<String>) {
+    let inline = |text: &mut Inline, links: &mut Vec<String>| {
+        for link in &mut text.links {
+            link.index = links.len();
+            links.push(link.url.clone());
+        }
+    };
+    for block in blocks {
+        match block {
+            Block::Heading { text, .. } | Block::Paragraph(text) => inline(text, links),
+            Block::Quote(inner) => number(inner, links),
+            Block::List { items, .. } => {
+                for item in items {
+                    number(&mut item.blocks, links);
+                }
+            }
+            Block::Table { header, rows } => {
+                for cell in header.iter_mut().chain(rows.iter_mut().flatten()) {
+                    inline(cell, links);
+                }
+            }
+            Block::Code(_) | Block::Rule => {}
+        }
+    }
 }
 
 type Events<'a> = Peekable<Parser<'a>>;
@@ -305,6 +344,7 @@ fn inlines(events: &mut Events, end: Option<TagEnd>) -> Inline {
                     links.push(Link {
                         range: start..joined(&spans),
                         url,
+                        index: 0,
                     });
                 }
                 if let Some(count) = marks.count(tag) {
