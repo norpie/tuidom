@@ -27,16 +27,18 @@ use std::time::Duration;
 use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
-    Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Combobox, ComboboxProps,
-    CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu,
-    ContextMenuProps, Divider, DividerProps, FilePicker, FilePickerProps, KeyHint, KeyHintProps,
-    Label, LabelProps, LabelTone, List, ListProps, LogView, LogViewProps, Menu, MenuBar,
-    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
-    PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
-    ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
-    SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps,
-    TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone,
-    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    Badge, BadgeProps, Breadcrumbs, BreadcrumbsProps, Button, ButtonProps, ButtonVariant, Checkbox,
+    CheckboxProps, Column, Combobox, ComboboxProps, CommandPalette, CommandPaletteProps,
+    ConfirmDialog, ConfirmDialogProps, ContextMenu, ContextMenuProps, Divider, DividerProps,
+    FilePicker, FilePickerProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List,
+    ListProps, LogView, LogViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
+    MenuProps, Modal, ModalProps, Orientation, Pagination, PaginationProps, Panel, PanelProps,
+    ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable, ScrollableProps,
+    SegmentedControl, SegmentedControlProps, Select, SelectProps, Side, Slider, SliderProps,
+    Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps,
+    Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput, TextInputProps, Theme,
+    Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
+    install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -221,6 +223,16 @@ fn palette_commands() -> Vec<MenuItem> {
     commands
 }
 
+fn periods() -> Vec<String> {
+    ["Daily", "Weekly", "Monthly"].map(String::from).to_vec()
+}
+
+fn trail() -> Vec<String> {
+    ["home", "projects", "tuidom", "src", "view"]
+        .map(String::from)
+        .to_vec()
+}
+
 fn sizes() -> Vec<String> {
     ["Small", "Medium", "Large", "Extra large"]
         .map(String::from)
@@ -282,6 +294,16 @@ fn buttons(last: Signal<String>) -> View {
                     },
                 },
             },
+            Group {
+                title: "Badges".to_string(),
+                box {
+                    style: row(),
+                    Badge { text: "new".to_string() },
+                    Badge { text: "passing".to_string(), tone: Tone::Success },
+                    Badge { text: "3 warnings".to_string(), tone: Tone::Warning },
+                    Badge { text: "failed".to_string(), tone: Tone::Destructive },
+                },
+            },
             Label { text: format!("Last pressed: {}", last.get()), tone: LabelTone::Muted },
         }
     }
@@ -298,6 +320,7 @@ struct Fields {
     size: Signal<usize>,
     language: Signal<Option<usize>>,
     volume: Signal<f64>,
+    period: Signal<usize>,
 }
 
 fn inputs(fields: Fields) -> View {
@@ -310,6 +333,7 @@ fn inputs(fields: Fields) -> View {
         size,
         language,
         volume,
+        period,
     } = fields;
     let summary = move || {
         let name = match name.get() {
@@ -320,7 +344,7 @@ fn inputs(fields: Fields) -> View {
             .get()
             .map_or_else(|| "no language".to_string(), |i| languages()[i].clone());
         format!(
-            "{name} · {}-character password · {} · alerts {} · {} plan · {} · {language} · volume {}",
+            "{name} · {}-character password · {} · alerts {} · {} plan · {} · {language} · volume {} · {}",
             password.get().chars().count(),
             if subscribe.get() {
                 "subscribed"
@@ -331,6 +355,7 @@ fn inputs(fields: Fields) -> View {
             plans()[plan.get()],
             sizes()[size.get()],
             volume.get(),
+            periods()[period.get()].to_lowercase(),
         )
     };
     view! {
@@ -385,9 +410,16 @@ fn inputs(fields: Fields) -> View {
                     },
                 },
             },
-            Group {
-                title: "Slider".to_string(),
-                Slider { value: volume, step: 5.0, style: sized(28) },
+            box {
+                style: groups(),
+                Group {
+                    title: "Slider".to_string(),
+                    Slider { value: volume, step: 5.0, style: sized(28) },
+                },
+                Group {
+                    title: "Segmented control".to_string(),
+                    SegmentedControl { options: periods(), selected: period },
+                },
             },
             Label { text: summary(), tone: LabelTone::Muted },
         }
@@ -637,6 +669,7 @@ fn picker_style() -> Style {
 
 fn navigation(chosen: Signal<String>) -> View {
     let picking = state(false);
+    let page = state(4_usize);
     let here = state(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let menus = || {
         vec![
@@ -668,24 +701,45 @@ fn navigation(chosen: Signal<String>) -> View {
                     },
                 },
             },
-            Group {
-                title: "Context menu".to_string(),
-                ContextMenu {
-                    items: context_items(),
-                    on_select: move |i: usize| chosen.set(format!("Context › {}", context_items()[i].label)),
-                    Label {
-                        text: "Right-press anywhere in this text, or select some first.".to_string(),
-                        tone: LabelTone::Muted,
+            box {
+                style: groups(),
+                Group {
+                    title: "Context menu".to_string(),
+                    ContextMenu {
+                        items: context_items(),
+                        on_select: move |i: usize| chosen.set(format!("Context › {}", context_items()[i].label)),
+                        Label {
+                            text: "Right-press anywhere in this text, or select some first.".to_string(),
+                            tone: LabelTone::Muted,
+                        },
+                    },
+                },
+                Group {
+                    title: "File picker".to_string(),
+                    box {
+                        Button {
+                            label: "Pick a file…".to_string(),
+                            variant: ButtonVariant::Secondary,
+                            on_press: move |_| picking.set(true),
+                        },
                     },
                 },
             },
-            Group {
-                title: "File picker".to_string(),
-                box {
-                    Button {
-                        label: "Pick a file…".to_string(),
-                        variant: ButtonVariant::Secondary,
-                        on_press: move |_| picking.set(true),
+            box {
+                style: groups(),
+                Group {
+                    title: "Breadcrumbs".to_string(),
+                    Breadcrumbs {
+                        items: trail(),
+                        on_select: move |i: usize| chosen.set(format!("Breadcrumbs › {}", trail()[i])),
+                    },
+                },
+                Group {
+                    title: "Pagination".to_string(),
+                    box {
+                        style: row(),
+                        Pagination { pages: 20, page: page },
+                        Label { text: format!("page {} of 20", page.get() + 1), tone: LabelTone::Muted },
                     },
                 },
             },
@@ -890,6 +944,7 @@ fn showcase() -> View {
         size: state(1),
         language: state(None),
         volume: state(40.0),
+        period: state(1),
     };
     let ratio = state(0.4);
     let progress = state(60.0);
