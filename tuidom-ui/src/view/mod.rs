@@ -1617,7 +1617,7 @@ fn mount_view(
 enum Slot {
     /// A key present last pass: its `usize` is its old DOM position (for the order-preserved
     /// check) and it carries the [`Mounted`] whose nodes are reused untouched.
-    Reuse(usize, Mounted),
+    Reuse(usize, Held),
     /// A key new this pass: its body has not been built yet.
     New(ItemThunk),
 }
@@ -1641,10 +1641,10 @@ fn reconcile(
     // Index the mounted items by key, remembering each one's position for the order check. The
     // sequence always holds unique keys (we dedup below), so a collision here can only be a prior
     // bug — unmount the evicted subtree rather than leak it.
-    let mut old: HashMap<ErasedKey, (usize, Mounted)> = HashMap::with_capacity(state.len());
+    let mut old: HashMap<ErasedKey, (usize, Held)> = HashMap::with_capacity(state.len());
     for (pos, (key, mounted)) in state.drain(..).enumerate() {
-        if let Some((_, evicted)) = old.insert(key, (pos, mounted)) {
-            evicted.unmount();
+        if let Some((_, evicted)) = old.insert(key, (pos, Held(Some(mounted)))) {
+            drop(evicted);
         }
     }
 
@@ -1664,9 +1664,7 @@ fn reconcile(
     }
 
     // Vanished keys.
-    for (_, (_, mounted)) in old.drain() {
-        mounted.unmount();
-    }
+    drop(old);
 
     // Did the survivors keep their relative order? If their old positions read strictly increasing
     // down the new order, they are already in the right DOM order and need no moves.
@@ -1685,11 +1683,11 @@ fn reconcile(
     // Place right-to-left. New items mount before the running anchor; survivors move there only on
     // a real reorder. The anchor walks leftward as each item's first node is settled.
     let mut anchor = marker;
-    let mut placed: Vec<(ErasedKey, Mounted)> = Vec::with_capacity(order.len());
+    let mut placed: Vec<(ErasedKey, Held)> = Vec::with_capacity(order.len());
     for (key, slot) in order.into_iter().rev() {
         let mounted = match slot {
             Slot::New(item) => match mount_at(doc, parent, Some(anchor), item(), Some(owner)) {
-                Ok(mounted) => mounted,
+                Ok(mounted) => Held(Some(mounted)),
                 Err(err) => {
                     tracing::warn!(?parent, "keyed item failed to mount: {err}");
                     continue;
@@ -1714,7 +1712,33 @@ fn reconcile(
         placed.push((key, mounted));
     }
     placed.reverse();
-    *state = placed;
+    *state = placed
+        .into_iter()
+        .filter_map(|(key, held)| held.release().map(|mounted| (key, mounted)))
+        .collect();
+}
+
+/// An item [`reconcile`] holds mid-pass, unmounted if dropped. The pass takes every item out of
+/// the list first, so a panic partway through unmounts them all rather than leaving their nodes in
+/// the DOM while the list holds none of them, which the next pass would mount a second time.
+struct Held(Option<Mounted>);
+
+impl Held {
+    fn roots(&self) -> Vec<NodeId> {
+        self.0.as_ref().map(Mounted::roots).unwrap_or_default()
+    }
+
+    fn release(mut self) -> Option<Mounted> {
+        self.0.take()
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Some(mounted) = self.0.take() {
+            mounted.unmount();
+        }
+    }
 }
 
 /// The driver's mutable state behind one lock: the window math, the range currently in the DOM (so

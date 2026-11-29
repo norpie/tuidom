@@ -388,6 +388,42 @@ fn a_dynamic_block_whose_content_panics_while_mounting_leaves_nothing_behind() {
 }
 
 #[test]
+fn a_keyed_list_whose_item_panics_while_mounting_leaves_nothing_behind() {
+    let doc = Document::new().unwrap();
+    let keys = state(vec!["a", "b"]);
+    let _mounted = mount(
+        &doc,
+        doc.root(),
+        keyed(move || {
+            keys.get()
+                .into_iter()
+                .map(|k| {
+                    (k, move || -> View {
+                        if k == "boom" {
+                            panic!("item panics while mounting");
+                        }
+                        text(k).into()
+                    })
+                })
+                .collect::<Vec<_>>()
+        }),
+    )
+    .unwrap();
+    assert_eq!(doc.get_children(doc.root()).len(), 3);
+
+    // Placement runs right to left, so "a" and "b" are already moved when "boom" panics.
+    let caught = catch_unwind(AssertUnwindSafe(|| keys.set(vec!["boom", "b", "a"])));
+    assert!(caught.is_err());
+    assert_eq!(doc.get_children(doc.root()).len(), 1);
+
+    keys.set(vec!["a"]);
+    let mut rt = HeadlessRuntime::new(doc.clone(), 10, 1);
+    rt.render().unwrap();
+    assert_eq!(row0(&rt, 2), "a ");
+    assert_eq!(doc.get_children(doc.root()).len(), 2);
+}
+
+#[test]
 fn an_empty_dynamic_block_costs_no_layout() {
     // The load-bearing anchor test. In a gap:1 column, an *out-of-flow* marker adds no flow
     // slot, so "B" sits one gap below "A" — row 2. An in-flow marker (even zero-sized) would
