@@ -397,6 +397,30 @@ fn an_unbounded_cycle_is_broken_by_the_iteration_guard() {
 }
 
 #[test]
+fn an_effect_dropped_by_the_iteration_guard_still_follows_later_writes() {
+    let scope = Scope::new();
+    let (c, x, seen) = scope.run(|| (state(0i64), state(0i64), state(0i64)));
+    scope.run(|| {
+        effect(move || {
+            let v = c.get();
+            if v > 0 {
+                c.set(v + 1);
+                x.set(v);
+            }
+        });
+        let doubled = derived(move || x.get() * 2);
+        effect(move || seen.set(doubled.get()));
+    });
+
+    // The cycle queues the second effect behind itself on every pass, so the guard trips with
+    // it still queued and `doubled` dirty.
+    c.set(1);
+    x.set(100);
+    assert_eq!(seen.get(), 200);
+    scope.dispose();
+}
+
+#[test]
 fn a_panicking_effect_does_not_stop_later_flushes() {
     let s = state(0);
     let seen = state(0);

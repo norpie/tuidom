@@ -48,7 +48,7 @@ where
 /// Recompute `id` if it is dirty or has never been computed. Runs the compute closure with
 /// the lock released and with `id` installed as the observer, so its reads become its fresh
 /// source set.
-fn ensure_fresh(id: SlotId) {
+pub(super) fn ensure_fresh(id: SlotId) {
     let compute = {
         let guard = rt().read();
         match guard.nodes.get(&id).map(|n| &n.kind) {

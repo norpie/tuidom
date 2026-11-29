@@ -471,13 +471,43 @@ fn flush() {
                     "reactive flush exceeded {MAX_EFFECT_RUNS_PER_FLUSH} effect runs; \
                      dropping the rest — a signal is almost certainly driving a cycle"
                 );
-                PENDING.with(|p| p.borrow_mut().clear());
-                flushing.0 = Vec::new().into_iter();
+                let mut dropped: Vec<SlotId> = flushing.0.by_ref().collect();
+                dropped.extend(PENDING.with(|p| std::mem::take(&mut *p.borrow_mut())));
+                abandon(dropped);
                 return;
             }
             tracing::trace!(effect = id.0, "rerun");
             effects::run_effect(id);
         }
+    }
+}
+
+/// Leave the graph consistent after the run limit drops `effects` unrun. Their dirty bits are
+/// cleared so a later write queues them again, and the dirty deriveds they read are recomputed:
+/// a write stops at a derived that is already dirty, so it would never reach them through one.
+fn abandon(effects: Vec<SlotId>) {
+    let stale: Vec<SlotId> = {
+        let mut w = rt().write();
+        let mut sources = Vec::new();
+        for id in effects {
+            let Some(node) = w.nodes.get_mut(&id) else {
+                continue;
+            };
+            if let Kind::Effect { dirty, .. } = &mut node.kind {
+                *dirty = false;
+            }
+            sources.extend(node.sources.iter().copied());
+        }
+        sources.retain(|id| {
+            matches!(
+                w.nodes.get(id).map(|n| &n.kind),
+                Some(Kind::Derived { dirty: true, .. })
+            )
+        });
+        sources
+    };
+    for id in stale {
+        computed::ensure_fresh(id);
     }
 }
 
