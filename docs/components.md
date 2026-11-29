@@ -294,6 +294,24 @@ lets a user type through text that is not yet a number, such as `-` or `1.`, wit
 thrown away. The value is shown with as many decimals as `step` has, which hides the drift of
 adding 0.1 repeatedly.
 
+`Calendar` binds a `Date` and shows its month: a header with `‹` and `›` to turn the page, the
+weekday names from `week_start`, Monday unless set, and six weeks of days, those of the months
+either side muted. The arrows move the selection a day or a week, PageUp and PageDown a month, and
+Home and End to the ends of its week; moving past the month's edge turns the page with it. Enter,
+Space or a click picks a day, calling `on_pick`. `min` and `max` mute the days outside them and
+keep the selection between them. `today` is drawn bold, and it is a prop because a `Date` has no
+time zone: only the app knows which day it is where its user is.
+
+`DatePicker` is the field for one. It binds an `Option<Date>`, `None` until a day is picked, shows
+it as `YYYY-MM-DD` or `placeholder`, and opens a calendar in a popover on the field's day, else on
+`today`. Picking a day fills the field and closes it, and Escape closes it unchanged.
+
+`Date` is the crate's own, since the standard library has none: a year, month and day, with the
+weekday and adding days or months, and `Display` and `FromStr` in `YYYY-MM-DD`. The `time` and
+`chrono` features, both off by default, add conversions with `time::Date` and
+`chrono::NaiveDate`. Theirs convert into it with `From`, and it converts back with `TryFrom`,
+since its year range is wider than either's.
+
 `Combobox` is a select whose options are filtered by typing. It binds an `Option<usize>`, `None`
 until something is picked, and shows `placeholder` until then. Its list opens with a filter input
 at the top, and typing a character into the closed field opens it with that character already
