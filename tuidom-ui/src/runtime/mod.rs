@@ -245,10 +245,21 @@ fn insert(kind: Kind) -> SlotId {
 /// Run `f` so the signals and deriveds it reads subscribe nothing: a read inside an effect,
 /// derived or dynamic block that should not rerun it when the value changes.
 pub fn untracked<R>(f: impl FnOnce() -> R) -> R {
-    let prev = OBSERVER.with(|o| o.replace(None));
-    let result = f();
-    OBSERVER.with(|o| o.set(prev));
-    result
+    with_observer(None, f)
+}
+
+/// Run `f` with `observer` as the node whose reads subscribe, restoring the previous one after,
+/// even on panic, so a caught panic cannot leave later reads subscribing a node that stopped.
+fn with_observer<R>(observer: Option<SlotId>, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<SlotId>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            OBSERVER.with(|o| o.set(self.0));
+        }
+    }
+
+    let _restore = Restore(OBSERVER.with(|o| o.replace(observer)));
+    f()
 }
 
 /// Whether a read right now would subscribe a running effect or derived.
@@ -419,10 +430,24 @@ pub(crate) fn flush_session(id: SessionId) {
 /// A single guard against reentrancy: a write from inside an effect adds to [`PENDING`] and
 /// is picked up by the loop below rather than starting a nested flush.
 fn flush() {
-    if FLUSHING.with(|f| f.get()) {
+    /// Clears [`FLUSHING`] however the flush ends. On a panic, the effects of the batch that
+    /// had not run yet go back to [`PENDING`]: they are still marked dirty, so no later write
+    /// would queue them again.
+    struct Flushing(std::vec::IntoIter<SlotId>);
+    impl Drop for Flushing {
+        fn drop(&mut self) {
+            let rest: Vec<SlotId> = self.0.by_ref().collect();
+            if !rest.is_empty() {
+                PENDING.with(|p| p.borrow_mut().extend(rest));
+            }
+            FLUSHING.with(|f| f.set(false));
+        }
+    }
+
+    if FLUSHING.with(|f| f.replace(true)) {
         return;
     }
-    FLUSHING.with(|f| f.set(true));
+    let mut flushing = Flushing(Vec::new().into_iter());
 
     // One span per flush covers every effect it reruns, including those a cascading write
     // schedules mid-flush — so the flush reads as a single unit of work correlated against
@@ -438,7 +463,8 @@ fn flush() {
         // Slot ids count up, so this reruns effects in the order they were created: an
         // ancestor's bindings before those of the nodes mounted inside it.
         batch.sort_unstable();
-        for id in batch {
+        flushing.0 = batch.into_iter();
+        while let Some(id) = flushing.0.next() {
             runs += 1;
             if runs > MAX_EFFECT_RUNS_PER_FLUSH {
                 tracing::error!(
@@ -446,15 +472,13 @@ fn flush() {
                      dropping the rest — a signal is almost certainly driving a cycle"
                 );
                 PENDING.with(|p| p.borrow_mut().clear());
-                FLUSHING.with(|f| f.set(false));
+                flushing.0 = Vec::new().into_iter();
                 return;
             }
             tracing::trace!(effect = id.0, "rerun");
             effects::run_effect(id);
         }
     }
-
-    FLUSHING.with(|f| f.set(false));
 }
 
 /// Group writes so their effects flush once, when the outermost batch closes.

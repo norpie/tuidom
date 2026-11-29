@@ -3,7 +3,7 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use super::{BoxAny, Kind, OBSERVER, SlotId, detach_sources, insert, rt, track};
+use super::{BoxAny, Kind, SlotId, detach_sources, insert, rt, track, with_observer};
 
 /// A `Copy`, `Send + Sync` handle to a memoized computation.
 ///
@@ -78,9 +78,7 @@ fn ensure_fresh(id: SlotId) {
         detach_sources(&mut w, id);
     }
 
-    let prev = OBSERVER.with(|o| o.replace(Some(id)));
-    let value = (compute)();
-    OBSERVER.with(|o| o.set(prev));
+    let value = with_observer(Some(id), || (compute)());
 
     let mut w = rt().write();
     if let Some(node) = w.nodes.get_mut(&id)

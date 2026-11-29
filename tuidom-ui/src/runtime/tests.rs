@@ -5,6 +5,7 @@
 //! and effects) and observes reruns through per-graph counters rather than any global, which
 //! keeps them correct under the default parallel test runner.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +13,7 @@ use std::thread;
 
 use super::{
     Scope, SessionId, batch, derived, effect, flush_session, provide_context, register_session,
-    remove_session, spawn, state, untracked, use_context,
+    remove_session, spawn, state, tracking, untracked, use_context,
 };
 
 /// A shared counter an effect or compute closure can bump, so a test can assert how many
@@ -380,6 +381,83 @@ fn an_unbounded_cycle_is_broken_by_the_iteration_guard() {
     // landed at the guard's ceiling rather than diverging.
     assert!(s.get() > 0);
     scope.dispose();
+}
+
+#[test]
+fn a_panicking_effect_does_not_stop_later_flushes() {
+    let s = state(0);
+    let seen = state(0);
+    effect(move || {
+        let v = s.get();
+        if v == 1 {
+            panic!("effect panics once");
+        }
+        seen.set(v);
+    });
+
+    let caught = catch_unwind(AssertUnwindSafe(|| s.set(1)));
+    assert!(caught.is_err());
+    assert!(!tracking());
+
+    s.set(2);
+    assert_eq!(seen.get(), 2);
+}
+
+#[test]
+fn effects_queued_behind_a_panicking_one_run_on_the_next_flush() {
+    let s = state(0);
+    let seen = state(0);
+    effect(move || {
+        if s.get() == 1 {
+            panic!("the first effect panics");
+        }
+    });
+    effect(move || seen.set(s.get()));
+
+    let caught = catch_unwind(AssertUnwindSafe(|| s.set(1)));
+    assert!(caught.is_err());
+    assert_eq!(seen.get(), 0);
+
+    let other = state(0);
+    effect(move || {
+        other.get();
+    });
+    other.set(1);
+    assert_eq!(seen.get(), 1);
+}
+
+#[test]
+fn a_panicking_derived_stops_tracking_its_reads() {
+    let s = state(0);
+    let d = derived(move || {
+        if s.get() == 0 {
+            panic!("derived panics");
+        }
+        s.get()
+    });
+
+    let caught = catch_unwind(AssertUnwindSafe(|| d.get()));
+    assert!(caught.is_err());
+    assert!(!tracking());
+}
+
+#[test]
+fn a_panic_inside_untracked_restores_tracking() {
+    let s = state(0);
+    let ran = counter();
+    let r = ran.clone();
+    effect(move || {
+        r.fetch_add(1, Ordering::SeqCst);
+        let caught = catch_unwind(AssertUnwindSafe(|| {
+            untracked(|| panic!("untracked panics"))
+        }));
+        assert!(caught.is_err());
+        s.get();
+    });
+    assert_eq!(count(&ran), 1);
+
+    s.set(1);
+    assert_eq!(count(&ran), 2);
 }
 
 // ---- Context provide / inject -----------------------------------------------------------

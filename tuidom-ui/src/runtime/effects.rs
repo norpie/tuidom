@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Kind, OBSERVER, SlotId, detach_sources, insert, rt};
+use super::{Kind, SlotId, detach_sources, insert, rt, with_observer};
 
 /// Register a side effect. It runs once immediately — tracking whatever signals and deriveds
 /// it reads — and reruns whenever any of them changes.
@@ -39,7 +39,5 @@ pub(super) fn run_effect(id: SlotId) {
         run
     };
 
-    let prev = OBSERVER.with(|o| o.replace(Some(id)));
-    (run)();
-    OBSERVER.with(|o| o.set(prev));
+    with_observer(Some(id), || (run)());
 }
