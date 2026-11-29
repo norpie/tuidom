@@ -15,11 +15,12 @@ use tuidom::image::{ImageData, ImageFit};
 use tuidom::style::{
     Color, Display, FlexDirection, FlexGap, FlexWrap, Length, Overflow, Position, Style,
 };
+use tuidom::spans::{Span, SpanStyle};
 use tuidom::{Document, NodeId};
 
 use super::{
-    Children, View, VirtualListRef, boxed, canvas, component, dyn_text, dynamic, fragment, image,
-    keyed, mount, node_ref, text, use_document, virtual_list, virtual_list_measured,
+    Children, View, VirtualListRef, boxed, canvas, component, dyn_spans, dyn_text, dynamic,
+    fragment, image, keyed, mount, node_ref, spans, text, use_document, virtual_list, virtual_list_measured,
     virtual_list_ref,
 };
 use crate::testing::Harness;
@@ -135,6 +136,53 @@ fn a_text_binding_tracks_its_signal() {
     label.set(String::from("B")); // flush reruns the text effect, which repaints
     rt.render().unwrap();
     assert_eq!(rt.get_cell(0, 0).unwrap().text, "B");
+}
+
+#[test]
+fn spans_draw_each_part_in_its_own_style() {
+    let doc = Document::new().unwrap();
+    let _mounted = mount(
+        &doc,
+        doc.root(),
+        spans([
+            Span::plain("a"),
+            Span::new("b", SpanStyle::default().bold()),
+        ]),
+    )
+    .unwrap();
+    let mut rt = HeadlessRuntime::new(doc, 10, 1);
+    rt.render().unwrap();
+    assert_eq!(rt.get_cell(0, 0).unwrap().text, "a");
+    assert!(!rt.get_cell(0, 0).unwrap().bold);
+    assert!(rt.get_cell(1, 0).unwrap().bold);
+}
+
+#[test]
+fn a_spans_binding_restyles_in_place() {
+    let doc = Document::new().unwrap();
+    let bold = state(false);
+    let _mounted = mount(
+        &doc,
+        doc.root(),
+        dyn_spans(move || {
+            let style = if bold.get() {
+                SpanStyle::default().bold()
+            } else {
+                SpanStyle::default()
+            };
+            vec![Span::new("ab", style)]
+        }),
+    )
+    .unwrap();
+    let node = doc.get_children(doc.root())[0];
+    let mut rt = HeadlessRuntime::new(doc.clone(), 10, 1);
+    rt.render().unwrap();
+    assert!(!rt.get_cell(1, 0).unwrap().bold);
+
+    bold.set(true);
+    rt.render().unwrap();
+    assert!(rt.get_cell(1, 0).unwrap().bold);
+    assert_eq!(doc.get_children(doc.root()), vec![node]);
 }
 
 #[test]

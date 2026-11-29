@@ -67,6 +67,7 @@ use tuidom::event::{
     SizeChangeEvent, TransitionEndEvent, WheelEvent,
 };
 use tuidom::image::{ImageData, ImageFit};
+use tuidom::spans::Span;
 use tuidom::style::{FlexDirection, Length, Overflow, Position, Style};
 use tuidom::virtualize::Virtualizer;
 use tuidom::{Document, LayoutRect, LayoutView, NodeId, Result};
@@ -182,9 +183,15 @@ type ComponentBuild = Box<dyn FnOnce() -> View + Send + Sync>;
 
 /// A text node description: its content and style, each static or reactive.
 struct TextView {
-    content: Source<String>,
+    content: Source<TextContent>,
     // Boxed because a `Style` is large and most text is unstyled.
     style: Option<Box<Source<Style>>>,
+}
+
+/// What a text node shows: plain text, or spans each drawn in a style of its own.
+enum TextContent {
+    Plain(String),
+    Spans(Vec<Span>),
 }
 
 /// A frames node description: its frames and interval, fixed when built, and its style.
@@ -390,7 +397,28 @@ fn collect_nodes(roots: &[Root], nodes: &mut Vec<NodeId>) {
 /// A text node with static content.
 pub fn text(content: impl Into<String>) -> Text {
     Text(TextView {
-        content: Source::Static(content.into()),
+        content: Source::Static(TextContent::Plain(content.into())),
+        style: None,
+    })
+}
+
+/// A text node drawn as `spans`, each in a style of its own over the node's; see
+/// [`tuidom::spans`].
+pub fn spans(spans: impl IntoIterator<Item = Span>) -> Text {
+    Text(TextView {
+        content: Source::Static(TextContent::Spans(spans.into_iter().collect())),
+        style: None,
+    })
+}
+
+/// A text node drawn as spans that track the signals its closure reads. A change that only
+/// restyles the same text repaints it without a relayout.
+pub fn dyn_spans<F>(f: F) -> Text
+where
+    F: Fn() -> Vec<Span> + Send + Sync + 'static,
+{
+    Text(TextView {
+        content: Source::Reactive(Box::new(move || TextContent::Spans(f()))),
         style: None,
     })
 }
@@ -401,12 +429,12 @@ where
     F: Fn() -> String + Send + Sync + 'static,
 {
     Text(TextView {
-        content: Source::Reactive(Box::new(f)),
+        content: Source::Reactive(Box::new(move || TextContent::Plain(f()))),
         style: None,
     })
 }
 
-/// A text node description, built by [`text`] or [`dyn_text`].
+/// A text node description, built by [`text`], [`dyn_text`], [`spans`] or [`dyn_spans`].
 ///
 /// A text node resolves its own style and inherits nothing from the box around it, so its
 /// color, unless styled here, is the document's default foreground.
@@ -1317,7 +1345,11 @@ fn mount_view(
             register_remove(doc, parent, node, scope);
             let d = doc.clone();
             bind(view.content, move |content| {
-                if let Err(err) = d.set_text_content(node, content) {
+                let set = match content {
+                    TextContent::Plain(text) => d.set_text_content(node, text),
+                    TextContent::Spans(spans) => d.set_text_spans(node, spans),
+                };
+                if let Err(err) = set {
                     tracing::warn!(?node, "text binding failed: {err}");
                 }
             });
