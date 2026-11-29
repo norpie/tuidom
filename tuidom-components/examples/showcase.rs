@@ -26,21 +26,23 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use tuidom::event::{KeyCode, KeyModifiers};
-use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
+use tuidom::spans::{Span, SpanStyle};
+use tuidom::style::{AlignItems, Color, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
     Accordion, AccordionProps, Badge, BadgeProps, Breadcrumbs, BreadcrumbsProps, Button,
-    ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Combobox, ComboboxProps,
-    CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu,
-    ContextMenuProps, Divider, DividerProps, Drawer, DrawerProps, Edge, FilePicker,
+    ButtonProps, ButtonVariant, Checkbox, CheckboxProps, CodeView, CodeViewProps, Column, Combobox,
+    ComboboxProps, CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps,
+    ContextMenu, ContextMenuProps, Divider, DividerProps, Drawer, DrawerProps, Edge, FilePicker,
     FilePickerProps, KeyHelp, KeyHelpProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
-    List, ListProps, LogView, LogViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
-    MenuProps, Modal, ModalProps, NumberInput, NumberInputProps, Orientation, Pagination,
-    PaginationProps, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps,
-    Scrollable, ScrollableProps, SegmentedControl, SegmentedControlProps, Select, SelectProps,
-    Side, Slider, SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps,
-    Switch, SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput,
-    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
-    TreeNode, TreeProps, install_theme, use_toaster,
+    List, ListProps, LogView, LogViewProps, MarkdownView, MarkdownViewProps, Menu, MenuBar,
+    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, NumberInput,
+    NumberInputProps, Orientation, Pagination, PaginationProps, Panel, PanelProps, ProgressBar,
+    ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable, ScrollableProps, SegmentedControl,
+    SegmentedControlProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps,
+    Split, SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps, Table, TableProps, Tabs,
+    TabsProps, TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster,
+    ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme,
+    use_toaster,
 };
 
 use tuidom_ui::{
@@ -993,31 +995,143 @@ fn data_row() -> Style {
     style
 }
 
+const SNIPPET: &str = r#"use tuidom_ui::{App, component, state, view};
+
+// A counter: each click adds one.
+#[component]
+fn Counter(start: i32) -> View {
+    let count = state(start.get());
+    view! {
+        box {
+            on_click: move || count.update(|n| *n += 1),
+            text(format!("clicked {} times", count.get())),
+        }
+    }
+}"#;
+
+const NOTES: &str = "# Release notes
+
+Text nodes can now hold **spans**, each in a style of its own, so *rich text* wraps like any \
+other text.
+
+- `CodeView` numbers lines a highlighter colors
+- `MarkdownView` lays out documents like this one
+- [x] both follow the theme
+
+> Spans use palette colors, so press `t` and watch them change.
+";
+
+const KEYWORDS: [&str; 9] = [
+    "use", "fn", "let", "move", "pub", "mut", "match", "if", "else",
+];
+
+/// A toy highlighter for the snippet: keywords, strings, comments, and macro calls.
+fn highlight(line: &str) -> Vec<Span> {
+    let keyword = SpanStyle::default().color(Color::var("--primary")).bold();
+    let string = SpanStyle::default().color(Color::var("--success"));
+    let comment = SpanStyle::default()
+        .color(Color::var("--muted-foreground"))
+        .italic();
+    let call = SpanStyle::default().color(Color::var("--warning"));
+    if let Some(at) = line.find("//") {
+        let mut spans = highlight(&line[..at]);
+        spans.push(Span::new(&line[at..], comment));
+        return spans;
+    }
+    let mut spans = Vec::new();
+    let mut rest = line;
+    while !rest.is_empty() {
+        if let Some(quoted) = rest.strip_prefix('"') {
+            let end = quoted.find('"').map_or(rest.len(), |end| end + 2);
+            spans.push(Span::new(&rest[..end], string.clone()));
+            rest = &rest[end..];
+            continue;
+        }
+        let word = rest
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(rest.len());
+        if word == 0 {
+            let len = rest.chars().next().map_or(1, char::len_utf8);
+            spans.push(Span::plain(&rest[..len]));
+            rest = &rest[len..];
+            continue;
+        }
+        let (ident, after) = rest.split_at(word);
+        let style = if KEYWORDS.contains(&ident) {
+            keyword.clone()
+        } else if after.starts_with('!') {
+            call.clone()
+        } else {
+            SpanStyle::default()
+        };
+        spans.push(Span::new(ident, style));
+        rest = after;
+    }
+    spans
+}
+
+fn viewers() -> Style {
+    let mut style = fill();
+    style.gap(FlexGap::new(0, 4));
+    style
+}
+
+fn viewer(width: u16) -> Style {
+    let mut style = column(width);
+    style.min_height(Length::Cells(0));
+    style
+}
+
 fn text_section() -> View {
+    let snippet: Vec<String> = SNIPPET.lines().map(String::from).collect();
+    let count = snippet.len();
+    let snippet = state(snippet);
     view! {
         box {
             style: section(),
-            Group {
-                title: "Label tones".to_string(),
-                box {
-                    style: row(),
-                    Label { text: "Default".to_string() },
-                    Label { text: "Muted".to_string(), tone: LabelTone::Muted },
+            box {
+                style: groups(),
+                Group {
+                    title: "Label tones".to_string(),
+                    box {
+                        style: row(),
+                        Label { text: "Default".to_string() },
+                        Label { text: "Muted".to_string(), tone: LabelTone::Muted },
+                    },
+                },
+                Group {
+                    title: "Emphasis".to_string(),
+                    box {
+                        style: row(),
+                        Label { text: "Bold".to_string(), style: styled(|s| s.bold(true)) },
+                        Label { text: "Italic".to_string(), style: styled(|s| s.italic(true)) },
+                        Label { text: "Underlined".to_string(), style: styled(|s| s.underline(true)) },
+                    },
                 },
             },
-            Group {
-                title: "Emphasis".to_string(),
+            box {
+                style: viewers(),
                 box {
-                    style: row(),
-                    Label { text: "Bold".to_string(), style: styled(|s| s.bold(true)) },
-                    Label { text: "Italic".to_string(), style: styled(|s| s.italic(true)) },
-                    Label { text: "Underlined".to_string(), style: styled(|s| s.underline(true)) },
+                    style: viewer(46),
+                    Label { text: "Code view".to_string(), style: heading() },
+                    CodeView {
+                        count: count,
+                        line: move |i: usize| snippet.with(|lines: &Vec<String>| highlight(&lines[i])),
+                        style: fill(),
+                    },
+                },
+                box {
+                    style: viewer(44),
+                    Label { text: "Markdown view".to_string(), style: heading() },
+                    MarkdownView { source: NOTES.to_string(), style: fill() },
                 },
             },
+            box {
+                style: groups(),
             Group {
                 title: "Dividers".to_string(),
                 box {
-                    style: column(40),
+                    style: column(30),
                     Label { text: "Above".to_string(), tone: LabelTone::Muted },
                     Divider {},
                     box {
@@ -1038,6 +1152,7 @@ fn text_section() -> View {
                     ]),
                     right: view! { text("3 unread") },
                 },
+            },
             },
         }
     }
