@@ -2,6 +2,7 @@
 //! text as spans.
 
 use std::iter::Peekable;
+use std::ops::Range;
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use tuidom::spans::{Span, SpanStyle};
@@ -11,9 +12,9 @@ use tuidom::style::Color;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Block {
     /// A heading, `level` 1 to 6.
-    Heading { level: u8, text: Vec<Span> },
+    Heading { level: u8, text: Inline },
     /// A paragraph, wrapped to the view's width.
-    Paragraph(Vec<Span>),
+    Paragraph(Inline),
     /// A fenced or indented code block, its lines as written.
     Code(String),
     /// A block quote.
@@ -27,9 +28,33 @@ pub(crate) enum Block {
     Rule,
     /// A table: its header cells, then each row's.
     Table {
-        header: Vec<Vec<Span>>,
-        rows: Vec<Vec<Vec<Span>>>,
+        header: Vec<Inline>,
+        rows: Vec<Vec<Inline>>,
     },
+}
+
+/// A run of inline content: its spans, and where in their joined text each link is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Inline {
+    pub(crate) spans: Vec<Span>,
+    pub(crate) links: Vec<Link>,
+}
+
+/// A link's bytes in its [`Inline`]'s text, and where it goes.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Link {
+    pub(crate) range: Range<usize>,
+    pub(crate) url: String,
+}
+
+impl Inline {
+    /// Where the link holding byte `offset` goes, if one does.
+    pub(crate) fn link_at(&self, offset: usize) -> Option<&str> {
+        self.links
+            .iter()
+            .find(|link| link.range.contains(&offset))
+            .map(|link| link.url.as_str())
+    }
 }
 
 /// A list item, with its checkbox when it is a task.
@@ -59,9 +84,9 @@ fn blocks(events: &mut Events, end: Option<TagEnd>) -> Vec<Block> {
                 break;
             }
             event if is_inline(event) => {
-                let spans = inlines(events, None);
-                if !spans.is_empty() {
-                    blocks.push(Block::Paragraph(spans));
+                let inline = inlines(events, None);
+                if !inline.spans.is_empty() {
+                    blocks.push(Block::Paragraph(inline));
                 }
             }
             _ => {
@@ -120,10 +145,10 @@ fn block(events: &mut Events, event: Event) -> Option<Block> {
                     _ => {}
                 }
             }
-            Some(Block::Paragraph(vec![Span::new(
-                html.trim_end().to_string(),
-                muted(),
-            )]))
+            Some(Block::Paragraph(Inline {
+                spans: vec![Span::new(html.trim_end().to_string(), muted())],
+                links: Vec::new(),
+            }))
         }
         Event::Rule => Some(Block::Rule),
         // Anything else holding blocks, such as a footnote definition, shows its contents.
@@ -231,13 +256,16 @@ impl Marks {
 }
 
 /// Inline content up to `end`, or, with no `end`, up to the next event that is not inline.
-fn inlines(events: &mut Events, end: Option<TagEnd>) -> Vec<Span> {
+fn inlines(events: &mut Events, end: Option<TagEnd>) -> Inline {
     let mut spans: Vec<Span> = Vec::new();
+    let mut links = Vec::new();
+    let mut open_links: Vec<(usize, String)> = Vec::new();
     let mut marks = Marks::default();
     let push = |spans: &mut Vec<Span>, text: &str, style: SpanStyle| match spans.last_mut() {
         Some(last) if last.style == style => last.text.push_str(text),
         _ => spans.push(Span::new(text, style)),
     };
+    let joined = |spans: &[Span]| spans.iter().map(|span| span.text.len()).sum::<usize>();
     while let Some(event) = events.peek() {
         if end.is_none() {
             let open = marks.strong + marks.emphasis + marks.struck + marks.link + marks.image;
@@ -263,11 +291,22 @@ fn inlines(events: &mut Events, end: Option<TagEnd>) -> Vec<Span> {
                 marks.image = marks.image.saturating_sub(1);
             }
             Event::Start(tag) => {
+                if let Tag::Link { dest_url, .. } = &tag {
+                    open_links.push((joined(&spans), dest_url.to_string()));
+                }
                 if let Some(count) = marks.count(tag.to_end()) {
                     *count += 1;
                 }
             }
             Event::End(tag) => {
+                if tag == TagEnd::Link
+                    && let Some((start, url)) = open_links.pop()
+                {
+                    links.push(Link {
+                        range: start..joined(&spans),
+                        url,
+                    });
+                }
                 if let Some(count) = marks.count(tag) {
                     *count = count.saturating_sub(1);
                 }
@@ -275,7 +314,7 @@ fn inlines(events: &mut Events, end: Option<TagEnd>) -> Vec<Span> {
             _ => {}
         }
     }
-    spans
+    Inline { spans, links }
 }
 
 fn code_style() -> SpanStyle {

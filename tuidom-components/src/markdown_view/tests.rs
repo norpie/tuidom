@@ -140,3 +140,54 @@ fn struck_text_is_struck_through() {
     let (x, y) = h.find_text("kept").unwrap();
     assert!(!h.cell(x, y).unwrap().strikethrough);
 }
+
+fn clicked(
+    source: &'static str,
+    width: u16,
+    height: u16,
+) -> (Harness, tuidom_ui::Signal<Vec<String>>) {
+    let urls = tuidom_ui::state(Vec::new());
+    let h = Harness::new(width, height, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(width));
+        style.height(Length::Cells(height));
+        view! {
+            MarkdownView {
+                source: source.to_string(),
+                on_link: move |url: String| urls.update(|u| u.push(url)),
+                style: style.clone(),
+            }
+        }
+    });
+    (h, urls)
+}
+
+#[test]
+fn a_click_on_a_link_reports_where_it_goes() {
+    let (mut h, urls) = clicked("see [one](https://one.test) or [two](two.md)", 30, 3);
+    h.click_text("two");
+    h.click_text("one");
+    assert_eq!(urls.get(), ["two.md", "https://one.test"]);
+}
+
+#[test]
+fn a_click_beside_a_link_reports_nothing() {
+    let (mut h, urls) = clicked("see [one](https://one.test)", 30, 3);
+    h.click_text("see");
+    let (x, y) = h.find_text("one").unwrap();
+    h.click(x + 5, y);
+    assert!(urls.get().is_empty());
+}
+
+#[test]
+fn links_work_on_a_wrapped_row_and_in_a_table_cell() {
+    let (mut h, urls) = clicked(
+        "words before [the link](a)\n\n| x |\n|---|\n| [cell](b) |",
+        14,
+        8,
+    );
+    h.click_text("link");
+    h.click_text("cell");
+    assert_eq!(urls.get(), ["a", "b"]);
+}
