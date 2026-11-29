@@ -107,3 +107,61 @@ fn a_long_line_is_cut_at_the_edge() {
     let mut h = harness(lines, false);
     assert_eq!(h.row(1), "x".repeat(24));
 }
+
+fn wide() -> Signal<Vec<String>> {
+    state(vec![
+        "short".to_string(),
+        "let a_rather_long_name = 1234567890;".to_string(),
+        "x".to_string(),
+    ])
+}
+
+#[test]
+fn right_shifts_the_code_under_a_gutter_that_stays() {
+    let mut h = harness(wide(), true);
+    focus(&mut h);
+    for _ in 0..4 {
+        h.press(KeyCode::Right);
+    }
+    assert_eq!(h.row(2), "2 a_rather_long_name = 1");
+    assert_eq!(h.row(1), "1 t");
+    h.press(KeyCode::Left);
+    assert_eq!(h.row(2), "2  a_rather_long_name =");
+}
+
+#[test]
+fn shifting_stops_where_the_widest_line_in_view_ends() {
+    let mut h = harness(wide(), true);
+    focus(&mut h);
+    for _ in 0..100 {
+        h.press(KeyCode::Right);
+    }
+    assert_eq!(h.row(2), "2 ong_name = 1234567890;");
+}
+
+#[test]
+fn right_on_lines_that_fit_leaves_them_and_passes_the_key_on() {
+    let mut h = harness(numbered(3), true);
+    focus(&mut h);
+    h.press(KeyCode::Right);
+    assert_eq!(row(&mut h, 1), "1 fn f0() {}");
+}
+
+#[test]
+fn a_sideways_wheel_shifts_the_code() {
+    let mut h = harness(wide(), true);
+    h.runtime().simulate_horizontal_scroll(5, 2, -3);
+    assert_eq!(h.row(2), "2  a_rather_long_name =");
+}
+
+#[test]
+fn a_scrollbar_does_not_cover_the_end_of_the_widest_line() {
+    let lines = wide();
+    lines.update(|l| l.extend((0..10).map(|i| i.to_string())));
+    let mut h = harness(lines, true);
+    focus(&mut h);
+    for _ in 0..100 {
+        h.press(KeyCode::Right);
+    }
+    assert_eq!(row(&mut h, 2), " 2 g_name = 1234567890;");
+}
