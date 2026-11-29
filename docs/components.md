@@ -549,6 +549,36 @@ The marks are the app's to keep true. An index names a row by position, so when 
 underneath it, as when a filter changes, clear or remap the set. A tree's ids stay valid, and a
 node marked under a collapsed parent stays marked.
 
+A `Table` can show and change a sort, given `sort`, a `Signal<Option<Sort>>` naming the sorted
+column and its direction. Only columns built with `Column::sortable()` take part. The sorted
+column's title ends in `▲`, or `▼` while descending, cut shorter to make room so the column keeps
+its width. A click on a sortable title sorts by it, smallest first, and a second click flips it;
+there is no third state, so returning to the unsorted order is the app's to offer. While the
+table is focused, `s` moves the sort to the next sortable column, wrapping around, and Shift-`s`
+flips it. An app binding `s` on the root does not get it while a sortable table has focus.
+
+The table does no sorting itself. It only knows each cell's text, which would mean asking for
+every cell and comparing numbers as text. The app reads the sort and gives `cell` and `count`
+its rows in that order:
+
+```rust
+let by = state(None);
+let order = derived(move || sorted_indices(&rows.get(), by.get()));
+view! {
+    Table {
+        columns: vec![Column::new("PID", 6).sortable(), Column::new("Name", 14).sortable()],
+        count: order.with(Vec::len),
+        cell: move |(row, column): (usize, usize)| text_at(order.with(|o| o[row]), column),
+        selected: process,
+        sort: Some(by),
+        style: grow(),
+    }
+}
+```
+
+The selection and marks are row indices, so after a new order they name other rows, as they do
+after a filter. Clear or remap them when the sort changes.
+
 A cell is asked for again when a signal its closure read changes, so a table over a signal
 updates in place. Text wider than its column is cut short with `…`, and the header follows the
 rows when they scroll sideways.

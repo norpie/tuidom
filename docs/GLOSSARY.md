@@ -342,6 +342,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Mark** — A row of a `List` or `Table`, or a node of a `Tree`, picked for a bulk action apart from the selected row, and kept in the `marked` set the app binds: indices for a list or table, ids for a tree. See [data](components.md#data).
 
+**Sort** — Which `Table` column the rows are ordered by, and whether descending, held in the `sort` signal the app binds. The table shows and changes it; the app orders the rows. Only a column built with `Column::sortable()` can be sorted by. See [data](components.md#data).
+
 **Toaster** — The wrapper that shows the toasts components send through `use_toaster`, towered from a corner or edge of the screen, the top-right unless placed. See [feedback](components.md#feedback).
 
 ## Routing
