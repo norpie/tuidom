@@ -579,6 +579,14 @@ view! {
 The selection and marks are row indices, so after a new order they name other rows, as they do
 after a filter. Clear or remap them when the sort changes.
 
+Given `widths`, a `Signal<Vec<u16>>`, the columns can be resized with the mouse: dragging the
+line after a title in the header resizes that column, and the last column gets a line after its
+title for the same purpose. The column follows the pointer, but never narrower than three cells.
+Column `i` is `widths[i]` wide, or its own `Column::width` while the vector is shorter, and a
+drag writes the new width there. The app owns the signal, so keeping it outside a tab, or
+saving it, keeps the widths. There are no resizing keys, since a table has no focused column to
+resize.
+
 A cell is asked for again when a signal its closure read changes, so a table over a signal
 updates in place. Text wider than its column is cut short with `…`, and the header follows the
 rows when they scroll sideways.
