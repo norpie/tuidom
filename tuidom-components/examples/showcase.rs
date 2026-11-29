@@ -18,6 +18,7 @@
 //! Click a toast     — dismiss it
 //! Click a field's label — focus the field
 //! t                 — switch between the dark and light themes (outside a text field)
+//! ?                 — list the keys (outside a text field)
 //! q                 — quit (outside a text field)
 
 use std::collections::HashSet;
@@ -27,18 +28,19 @@ use std::time::Duration;
 use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
-    Badge, BadgeProps, Breadcrumbs, BreadcrumbsProps, Button, ButtonProps, ButtonVariant, Checkbox,
-    CheckboxProps, Column, Combobox, ComboboxProps, CommandPalette, CommandPaletteProps,
-    ConfirmDialog, ConfirmDialogProps, ContextMenu, ContextMenuProps, Divider, DividerProps,
-    FilePicker, FilePickerProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List,
-    ListProps, LogView, LogViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
-    MenuProps, Modal, ModalProps, Orientation, Pagination, PaginationProps, Panel, PanelProps,
-    ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable, ScrollableProps,
-    SegmentedControl, SegmentedControlProps, Select, SelectProps, Side, Slider, SliderProps,
-    Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps,
-    Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput, TextInputProps, Theme,
-    Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
-    install_theme, use_toaster,
+    Accordion, AccordionProps, Badge, BadgeProps, Breadcrumbs, BreadcrumbsProps, Button,
+    ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Combobox, ComboboxProps,
+    CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu,
+    ContextMenuProps, Divider, DividerProps, Drawer, DrawerProps, Edge, FilePicker,
+    FilePickerProps, KeyHelp, KeyHelpProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
+    List, ListProps, LogView, LogViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
+    MenuProps, Modal, ModalProps, NumberInput, NumberInputProps, Orientation, Pagination,
+    PaginationProps, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps,
+    Scrollable, ScrollableProps, SegmentedControl, SegmentedControlProps, Select, SelectProps,
+    Side, Slider, SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps,
+    Switch, SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput,
+    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
+    TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -233,6 +235,49 @@ fn trail() -> Vec<String> {
         .to_vec()
 }
 
+fn keys(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(key, what)| (key.to_string(), what.to_string()))
+        .collect()
+}
+
+/// The keys listed by `?`, a shorter form of the module docs above.
+fn key_groups() -> Vec<(String, Vec<(String, String)>)> {
+    vec![
+        (
+            "Anywhere".to_string(),
+            keys(&[
+                ("tab", "move focus"),
+                ("ctrl-p", "command palette"),
+                ("t", "switch theme"),
+                ("?", "this list"),
+                ("q", "quit"),
+            ]),
+        ),
+        (
+            "Collections".to_string(),
+            keys(&[
+                ("↑/↓", "move"),
+                ("pgup/pgdn", "a screenful"),
+                ("home/end", "either end"),
+                ("space", "mark a row"),
+                ("ctrl-a", "mark all"),
+            ]),
+        ),
+        (
+            "Controls".to_string(),
+            keys(&[
+                ("enter/space", "press or toggle"),
+                ("←/→", "tabs, segments, pages"),
+                ("↑/↓", "step a number"),
+                (".", "hidden files"),
+                ("backspace", "folder up"),
+            ]),
+        ),
+    ]
+}
+
 fn sizes() -> Vec<String> {
     ["Small", "Medium", "Large", "Extra large"]
         .map(String::from)
@@ -321,6 +366,7 @@ struct Fields {
     language: Signal<Option<usize>>,
     volume: Signal<f64>,
     period: Signal<usize>,
+    seats: Signal<f64>,
 }
 
 fn inputs(fields: Fields) -> View {
@@ -334,6 +380,7 @@ fn inputs(fields: Fields) -> View {
         language,
         volume,
         period,
+        seats,
     } = fields;
     let summary = move || {
         let name = match name.get() {
@@ -344,7 +391,7 @@ fn inputs(fields: Fields) -> View {
             .get()
             .map_or_else(|| "no language".to_string(), |i| languages()[i].clone());
         format!(
-            "{name} · {}-character password · {} · alerts {} · {} plan · {} · {language} · volume {} · {}",
+            "{name} · {}-character password · {} · alerts {} · {} plan · {} · {language} · volume {} · {} · {} seats",
             password.get().chars().count(),
             if subscribe.get() {
                 "subscribed"
@@ -356,6 +403,7 @@ fn inputs(fields: Fields) -> View {
             sizes()[size.get()],
             volume.get(),
             periods()[period.get()].to_lowercase(),
+            seats.get(),
         )
     };
     view! {
@@ -420,14 +468,51 @@ fn inputs(fields: Fields) -> View {
                     title: "Segmented control".to_string(),
                     SegmentedControl { options: periods(), selected: period },
                 },
+                box {
+                    style: form(16),
+                    NumberInput {
+                        value: seats,
+                        min: 1.0,
+                        max: 99.0,
+                        label: "Seats".to_string(),
+                        description: "↑/↓ to step".to_string(),
+                    },
+                },
             },
             Label { text: summary(), tone: LabelTone::Muted },
         }
     }
 }
 
+fn faq() -> Vec<String> {
+    [
+        "What is a drawer?",
+        "Why one open at a time?",
+        "What does a closed section keep?",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+fn faq_answer(index: usize) -> View {
+    let answer = match index {
+        0 => "A modal against an edge of the screen.",
+        1 => "It is single: opening a section closes the others.",
+        _ => "Nothing: its content mounts again when it opens.",
+    };
+    view! { Label { text: answer.to_string(), tone: LabelTone::Muted } }
+}
+
+fn drawer_style() -> Style {
+    let mut style = stack();
+    style.gap(FlexGap::new(1, 0));
+    style
+}
+
 fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) -> View {
     let confirming = state(false);
+    let drawer = state(false);
+    let asked = state(HashSet::from([0_usize]));
     let answer = state("nothing yet");
     view! {
         box {
@@ -465,20 +550,31 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
                             box {
                                 style: row(),
                                 Button {
-                                    label: "Open modal".to_string(),
+                                    label: "Modal".to_string(),
                                     variant: ButtonVariant::Secondary,
                                     on_press: move |_| modal.set(true),
                                 },
                                 Button {
-                                    label: "Open confirm dialog".to_string(),
+                                    label: "Confirm dialog".to_string(),
                                     variant: ButtonVariant::Secondary,
                                     on_press: move |_| confirming.set(true),
                                 },
                                 Button {
-                                    label: "Open command palette".to_string(),
+                                    label: "Palette".to_string(),
                                     variant: ButtonVariant::Secondary,
                                     on_press: move |_| palette.set(true),
                                 },
+                                Button {
+                                    label: "Drawer".to_string(),
+                                    variant: ButtonVariant::Secondary,
+                                    on_press: move |_| drawer.set(true),
+                                },
+                            },
+                            Accordion {
+                                sections: faq(),
+                                open: asked,
+                                content: move |i: usize| faq_answer(i),
+                                single: true,
                             },
                         },
                     }
@@ -492,6 +588,23 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
                     Label { text: "Escape or a click outside closes it.".to_string() },
                     box {
                         Button { label: "Close".to_string(), on_press: move |_| modal.set(false) },
+                    },
+                },
+            },
+            Drawer {
+                open: drawer,
+                edge: Edge::Right,
+                size: 44,
+                title: "A drawer".to_string(),
+                box {
+                    style: drawer_style(),
+                    Label { text: "Escape or a click outside closes it.".to_string() },
+                    Label {
+                        text: "It traps focus, like a modal.".to_string(),
+                        tone: LabelTone::Muted,
+                    },
+                    box {
+                        Button { label: "Close".to_string(), on_press: move |_| drawer.set(false) },
                     },
                 },
             },
@@ -945,6 +1058,7 @@ fn showcase() -> View {
         language: state(None),
         volume: state(40.0),
         period: state(1),
+        seats: state(5.0),
     };
     let ratio = state(0.4);
     let progress = state(60.0);
@@ -969,6 +1083,7 @@ fn showcase() -> View {
         activated: state(String::from("nothing yet")),
     };
 
+    let help = state(false);
     let doc = use_document().expect("an App body has a document");
     let quit = doc.clone();
     let switch_theme = move || {
@@ -986,6 +1101,7 @@ fn showcase() -> View {
         }
         match key.code {
             KeyCode::Char('t') => switch_theme(),
+            KeyCode::Char('?') => help.set(true),
             KeyCode::Char('q') => quit.quit(),
             _ => {}
         }
@@ -1045,10 +1161,12 @@ fn showcase() -> View {
                         view! { KeyHint { key: "←/→".to_string(), label: "sections".to_string() } },
                         view! { KeyHint { key: "t".to_string(), label: "theme".to_string() } },
                         view! { KeyHint { key: "ctrl-p".to_string(), label: "commands".to_string() } },
+                        view! { KeyHint { key: "?".to_string(), label: "keys".to_string() } },
                         view! { KeyHint { key: "q".to_string(), label: "quit".to_string() } },
                     ]),
                     right: view! { text(if dark.get() { "dark theme" } else { "light theme" }) },
                 },
+                KeyHelp { open: help, groups: key_groups() },
                 CommandPalette {
                     open: palette,
                     commands: palette_commands(),
