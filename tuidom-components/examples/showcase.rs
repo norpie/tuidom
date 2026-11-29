@@ -23,7 +23,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::spans::{Span, SpanStyle};
@@ -32,17 +32,17 @@ use tuidom_components::{
     Accordion, AccordionProps, Badge, BadgeProps, Breadcrumbs, BreadcrumbsProps, Button,
     ButtonProps, ButtonVariant, Checkbox, CheckboxProps, CodeView, CodeViewProps, Column, Combobox,
     ComboboxProps, CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps,
-    ContextMenu, ContextMenuProps, Divider, DividerProps, Drawer, DrawerProps, Edge, FilePicker,
-    FilePickerProps, KeyHelp, KeyHelpProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
-    List, ListProps, LogView, LogViewProps, MarkdownView, MarkdownViewProps, Menu, MenuBar,
-    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, NumberInput,
-    NumberInputProps, Orientation, Pagination, PaginationProps, Panel, PanelProps, ProgressBar,
-    ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable, ScrollableProps, SegmentedControl,
-    SegmentedControlProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps,
-    Split, SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps, Table, TableProps, Tabs,
-    TabsProps, TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster,
-    ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme,
-    use_toaster,
+    ContextMenu, ContextMenuProps, Date, DatePicker, DatePickerProps, Divider, DividerProps,
+    Drawer, DrawerProps, Edge, FilePicker, FilePickerProps, KeyHelp, KeyHelpProps, KeyHint,
+    KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, LogView, LogViewProps,
+    MarkdownView, MarkdownViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, MenuProps,
+    Modal, ModalProps, NumberInput, NumberInputProps, Orientation, Pagination, PaginationProps,
+    Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
+    ScrollableProps, SegmentedControl, SegmentedControlProps, Select, SelectProps, Side, Slider,
+    SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch,
+    SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput,
+    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
+    TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -369,6 +369,15 @@ struct Fields {
     volume: Signal<f64>,
     period: Signal<usize>,
     seats: Signal<f64>,
+    due: Signal<Option<Date>>,
+}
+
+/// Today in UTC, which is as close as the standard library gets without a time zone database.
+fn today() -> Date {
+    let days = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() / 86_400);
+    Date::default().add_days(days as i64)
 }
 
 fn inputs(fields: Fields) -> View {
@@ -383,6 +392,7 @@ fn inputs(fields: Fields) -> View {
         volume,
         period,
         seats,
+        due,
     } = fields;
     let summary = move || {
         let name = match name.get() {
@@ -478,6 +488,15 @@ fn inputs(fields: Fields) -> View {
                         max: 99.0,
                         label: "Seats".to_string(),
                         description: "↑/↓ to step".to_string(),
+                    },
+                },
+                box {
+                    style: form(16),
+                    DatePicker {
+                        value: due,
+                        today: Some(today()),
+                        label: "Due".to_string(),
+                        placeholder: "Pick a day".to_string(),
                     },
                 },
             },
@@ -1174,6 +1193,7 @@ fn showcase() -> View {
         volume: state(40.0),
         period: state(1),
         seats: state(5.0),
+        due: state(None),
     };
     let ratio = state(0.4);
     let progress = state(60.0);
