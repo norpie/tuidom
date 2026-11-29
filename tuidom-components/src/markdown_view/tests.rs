@@ -122,3 +122,12 @@ fn a_new_source_is_laid_out_again() {
     source.set("Two *words*".to_string());
     assert_eq!(h.row(0), "Two words");
 }
+
+#[test]
+fn a_quote_wraps_within_the_view() {
+    let mut h = harness("> one two three four five six", 12, 4);
+    assert_eq!(
+        lines(&mut h)[..3],
+        ["│ one two", "│ three four", "│ five six"]
+    );
+}

@@ -193,6 +193,8 @@ fn code_text() -> Style {
 
 fn quote() -> Style {
     let mut style = Style::new();
+    // A column, so the blocks inside are stretched to the quote's width and wrap within it.
+    style.flex_direction(FlexDirection::Column);
     style.border(
         Border::new(BorderCharset::single()).with_sides(Sides::new(false, false, false, true)),
     );
