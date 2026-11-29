@@ -3,6 +3,7 @@ mod tests;
 
 use tuidom::event::KeyCode;
 use tuidom::style::{AlignSelf, Color, EdgeInsets, FlexDirection, Length, Overflow, Style};
+use tuidom::{Document, NodeId};
 use tuidom_ui::{
     Callback, Children, View, component, derived, effect, node_ref, on_cleanup, on_mount, state,
     text, use_document, view, virtual_list, virtual_list_ref,
@@ -76,33 +77,15 @@ pub fn LogView(count: usize, line: Callback<usize, String>, #[prop(default)] sty
         }
     });
 
-    // Whether the key was taken. Up or Down that cannot scroll further is left to focus navigation.
     let scroll = move |code: KeyCode| {
-        let Some((doc, body)) = frame_ref.document().zip(list.node()) else {
-            return false;
-        };
-        let offset = doc.scroll_offset(body).y;
-        let page = doc
-            .get_node(body)
-            .and_then(|node| node.layout)
-            .map_or(1, |layout| layout.scrollport.height.max(1));
-        let y = match code {
-            KeyCode::Up => offset.saturating_sub(1),
-            KeyCode::Down => offset.saturating_add(1),
-            KeyCode::PageUp => offset.saturating_sub(page),
-            KeyCode::PageDown => offset.saturating_add(page),
-            KeyCode::Home => 0,
-            KeyCode::End => u16::MAX,
-            _ => return false,
-        };
-        if let Err(err) = doc.scroll_to(body, 0, y) {
-            tracing::warn!(?body, "log view cannot scroll: {err}");
-        }
-        if code == KeyCode::End {
+        let taken = frame_ref
+            .document()
+            .zip(list.node())
+            .is_some_and(|(doc, body)| scroll_by_key(&doc, body, code));
+        if taken && code == KeyCode::End {
             following.set(true);
-            return true;
         }
-        doc.scroll_offset(body).y != offset || !matches!(code, KeyCode::Up | KeyCode::Down)
+        taken
     };
 
     let lines = Children::new(move || {
@@ -141,6 +124,30 @@ pub fn LogView(count: usize, line: Callback<usize, String>, #[prop(default)] sty
             }
         }
     }
+}
+
+/// Scroll `body` a line for Up or Down, a screenful for PageUp or PageDown, or to either end for
+/// Home or End. Returns whether the key was taken: Up or Down that cannot scroll further is left
+/// to focus navigation.
+pub(crate) fn scroll_by_key(doc: &Document, body: NodeId, code: KeyCode) -> bool {
+    let offset = doc.scroll_offset(body).y;
+    let page = doc
+        .get_node(body)
+        .and_then(|node| node.layout)
+        .map_or(1, |layout| layout.scrollport.height.max(1));
+    let y = match code {
+        KeyCode::Up => offset.saturating_sub(1),
+        KeyCode::Down => offset.saturating_add(1),
+        KeyCode::PageUp => offset.saturating_sub(page),
+        KeyCode::PageDown => offset.saturating_add(page),
+        KeyCode::Home => 0,
+        KeyCode::End => u16::MAX,
+        _ => return false,
+    };
+    if let Err(err) = doc.scroll_to(body, 0, y) {
+        tracing::warn!(?body, "cannot scroll: {err}");
+    }
+    doc.scroll_offset(body).y != offset || !matches!(code, KeyCode::Up | KeyCode::Down)
 }
 
 fn badge(unseen: usize) -> String {

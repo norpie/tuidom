@@ -12,16 +12,16 @@ use tuidom::canvas::{CanvasBuffer, CanvasStyle};
 use tuidom::event::{HoverEvent, KeyCode, MouseButton};
 use tuidom::headless::{HeadlessRuntime, ScreenColor};
 use tuidom::image::{ImageData, ImageFit};
+use tuidom::spans::{Span, SpanStyle};
 use tuidom::style::{
     Color, Display, FlexDirection, FlexGap, FlexWrap, Length, Overflow, Position, Style,
 };
-use tuidom::spans::{Span, SpanStyle};
 use tuidom::{Document, NodeId};
 
 use super::{
     Children, View, VirtualListRef, boxed, canvas, component, dyn_spans, dyn_text, dynamic,
-    fragment, image, keyed, mount, node_ref, spans, text, use_document, virtual_list, virtual_list_measured,
-    virtual_list_ref,
+    fragment, image, keyed, mount, node_ref, spans, text, use_document, virtual_list,
+    virtual_list_measured, virtual_list_ref,
 };
 use crate::testing::Harness;
 use crate::{Callback, Signal, state};
