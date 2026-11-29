@@ -73,12 +73,14 @@ async fn input_task(doc: Document, mut info: TerminalInfo) -> io::Result<()> {
     let mut event_stream = EventStream::new();
 
     loop {
+        // Created before the check: `quit` wakes only waiters that exist when it is called.
+        let shutdown = doc.inner.shutdown_notify.notified();
         if is_shutdown(&doc) {
             break;
         }
 
         tokio::select! {
-            _ = doc.inner.shutdown_notify.notified() => break,
+            _ = shutdown => break,
             maybe_event = event_stream.next() => {
                 match maybe_event {
                     Some(Ok(crossterm_event)) => {
@@ -115,12 +117,14 @@ async fn event_task(doc: Document) -> io::Result<()> {
     let mut event_state = RuntimeEventState::default();
 
     loop {
+        // Created before the check: `quit` wakes only waiters that exist when it is called.
+        let shutdown = doc.inner.shutdown_notify.notified();
         if is_shutdown(&doc) {
             break;
         }
 
         tokio::select! {
-            _ = doc.inner.shutdown_notify.notified() => break,
+            _ = shutdown => break,
             maybe_batch = recv_runtime_batch(&doc) => {
                 let Some(batch) = maybe_batch else {
                     if is_shutdown(&doc) {
@@ -158,6 +162,8 @@ async fn render_task(doc: Document, terminal: Terminal) -> io::Result<()> {
     .await?;
 
     loop {
+        // Created before the check: `quit` wakes only waiters that exist when it is called.
+        let shutdown = doc.inner.shutdown_notify.notified();
         if is_shutdown(&doc) {
             break;
         }
@@ -168,7 +174,7 @@ async fn render_task(doc: Document, terminal: Terminal) -> io::Result<()> {
         }
 
         tokio::select! {
-            _ = doc.inner.shutdown_notify.notified() => break,
+            _ = shutdown => break,
 
             _ = doc.inner.resize_notify.notified() => {
                 if is_shutdown(&doc) {
