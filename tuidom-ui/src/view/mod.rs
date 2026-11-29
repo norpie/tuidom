@@ -56,6 +56,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::mem;
 use std::ops::Range;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -1309,14 +1310,22 @@ fn mount_at(
     };
     // Mounting is trusted event-task work: the binding effects it runs, and any signal writes an
     // `on_mount` callback makes, flush inline in this frame rather than deferring to a session mailbox.
-    let mounted = with_inline_flush(|| {
-        scope.run(|| with_mount_callbacks(|| mount_view(doc, parent, before, view, &scope)))
-    });
+    let mounted = catch_unwind(AssertUnwindSafe(|| {
+        with_inline_flush(|| {
+            scope.run(|| with_mount_callbacks(|| mount_view(doc, parent, before, view, &scope)))
+        })
+    }));
     match mounted {
-        Ok(roots) => Ok(Mounted { scope, roots }),
-        Err(err) => {
+        Ok(Ok(roots)) => Ok(Mounted { scope, roots }),
+        Ok(Err(err)) => {
             scope.dispose();
             Err(err)
+        }
+        // Disposing removes the nodes placed before the panic, which would otherwise stay in the
+        // DOM with nothing to unmount them.
+        Err(panic) => {
+            scope.dispose();
+            resume_unwind(panic)
         }
     }
 }

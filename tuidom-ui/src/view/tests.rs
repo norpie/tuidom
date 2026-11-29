@@ -1,6 +1,7 @@
 //! View-layer tests. Everything is asserted through the headless screen — painted cells,
 //! not internals — because that is the only ground truth for "the signal reached the node".
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -354,6 +355,36 @@ fn a_dynamic_block_swaps_content_on_a_structural_change() {
     show.set(false); // reruns the block: old text unmounted, new mounted before the marker
     rt.render().unwrap();
     assert_eq!(rt.get_cell(0, 0).unwrap().text, "N");
+}
+
+#[test]
+fn a_dynamic_block_whose_content_panics_while_mounting_leaves_nothing_behind() {
+    let doc = Document::new().unwrap();
+    let mode = state(0);
+    let _mounted = mount(
+        &doc,
+        doc.root(),
+        dynamic(move || match mode.get() {
+            0 => text("A").into(),
+            1 => fragment(vec![
+                text("P").into(),
+                component(|| panic!("content panics while mounting")),
+            ]),
+            _ => text("Z").into(),
+        }),
+    )
+    .unwrap();
+    assert_eq!(doc.get_children(doc.root()).len(), 2);
+
+    let caught = catch_unwind(AssertUnwindSafe(|| mode.set(1)));
+    assert!(caught.is_err());
+    assert_eq!(doc.get_children(doc.root()).len(), 1);
+
+    mode.set(2);
+    let mut rt = HeadlessRuntime::new(doc.clone(), 10, 1);
+    rt.render().unwrap();
+    assert_eq!(row0(&rt, 2), "Z ");
+    assert_eq!(doc.get_children(doc.root()).len(), 2);
 }
 
 #[test]
