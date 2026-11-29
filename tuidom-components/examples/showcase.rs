@@ -6,7 +6,8 @@
 //! Enter             — break a line in the notes, where Up and Down stay inside and Tab leaves
 //! Typing            — filter a combobox's options or the command palette's commands
 //! Arrows            — move a radio selection, a slider, a list's highlight, or a split
-//! PageUp / PageDown, Home / End — move through a list, tree, or table
+//! PageUp / PageDown, Home / End — move through a list, tree, or table, or scroll the log
+//! End               — follow the log's newest line again, as does clicking its count
 //! Space, Shift+arrows — mark rows of the list; Ctrl-A marks them all and Escape clears them
 //! Left / Right      — collapse or expand a tree node while the tree is focused
 //! Left / Right      — scroll the table a column at a time while it is focused
@@ -19,24 +20,26 @@
 //! q                 — quit (outside a text field)
 
 use std::collections::HashSet;
+use std::time::Duration;
+
 use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Style};
 use tuidom_components::{
     Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Combobox, ComboboxProps,
     CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu,
     ContextMenuProps, Divider, DividerProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
-    List, ListProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal,
-    ModalProps, Orientation, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup,
-    RadioGroupProps, Scrollable, ScrollableProps, Select, SelectProps, Side, Slider, SliderProps,
-    Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps,
-    Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput, TextInputProps, Theme,
-    Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
-    install_theme, use_toaster,
+    List, ListProps, LogView, LogViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
+    MenuProps, Modal, ModalProps, Orientation, Panel, PanelProps, ProgressBar, ProgressBarProps,
+    RadioGroup, RadioGroupProps, Scrollable, ScrollableProps, Select, SelectProps, Side, Slider,
+    SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch,
+    SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput,
+    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
+    TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
-    App, Callback, Children, Signal, View, component, effect, fragment, state, text, use_document,
-    view,
+    App, Callback, Children, Signal, View, component, effect, fragment, spawn, state, text,
+    use_document, view,
 };
 
 fn screen() -> Style {
@@ -502,8 +505,35 @@ fn progress_row(name: &'static str, tone: Tone, progress: Signal<f64>) -> View {
     }
 }
 
+/// A made-up request log line, the `n`th since the showcase started.
+fn log_line(n: usize) -> String {
+    const ROUTES: [&str; 5] = [
+        "/tasks",
+        "/tasks/42",
+        "/projects",
+        "/search?q=log",
+        "/health",
+    ];
+    const METHODS: [&str; 3] = ["GET", "GET", "POST"];
+    let status = if n % 11 == 7 { 500 } else { 200 };
+    format!(
+        "{:02}:{:02} {:<4} {:<14} {status} {}ms",
+        n / 60 % 60,
+        n % 60,
+        METHODS[n % METHODS.len()],
+        ROUTES[n * 7 % ROUTES.len()],
+        n * 37 % 90 + 3,
+    )
+}
+
+fn log_style() -> Style {
+    let mut style = sized(38);
+    style.height(Length::Cells(6));
+    style
+}
+
 #[component]
-fn Feedback(progress: Signal<f64>) -> View {
+fn Feedback(progress: Signal<f64>, log: Signal<Vec<String>>) -> View {
     view! {
         box {
             style: section(),
@@ -528,9 +558,20 @@ fn Feedback(progress: Signal<f64>) -> View {
                         { progress_row("Destructive", Tone::Destructive, progress) },
                     },
                 },
-                Group {
-                    title: "Spinner".to_string(),
-                    Spinner { label: "Working".to_string() },
+                box {
+                    style: spaced(),
+                    Group {
+                        title: "Spinner".to_string(),
+                        Spinner { label: "Working".to_string() },
+                    },
+                    Group {
+                        title: "Log".to_string(),
+                        LogView {
+                            count: log.with(Vec::len),
+                            line: move |i: usize| log.with(|log: &Vec<String>| log[i].clone()),
+                            style: log_style(),
+                        },
+                    },
                 },
             },
             box {
@@ -820,6 +861,15 @@ fn showcase() -> View {
     };
     let ratio = state(0.4);
     let progress = state(60.0);
+    let log = state((0..20).map(log_line).collect::<Vec<_>>());
+    spawn(async move {
+        let mut ticks = tokio::time::interval(Duration::from_millis(700));
+        ticks.tick().await;
+        loop {
+            ticks.tick().await;
+            log.update(|log| log.push(log_line(log.len())));
+        }
+    });
     let modal = state(false);
     let palette = state(false);
     let chosen = state(String::from("nothing yet"));
@@ -895,7 +945,7 @@ fn showcase() -> View {
                             0 => { buttons(last) },
                             1 => { inputs(fields) },
                             2 => { containers(ratio, modal, palette) },
-                            3 => Feedback { progress: progress },
+                            3 => Feedback { progress: progress, log: log },
                             4 => { navigation(chosen) },
                             5 => { data(data_state) },
                             _ => { text_section() },
