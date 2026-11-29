@@ -3,7 +3,7 @@ mod tests;
 
 use std::collections::HashSet;
 
-use tuidom::event::{KeyCode, KeyModifiers, MouseButton};
+use tuidom::event::{DragEvent, DragPhase, KeyCode, KeyModifiers, MouseButton};
 use tuidom::style::{Border, Color, FlexDirection, Length, Overflow, ScrollbarShow, Sides, Style};
 use tuidom::virtualize::Window;
 use tuidom_ui::{
@@ -74,6 +74,11 @@ pub struct Sort {
 /// and `count` give the rows in the sorted order, and since `selected` and `marked` are row
 /// indices, keeping them on the same rows across a new order is the app's to do.
 ///
+/// Given `widths`, the columns can be resized by dragging the line after each title in the
+/// header, down to three cells, the last one by a line after its title. Column `i` is then
+/// `widths[i]` cells wide, or its own width while `widths` is shorter, and a drag writes the new
+/// width there.
+///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
 pub fn Table(
@@ -84,6 +89,7 @@ pub fn Table(
     #[prop(default)] on_activate: Callback<usize>,
     #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
     #[prop(default)] sort: Option<Signal<Option<Sort>>>,
+    #[prop(default)] widths: Option<Signal<Vec<u16>>>,
     #[prop(default)] style: Style,
 ) -> View {
     let shape = use_shape();
@@ -99,8 +105,51 @@ pub fn Table(
             .map(|cell| cell.call((row, column)))
             .unwrap_or_default()
     };
+    // The columns with any width the app keeps in `widths` in place of their own.
+    let laid_out = derived(move || {
+        let mut laid_out = columns.get();
+        if let Some(widths) = widths.get() {
+            widths.with(|widths| {
+                for (column, &width) in laid_out.iter_mut().zip(widths) {
+                    column.width = width;
+                }
+            });
+        }
+        laid_out
+    });
     let width_of =
-        move |column: usize| columns.with(|columns| columns.get(column).map_or(0, |c| c.width));
+        move |column: usize| laid_out.with(|columns| columns.get(column).map_or(0, |c| c.width));
+    // The width a drag started from, and the column it resizes.
+    let resizing = state(None::<(usize, u16)>);
+    let resize = move |column: usize, ev: &DragEvent| {
+        let Some(widths) = widths.get() else {
+            return;
+        };
+        if ev.phase == DragPhase::End {
+            resizing.set(None);
+            return;
+        }
+        let start = match resizing.get() {
+            Some((resized, start)) if resized == column => start,
+            _ => {
+                let start = width_of(column);
+                resizing.set(Some((column, start)));
+                start
+            }
+        };
+        let moved = ev.x - ev.origin_x;
+        let next = (i32::from(start) + moved).clamp(i32::from(MIN_WIDTH), i32::from(u16::MAX));
+        let next = u16::try_from(next).unwrap_or(MIN_WIDTH);
+        let own = laid_out.get();
+        widths.update(|widths| {
+            if widths.len() < own.len() {
+                widths.extend(own[widths.len()..].iter().map(|c| c.width));
+            }
+            if let Some(width) = widths.get_mut(column) {
+                *width = next;
+            }
+        });
+    };
     let title_of = move |column: usize| {
         columns.with(|columns| {
             columns
@@ -127,8 +176,13 @@ pub fn Table(
             None => false,
         }
     };
-    let widths = derived(move || grid_widths(&columns.get(), marking.enabled()));
-    let width = derived(move || widths.with(|widths| total_width(widths)));
+    let spans = derived(move || grid_widths(&laid_out.get(), marking.enabled()));
+    let width = derived(move || {
+        let handle = u16::from(widths.get().is_some());
+        spans
+            .with(|spans| total_width(spans))
+            .saturating_add(handle)
+    });
     let frame = derived(move || {
         let mut frame = Style::new();
         frame.flex_direction(FlexDirection::Column);
@@ -155,7 +209,7 @@ pub fn Table(
             return false;
         };
         let offset = doc.scroll_offset(body);
-        let Some(x) = widths.with(|widths| stepped(widths, offset.x, code)) else {
+        let Some(x) = spans.with(|spans| stepped(spans, offset.x, code)) else {
             return false;
         };
         if let Err(err) = doc.scroll_to(body, x, offset.y) {
@@ -184,7 +238,7 @@ pub fn Table(
             1,
             2,
             move || count.get(),
-            move || widths.get(),
+            move || spans.get(),
             move |row, column| {
                 let content = dyn_text(move || fit(&text_at(row, column), width_of(column)));
                 if column == 0 {
@@ -288,7 +342,10 @@ pub fn Table(
                     box { style: header_lead(grid.column_window()) },
                     each _, c in grid.column_window().map_or(0..0, |window| window.items) key = c {
                         if c > 0 {
-                            text(separator(&shape.get())) { style: border_text() }
+                            box {
+                                on_drag: move |ev| resize(c - 1, ev),
+                                text(separator(&shape.get())) { style: border_text() },
+                            }
                         } else if marking.enabled() {
                             text(" ".repeat(usize::from(GUTTER)))
                         },
@@ -299,6 +356,12 @@ pub fn Table(
                             },
                             text(heading(&title_of(c), width_of(c), sorted(c))) { style: title() },
                         },
+                        if widths.get().is_some() && c + 1 == columns.with(Vec::len) {
+                            box {
+                                on_drag: move |ev| resize(c, ev),
+                                text(shape.get().border.left.to_string()) { style: border_text() },
+                            }
+                        },
                     },
                 },
             },
@@ -308,6 +371,9 @@ pub fn Table(
 }
 
 const SEPARATOR_WIDTH: u16 = 3;
+
+/// Narrowest a drag makes a column: room for a character and `…`, or for the sort's arrow.
+const MIN_WIDTH: u16 = 3;
 
 #[derive(Clone, Copy)]
 enum SortChange {

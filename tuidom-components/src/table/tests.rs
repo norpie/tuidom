@@ -523,3 +523,97 @@ fn the_arrow_scrolls_sideways_in_line_with_the_rows() {
     assert_eq!(lines(h.row(0)), lines(h.row(2)));
     assert!(h.row(0).contains('▲'), "{:?}", h.row(0));
 }
+
+/// A 50-row table 30 cells wide with its widths kept in `widths`.
+fn resizing(widths: Signal<Vec<u16>>, sort: Signal<Option<Sort>>) -> Harness {
+    Harness::new(30, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(30));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Table {
+                    columns: sortable_columns(),
+                    count: 50,
+                    cell: move |(row, column): (usize, usize)| format!("{row}:{column}"),
+                    selected: state(0),
+                    sort: Some(sort),
+                    widths: Some(widths),
+                    style: style.clone(),
+                },
+            }
+        }
+    })
+}
+
+/// The columns of the `│` lines in `row`.
+fn lines(row: &str) -> Vec<usize> {
+    row.chars()
+        .enumerate()
+        .filter(|(_, c)| *c == '│')
+        .map(|(i, _)| i)
+        .collect()
+}
+
+#[test]
+fn dragging_a_line_in_the_header_resizes_the_column_before_it() {
+    let widths = state(Vec::new());
+    let mut h = resizing(widths, state(None));
+    assert_eq!(h.row(0).trim_end(), "Name     │ Size   │ Kind  │");
+    assert_eq!(lines(&h.row(0))[0], 9);
+
+    h.drag((9, 0), &[(11, 0), (13, 0)]);
+    assert_eq!(widths.get(), vec![12, 6, 6]);
+    assert!(
+        h.row(0).starts_with("Name         │ Size   │ Kind"),
+        "{:?}",
+        h.row(0)
+    );
+    let header = lines(&h.row(0));
+    assert_eq!(lines(&h.row(2)), header[..2]);
+
+    h.drag((13, 0), &[(10, 0)]);
+    assert_eq!(widths.get(), vec![9, 6, 6]);
+}
+
+#[test]
+fn a_column_is_not_dragged_narrower_than_three_cells() {
+    let widths = state(Vec::new());
+    let mut h = resizing(widths, state(None));
+    h.drag((9, 0), &[(2, 0), (0, 0)]);
+    assert_eq!(widths.get(), vec![3, 6, 6]);
+    assert_eq!(h.row(0).trim_end(), "Na… │ Size   │ Kind  │");
+}
+
+#[test]
+fn the_line_after_the_last_title_resizes_the_last_column() {
+    let widths = state(Vec::new());
+    let mut h = resizing(widths, state(None));
+    let end = *lines(&h.row(0)).last().unwrap() as i32;
+    h.drag((end, 0), &[(end + 3, 0)]);
+    assert_eq!(widths.get(), vec![8, 6, 9]);
+}
+
+#[test]
+fn a_resized_column_keeps_room_for_the_sort_arrow() {
+    let widths = state(vec![3]);
+    let mut h = resizing(
+        widths,
+        state(Some(Sort {
+            column: 0,
+            descending: false,
+        })),
+    );
+    assert!(h.row(0).starts_with("… ▲ │"), "{:?}", h.row(0));
+}
+
+#[test]
+fn without_widths_the_lines_do_not_drag() {
+    let mut h = sorting(27, state(None), state(Vec::new()));
+    let before = h.row(0);
+    assert!(!before.trim_end().ends_with('│'));
+    h.drag((9, 0), &[(13, 0)]);
+    assert_eq!(h.row(0), before);
+}
