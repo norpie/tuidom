@@ -327,6 +327,32 @@ heading.bold(true);
 They are emitted as sticky SGR state and only written when they change between cells, so
 a long run of bold text costs one escape sequence rather than one per character.
 
+## Text in several styles
+
+A Text node's style applies to all of its text. Highlighted code or a paragraph with a bold word
+needs more than one, and setting the node's text as spans gives that:
+
+```rust
+use tuidom::spans::{Span, SpanStyle};
+
+doc.set_text_spans(node, [
+    Span::new("fn", SpanStyle::default().color(Color::var("--primary")).bold()),
+    Span::plain(" main() {}"),
+])?;
+```
+
+The spans' text joined is the node's content, so a span is only how part of it is drawn:
+layout, wrapping, selection and copying see one string, as for plain text, and a word in a span
+of its own wraps with the words around it. Each part of a `SpanStyle` falls back to the node's
+style, and the attributes add to it, so a span can make text bold but not undo a bold node.
+
+A span's colors are expressions, kept as written and evaluated when the node is painted, against
+the color variables in scope at the node and with `CurrentBg` and `CurrentFg` meaning the node's
+own background and color. That is why a span in `--primary` follows a theme change, or a
+re-themed subtree, without the spans being set again; a canvas, whose cells hold concrete colors,
+has to be redrawn for the same change. Setting spans that differ only in style repaints without a
+relayout, since no style changes a glyph's width, and `set_text_content` sets plain text again.
+
 ## Wrapping text
 
 A Text node or a multiline Input shows each line on one row unless `text_wrap` is `Wrap`:

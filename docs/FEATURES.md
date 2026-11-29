@@ -346,6 +346,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 - [x] Crossterm as primary backend (possibly backend-agnostic later if easy)
 - [x] Virtual screen buffer — full cell-by-cell diff each frame
 - [x] Terminal text attributes: bold, italic, underline (sticky SGR state, emitted as transitions)
+- [x] Spans: a Text node's content set as pieces in styles of their own, colors evaluated at
+      the node when painted; a restyle of the same text repaints without a relayout
 - [x] Soft wrap with `text_wrap: Wrap` on Text and multiline Input, measured, painted,
       selected and hit-tested by row
   - [x] Breaks after whitespace, which stays on the upper row, else between graphemes; never
@@ -678,6 +680,9 @@ What stays true here regardless of the macro:
   - [x] Resizing a `Table`'s columns by dragging the lines in its header, into a widths signal the app keeps
   - [x] `Tree` nodes whose children are loaded when first expanded, through `on_expand`
 - [x] `FilePicker`, a tree of folders read as they open, picking a file or a folder
+- [x] `CodeView`, virtualized numbered lines drawn from the caller's highlighted spans
+- [x] `MarkdownView` behind the default `markdown` feature: headings, wrapped paragraphs with
+      inline marks, code blocks, quotes, nested and task lists, rules and tables
 - [x] `LogView`, virtualized lines that follow the newest one until scrolled up, with a count of
       lines added since
 - [x] Showcase and tracker examples

@@ -652,6 +652,20 @@ view exist, in the header as well as the rows, and a table can be as wide as it 
 and Right scroll it a column at a time. When it cannot scroll further that way, or its columns
 all fit, the key is left to focus navigation, as Up is on the first row.
 
+`CodeView` shows `count` lines of code with their numbers in a gutter, each drawn from the
+[spans](styling.md#text-in-several-styles) `line` returns for it. Highlighting is the caller's: a
+highlighter returns a line's tokens as spans in colors of its choosing, and plain code a single
+`Span::plain`. Colors from the palette, such as `--primary` for keywords, follow the theme. The
+gutter cannot be selected, so copied code leaves the numbers behind. Lines are not wrapped, as
+in a log, and the keys scroll it as they scroll a log.
+
+`MarkdownView` lays out a Markdown `source`, parsed with pulldown-cmark behind the crate's
+`markdown` feature, which is on by default. Headings, paragraphs that wrap with their emphasis
+and links styled as spans, code blocks, quotes, lists with their numbers and task boxes, rules and
+tables each get a layout of their own, in a scrolling area. A terminal has no strikethrough, so
+struck text is muted instead. The whole document is laid out, which suits a page of notes or a
+README rather than a book.
+
 `LogView` shows `count` lines, each `line(i)`, one row apiece, with nothing selected. It keeps
 the newest line in view through the engine's
 [`scroll_follow_end`](scrolling.md#following-the-end), so it follows while scrolled to the bottom

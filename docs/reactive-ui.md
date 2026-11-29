@@ -209,6 +209,18 @@ view! {
 An image takes no children either, and `source:` or `fit:` on another element is a compile
 error.
 
+A text node drawn in several styles is built with `spans(...)`, or `dyn_spans(...)` for spans
+computed from signals, and placed in a hole. A change that only restyles the text patches the
+node in place, as `dyn_text` does, so a selection in it survives:
+
+```rust
+view! {
+    box {
+        { dyn_spans(move || highlight(&line.get())) }
+    }
+}
+```
+
 An attribute key the macro does not know becomes a string attribute on the node, which is
 how tests tag nodes (`test_id: "save"`). A misspelled typed key lands there too, silently;
 only `on_*` names are checked.
