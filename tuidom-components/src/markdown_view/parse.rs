@@ -207,9 +207,12 @@ impl Marks {
         if self.emphasis > 0 {
             style = style.italic();
         }
+        if self.struck > 0 {
+            style = style.strikethrough();
+        }
         if self.link > 0 {
             style = style.underline().color(Color::var("--primary"));
-        } else if self.struck > 0 || self.image > 0 {
+        } else if self.image > 0 {
             style = style.color(Color::var("--muted-foreground"));
         }
         style

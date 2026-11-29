@@ -131,3 +131,12 @@ fn a_quote_wraps_within_the_view() {
         ["│ one two", "│ three four", "│ five six"]
     );
 }
+
+#[test]
+fn struck_text_is_struck_through() {
+    let mut h = harness("kept ~~gone~~", 20, 2);
+    let (x, y) = h.find_text("gone").unwrap();
+    assert!(h.cell(x, y).unwrap().strikethrough);
+    let (x, y) = h.find_text("kept").unwrap();
+    assert!(!h.cell(x, y).unwrap().strikethrough);
+}

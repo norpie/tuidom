@@ -21,8 +21,8 @@ use parse::{Block, Item, parse};
 /// code on `--muted`. Code blocks are drawn on `--muted` as written, cut at the edge rather than
 /// wrapped. Block quotes have a bar in `--border` down their left side, lists a `•` or a number
 /// per item and a `[x]` or `[ ]` for a task, and a table its columns as wide as their widest
-/// cell. Strikethrough text, which a terminal cannot strike, is drawn in `--muted-foreground`, as
-/// are images, shown as their alt text, and raw HTML, shown as written.
+/// cell. `~~Struck~~` text is struck through. Images, shown as their alt text, and raw HTML,
+/// shown as written, are drawn in `--muted-foreground`.
 ///
 /// The view is a [`Scrollable`]: focus it and the arrows scroll it. The whole document is laid
 /// out, so it suits documents of a few thousand lines rather than unbounded ones, and it is laid
