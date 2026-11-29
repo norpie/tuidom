@@ -34,6 +34,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Scrollport** — The padding box of a scrolling or clipping node, bounding its descendants' painting and hit-testing per clipped axis. See [the scrollport](scrolling.md#the-scrollport).
 
+**Follow End** — `scroll_follow_end: true`, which moves a vertical offset at the end of its range to the new end when a relayout grows the content. Scrolling away stops it; scrolling back starts it again. See [following the end](scrolling.md#following-the-end).
+
 **Scroll Chaining** — Wheel routing to the nearest ancestor scrollable on the wheel's axis that can still move in its direction. Keyboard scrolling routes by the same rule. See [wheel routing and chaining](scrolling.md#wheel-routing-and-chaining).
 
 **ScrollKeys** — Keyboard bindings for the document's scroll default actions, shaped like `FocusKeys`. Binds no arrows by default, since those are focus navigation. See [keyboard scrolling](scrolling.md#keyboard-scrolling).

@@ -57,6 +57,24 @@ Offsets are clamped to content minus viewport, measured by the same layout pass 
 produced the rectangles. When a relayout shrinks the content, stored offsets are **re-clamped**
 — so a list that loses half its rows does not stay scrolled into empty space.
 
+### Following the end
+
+A log or chat pane wants the opposite case handled too: when content grows while the pane is
+scrolled to the bottom, it should stay at the bottom. `scroll_follow_end: true` on a container
+whose `overflow_y` is `Scroll` does that. After each relayout, a follower whose vertical offset
+was at the end of the range it had at its previous layout is moved to the end of its new range,
+and gets an `on_scroll` event for it, like a re-clamp.
+
+The app cannot do this itself with `scroll_to` right after adding a line, because `scroll_to`
+clamps to the range from the last layout, which does not include the new line yet. Doing it in
+the layout pass also means the new line is shown at the bottom in the same frame.
+
+The rule needs no flag of its own. Scrolling up leaves the end, so the next layout leaves the
+offset alone; scrolling back to the end makes it follow again. A follower that has never been
+laid out counts as at the end, so one mounted with more content than fits starts at the
+bottom. While a follower is hidden, its last range is kept, so showing it again does not
+mistake a scrolled-up offset for the end.
+
 The consequence of it being runtime state, and the reason it matters more than it looks:
 **removing a node and recreating an identical one loses its scroll position.** Anything
 built on tuidom must patch live nodes rather than rebuild subtrees. See

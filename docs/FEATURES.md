@@ -157,6 +157,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 - [x] Scroll offset as document runtime state:
   - [x] `scroll_offset` / `scroll_to` / `scroll_by`, clamped to content minus viewport from the layout snapshot
   - [x] Relayout re-clamps stored offsets when content shrinks
+  - [x] `scroll_follow_end` keeps a container scrolled to the bottom at the bottom as its
+        content grows, in the same layout pass
   - [x] An Input's offset is the same runtime state: it scrolls to follow its cursor whatever
         its overflow, over a range measured from its own rows
     - [x] `overflow: Scroll` on an Input axis adds the wheel, chaining and a bar
@@ -673,6 +675,8 @@ What stays true here regardless of the macro:
   - [x] Marking rows of a `List`, `Table` or `Tree` for a bulk action: Space, Shift ranges, Ctrl-A, Escape, Ctrl+click and Shift+click
   - [x] Sorting a `Table` by a sortable column: a header click or `s` and Shift-`s`, with an arrow in the header; the app orders the rows
   - [x] Resizing a `Table`'s columns by dragging the lines in its header, into a widths signal the app keeps
+- [x] `LogView`, virtualized lines that follow the newest one until scrolled up, with a count of
+      lines added since
 - [x] Showcase and tracker examples
 
 ## Routing (`tuidom-router`)

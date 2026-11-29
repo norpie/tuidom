@@ -596,6 +596,24 @@ view exist, in the header as well as the rows, and a table can be as wide as it 
 and Right scroll it a column at a time. When it cannot scroll further that way, or its columns
 all fit, the key is left to focus navigation, as Up is on the first row.
 
+`LogView` shows `count` lines, each `line(i)`, one row apiece, with nothing selected. It keeps
+the newest line in view through the engine's
+[`scroll_follow_end`](scrolling.md#following-the-end), so it follows while scrolled to the bottom
+and stops when scrolled up. While it is stopped, a `↓ N new lines` row at its bottom counts
+what arrived since; clicking it or pressing End follows again. Up and Down scroll it a line,
+PageUp and PageDown a screenful, and Home goes to the top. Lines are not wrapped: one wider than
+the log is cut at the edge, which keeps every row the same height so the log can be virtualized
+without measuring. `line` runs when a line scrolls into view and is not asked again, since a
+log's lines do not change once written.
+
+```rust
+LogView {
+    count: lines.with(Vec::len),
+    line: move |i: usize| lines.with(|lines: &Vec<String>| lines[i].clone()),
+    style: grow(),
+}
+```
+
 ## Where to go next
 
 - [Reactive UI](reactive-ui.md) — signals, templates and the component model underneath
