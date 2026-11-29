@@ -278,3 +278,81 @@ fn a_ctrl_click_marks_the_node_it_lands_on() {
     assert_eq!(marked.get(), ids(&["cargo"]));
     assert_eq!(selected(&f).as_deref(), Some("cargo"));
 }
+
+struct Lazy {
+    h: Harness,
+    nodes: Signal<Vec<TreeNode>>,
+    expands: Signal<Vec<String>>,
+}
+
+/// An expandable `dir` with no children yet, recording each `on_expand`, selected and focused.
+fn lazy(load: bool) -> Lazy {
+    let nodes = state(vec![
+        TreeNode::new("dir", "dir").expandable(true),
+        TreeNode::new("file", "file"),
+    ]);
+    let expanded = state(HashSet::new());
+    let selected = state(Some("dir".to_string()));
+    let expands = state(Vec::new());
+    let mut h = Harness::new(20, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(20));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Tree {
+                    nodes: nodes.get(),
+                    expanded: expanded,
+                    selected: selected,
+                    on_expand: move |id: String| {
+                        expands.update(|e| e.push(id.clone()));
+                        if load {
+                            nodes.update(|nodes| {
+                                nodes[0].children = vec![TreeNode::new("child", "child")];
+                            });
+                        }
+                    },
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    let tree = tree(&mut h);
+    h.focus(tree);
+    Lazy { h, nodes, expands }
+}
+
+#[test]
+fn an_expandable_node_without_children_can_expand() {
+    let mut f = lazy(true);
+    assert_eq!(f.h.row(0), "▸ dir");
+
+    f.h.press(KeyCode::Right);
+    assert_eq!(f.expands.get(), vec!["dir".to_string()]);
+    assert_eq!(f.h.row(0), "▾ dir");
+    assert_eq!(f.h.row(1), "    child");
+}
+
+#[test]
+fn an_open_node_waiting_for_children_says_so() {
+    let mut f = lazy(false);
+    f.h.press(KeyCode::Right);
+    assert_eq!(f.h.row(0), "▾ dir  loading…");
+    assert_eq!(f.h.row(1), "  file");
+
+    // Known to be empty, it stops being expandable and shows as a leaf.
+    f.nodes.update(|nodes| nodes[0].expandable = false);
+    assert_eq!(f.h.row(0), "  dir");
+}
+
+#[test]
+fn on_expand_is_called_on_expanding_only() {
+    let mut f = lazy(true);
+    let (x, y) = f.h.find_text("▸").unwrap();
+    f.h.click(x, y);
+    f.h.press(KeyCode::Left);
+    f.h.press(KeyCode::Right);
+    assert_eq!(f.expands.get(), vec!["dir".to_string(), "dir".to_string()]);
+}

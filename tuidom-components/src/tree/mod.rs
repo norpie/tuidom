@@ -23,6 +23,9 @@ pub struct TreeNode {
     pub label: String,
     /// The nodes under this one, shown while it is expanded.
     pub children: Vec<TreeNode>,
+    /// Whether the node can expand while it has no children, for children loaded when it is
+    /// first expanded. Clear it once the node is known to have none.
+    pub expandable: bool,
 }
 
 impl TreeNode {
@@ -32,12 +35,19 @@ impl TreeNode {
             id: id.into(),
             label: label.into(),
             children: Vec::new(),
+            expandable: false,
         }
     }
 
     /// Gives the node `children`.
     pub fn with_children(mut self, children: Vec<TreeNode>) -> Self {
         self.children = children;
+        self
+    }
+
+    /// Sets whether the node can expand before it has children.
+    pub fn expandable(mut self, expandable: bool) -> Self {
+        self.expandable = expandable;
         self
     }
 }
@@ -53,6 +63,12 @@ impl TreeNode {
 /// selected id. A click or a right press selects a row, and a click on its marker also expands or
 /// collapses it. The selected row is drawn like a list's.
 ///
+/// A node can be given its children when it is first expanded instead of up front: one marked
+/// [`expandable`](TreeNode::expandable) shows `▸` with no children yet, and `on_expand` is called
+/// with its id when the tree expands it, for the app to add them to `nodes`. Until they arrive
+/// the open node is labelled `loading…`. `on_expand` is called for every node the tree expands,
+/// though not for one the app expands by writing `expanded`.
+///
 /// Given `marked`, nodes are marked by id as a list's rows are, over the rows shown, with the
 /// mark column before the indentation. A marked node stays marked while its parent is collapsed.
 ///
@@ -63,6 +79,7 @@ pub fn Tree(
     expanded: Signal<HashSet<String>>,
     selected: Signal<Option<String>>,
     #[prop(default)] on_activate: Callback<String>,
+    #[prop(default)] on_expand: Callback<String>,
     #[prop(default)] marked: Option<Signal<HashSet<String>>>,
     #[prop(default)] style: Style,
 ) -> View {
@@ -93,14 +110,19 @@ pub fn Tree(
         }
     };
     let id_at = move |index: usize| rows.get().get(index).map(|row| row.id.clone());
+    let on_expand = state(on_expand);
     let toggle = move |id: String| {
         // Expanding or collapsing renumbers the rows below, which a Shift run counts in.
         marking.end_run();
+        let opened = expanded.with(|open| !open.contains(&id));
         expanded.update(|open| {
             if !open.remove(&id) {
-                open.insert(id);
+                open.insert(id.clone());
             }
         });
+        if opened && let Some(on_expand) = on_expand.try_get() {
+            on_expand.call(id);
+        }
     };
     let page = move || usize::from(frame_ref.layout().map_or(1, |l| l.scrollport.height).max(1));
 
@@ -140,6 +162,9 @@ pub fn Tree(
                             text(row().marker()) { style: marker() },
                         },
                         text(row().label),
+                        if row().loading() {
+                            text("  loading…") { style: marker() }
+                        },
                     }
                 }
             },
@@ -203,12 +228,18 @@ struct Row {
     depth: usize,
     /// The row of the node's parent.
     parent: Option<usize>,
-    /// Has children, so it can expand.
+    /// Has children, or is expandable, so it can expand.
     branch: bool,
     open: bool,
+    /// Open with no children, waiting for them.
+    empty: bool,
 }
 
 impl Row {
+    fn loading(&self) -> bool {
+        self.open && self.empty
+    }
+
     fn marker(&self) -> &'static str {
         match (self.branch, self.open) {
             (false, _) => "  ",
@@ -229,7 +260,7 @@ fn flatten(nodes: &[TreeNode], expanded: &HashSet<String>) -> Vec<Row> {
     ) {
         for node in nodes {
             let index = rows.len();
-            let branch = !node.children.is_empty();
+            let branch = node.expandable || !node.children.is_empty();
             let open = branch && expanded.contains(&node.id);
             rows.push(Row {
                 id: node.id.clone(),
@@ -238,6 +269,7 @@ fn flatten(nodes: &[TreeNode], expanded: &HashSet<String>) -> Vec<Row> {
                 parent,
                 branch,
                 open,
+                empty: node.children.is_empty(),
             });
             if open {
                 walk(&node.children, depth + 1, Some(index), expanded, rows);
