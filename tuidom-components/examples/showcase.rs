@@ -1038,6 +1038,8 @@ other text.
 - [x] both follow the theme
 
 > Spans use palette colors, so press `t` and watch them change.
+
+~~Muted~~ struck text, and a [link](https://example.com) to click.
 ";
 
 const KEYWORDS: [&str; 9] = [
@@ -1102,6 +1104,7 @@ fn viewer(width: u16) -> Style {
 }
 
 fn text_section() -> View {
+    let toaster = use_toaster();
     let snippet: Vec<String> = SNIPPET.lines().map(String::from).collect();
     let count = snippet.len();
     let snippet = state(snippet);
@@ -1142,7 +1145,19 @@ fn text_section() -> View {
                 box {
                     style: viewer(44),
                     Label { text: "Markdown view".to_string(), style: heading() },
-                    MarkdownView { source: NOTES.to_string(), style: fill() },
+                    MarkdownView {
+                        source: NOTES.to_string(),
+                        on_link: move |url: String| {
+                            if let Some(toaster) = toaster {
+                                toaster.show(Toast {
+                                    title: "Link clicked".to_string(),
+                                    description: url,
+                                    tone: Tone::Default,
+                                });
+                            }
+                        },
+                        style: fill(),
+                    },
                 },
             },
             box {
