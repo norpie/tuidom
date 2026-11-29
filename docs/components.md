@@ -282,7 +282,9 @@ view! {
 `TextInput` binds a `String` and can mask it for passwords. `TextArea` binds one too, over
 several lines. `Checkbox` binds a `bool`, and so does `Switch`, which takes the same props and
 draws a knob that sits right while on and left while off. `RadioGroup` and `Select` bind an
-index into their options. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
+index into their options, and so does `SegmentedControl`, which draws a few short options as one
+bar with the selected one filled and moves the selection with Left and Right, as a tab strip
+does. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
 `disabled`.
 
 `Combobox` is a select whose options are filtered by typing. It binds an `Option<usize>`, `None`
@@ -386,7 +388,8 @@ scrolling; it needs a size from its style or its container.
 ### Feedback
 
 `Spinner` turns on the engine clock while mounted. `ProgressBar` fills a track to a `value`
-from 0 to 1, in a `tone`. `Tooltip` shows a line of text beside its children while focus is
+from 0 to 1, in a `tone`. `Badge` is a short label on a fill of its `tone`, with its text in
+whichever of black or white reads better there; it takes no focus. `Tooltip` shows a line of text beside its children while focus is
 inside them.
 
 Toasts go through the `Toaster` wrapped around the app. A component body reads the handle with
@@ -424,6 +427,17 @@ a centered tower, with no side to come from, fades in from a row past its edge. 
 moving along is a few rows too, so it is kept short.
 
 ### Navigation
+
+`Breadcrumbs` draws a path, `home › src › view`, and calls `on_select` with the index of a part
+clicked or entered. The last part is where the user is, so it is not a link. The links are one
+tab stop, on the last of them, since one level up is the likeliest move, and Left and Right walk
+along them.
+
+`Pagination` binds a page index over `pages` and draws `‹ 1 … 4 5 6 … 20 ›`: the first page,
+the last, and the pages either side of the current one. A gap of exactly one page shows that
+page instead of `…`, which would take as much room. It is a single focusable control rather than
+a row of focusable numbers, so Left and Right step a page without walking focus across numbers
+that move as the page changes.
 
 `Menu` is a button that opens a list of items and reports the chosen one's index through
 `on_select`. Items can carry a key hint, be disabled, or have a separator drawn above them. A
