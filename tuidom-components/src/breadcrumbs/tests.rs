@@ -30,7 +30,7 @@ fn focused_text(h: &mut Harness) -> Option<String> {
     let node = doc.focused()?;
     let child = doc.get_node(node)?.children.first().copied()?;
     match doc.get_node(child)?.kind {
-        tuidom::NodeKindView::Text { content } => Some(content.to_string()),
+        tuidom::NodeKindView::Text { content, .. } => Some(content.to_string()),
         _ => None,
     }
 }

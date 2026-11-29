@@ -264,6 +264,29 @@ pub(crate) struct CellAttrs {
     pub underline: bool,
 }
 
+/// A byte range of text drawn in a style of its own, its colors already resolved.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PaintRun {
+    /// Where the run starts, in bytes into the whole text.
+    pub start: usize,
+    /// Where it ends.
+    pub end: usize,
+    /// Glyph color, over the text's own.
+    pub fg: Option<Rgb>,
+    /// Filled behind the glyphs.
+    pub bg: Option<Rgb>,
+    /// Added to the text's own attributes.
+    pub attrs: CellAttrs,
+}
+
+/// The runs a stretch of text is drawn with, and the offset of its first byte in the whole text,
+/// so its glyphs can be matched to runs.
+#[derive(Clone, Copy)]
+struct Runs<'a> {
+    runs: &'a [PaintRun],
+    start: usize,
+}
+
 /// A single terminal character position.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Cell {
@@ -763,6 +786,10 @@ impl Grid {
             fg,
             alpha,
             attrs,
+            Runs {
+                runs: &[],
+                start: 0,
+            },
         )
     }
 
@@ -776,12 +803,14 @@ impl Grid {
         alpha: f64,
         attrs: CellAttrs,
     ) -> usize {
-        self.write_text_scrolled(rect, (0, 0), text, false, fg, alpha, attrs)
+        self.write_text_scrolled(rect, (0, 0), text, false, fg, alpha, attrs, &[])
     }
 
     /// As [`Grid::write_text_clipped`], with the text scrolled by `scroll` cells: rows
     /// above `scroll.1` are skipped, and each row starts `scroll.0` columns left of the
-    /// region, cut at its edge. With `wrap` set, lines wrap at the region's width.
+    /// region, cut at its edge. With `wrap` set, lines wrap at the region's width. Each of
+    /// `runs`, in order and not overlapping, draws its bytes in its own style over `fg` and
+    /// `attrs`.
     #[allow(clippy::too_many_arguments)]
     pub fn write_text_scrolled(
         &mut self,
@@ -792,6 +821,7 @@ impl Grid {
         fg: Option<Rgb>,
         alpha: f64,
         attrs: CellAttrs,
+        runs: &[PaintRun],
     ) -> usize {
         if rect.width == 0 || rect.height == 0 {
             return 0;
@@ -833,6 +863,10 @@ impl Grid {
                 fg,
                 alpha,
                 attrs,
+                Runs {
+                    runs,
+                    start: row.start,
+                },
             );
         }
         glyphs
@@ -849,6 +883,7 @@ impl Grid {
         fg: Option<Rgb>,
         alpha: f64,
         attrs: CellAttrs,
+        runs: Runs<'_>,
     ) -> usize {
         let alpha = clamp_alpha(alpha);
         if alpha <= 0.0 || clip_right <= clip_left {
@@ -859,6 +894,8 @@ impl Grid {
         let mut col = i64::from(x);
         let mut glyphs = 0;
         let mut at = 0;
+        // Glyphs come in order, so the run they fall in only moves forward.
+        let mut run = runs.runs.partition_point(|run| run.end <= runs.start);
 
         while at < bytes.len() {
             let start = at;
@@ -892,6 +929,34 @@ impl Grid {
                 break;
             }
 
+            let offset = runs.start + start;
+            while runs.runs.get(run).is_some_and(|r| r.end <= offset) {
+                run += 1;
+            }
+            let styled = runs.runs.get(run).filter(|r| r.start <= offset);
+            let (fg, attrs) = match styled {
+                Some(styled) => {
+                    if let Some(bg) = styled.bg {
+                        self.fill_rect(
+                            col as i32,
+                            row as i32,
+                            width as u16,
+                            1,
+                            Cell::empty_with_bg(bg),
+                            alpha,
+                        );
+                    }
+                    (
+                        styled.fg.or(fg),
+                        CellAttrs {
+                            bold: attrs.bold || styled.attrs.bold,
+                            italic: attrs.italic || styled.attrs.italic,
+                            underline: attrs.underline || styled.attrs.underline,
+                        },
+                    )
+                }
+                None => (fg, attrs),
+            };
             self.write_glyph(row, col as usize, glyph, width as u8, fg, alpha, attrs);
             self.touch_span(row, col as usize, next_col as usize);
             glyphs += 1;

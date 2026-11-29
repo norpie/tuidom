@@ -25,6 +25,7 @@ use crate::performance::{
     Allocations, EventCounters, FrameMetrics, PerformanceDetail, PerformanceSnapshot,
     PerformanceState, RenderMetrics, StyleCounters,
 };
+use crate::spans::{self, Span};
 use crate::style::Color;
 use crate::terminal::TerminalInfo;
 
@@ -220,16 +221,74 @@ impl Document {
                 .nodes
                 .get_mut(&node)
                 .ok_or(TuidomError::NodeNotFound { id: node })?;
-            let NodeKind::Text { content: text } = &mut data.kind else {
+            let NodeKind::Text {
+                content: text,
+                runs,
+            } = &mut data.kind
+            else {
                 return Err(TuidomError::NodeNotText { id: node });
             };
             let content = content.into();
             if **text == *content {
+                if runs.is_empty() {
+                    return Ok(());
+                }
+                *runs = Arc::new([]);
+                drop(data);
+                self.request_frame();
+                return Ok(());
+            }
+            *text = Arc::from(content);
+            *runs = Arc::new([]);
+        }
+        self.text_changed(node)
+    }
+
+    /// Replace a text node's content with `spans` joined, each drawn in its own
+    /// [`SpanStyle`](crate::spans::SpanStyle) over the node's style. See [`spans`](crate::spans).
+    ///
+    /// Setting the spans a node already has is a no-op, as with
+    /// [`set_text_content`](Self::set_text_content). Spans that restyle the same text repaint
+    /// without a relayout, since styles never change a glyph's width.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `node` does not exist or is not a text node.
+    pub fn set_text_spans(
+        &self,
+        node: NodeId,
+        spans: impl IntoIterator<Item = Span>,
+    ) -> Result<()> {
+        let (content, new_runs) = spans::join(spans);
+        {
+            let mut data = self
+                .inner
+                .nodes
+                .get_mut(&node)
+                .ok_or(TuidomError::NodeNotFound { id: node })?;
+            let NodeKind::Text {
+                content: text,
+                runs,
+            } = &mut data.kind
+            else {
+                return Err(TuidomError::NodeNotText { id: node });
+            };
+            let same_text = **text == *content;
+            if same_text && **runs == *new_runs {
+                return Ok(());
+            }
+            *runs = Arc::from(new_runs);
+            if same_text {
+                drop(data);
+                self.request_frame();
                 return Ok(());
             }
             *text = Arc::from(content);
         }
+        self.text_changed(node)
+    }
 
+    fn text_changed(&self, node: NodeId) -> Result<()> {
         // A shrunk content may have orphaned selection offsets pointing past its end.
         self.clamp_selection_to_text(node);
         self.register_layout_node(node)?;

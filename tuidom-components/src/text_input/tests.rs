@@ -46,7 +46,7 @@ fn text_node(h: &mut Harness, content: &str) -> NodeId {
     let mut pending = vec![host];
     while let Some(node) = pending.pop() {
         let view = doc.get_node(node).unwrap();
-        if matches!(&view.kind, NodeKindView::Text { content: c } if &**c == content) {
+        if matches!(&view.kind, NodeKindView::Text { content: c, .. } if &**c == content) {
             return node;
         }
         pending.extend(view.children);

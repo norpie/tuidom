@@ -109,7 +109,7 @@ impl Document {
         let Some(entry) = entry_at(self, x, y) else {
             return false;
         };
-        let NodeKindView::Text { content } = &entry.kind else {
+        let NodeKindView::Text { content, .. } = &entry.kind else {
             return false;
         };
         if entry.scrollbar.is_some() {
@@ -180,7 +180,7 @@ impl Document {
     /// first and last character.
     fn selected_slice(&self, node: NodeId, range: &Range<usize>) -> Option<(String, i32, i32)> {
         let content = match &self.inner.nodes.get(&node)?.kind {
-            NodeKind::Text { content } => content.clone(),
+            NodeKind::Text { content, .. } => content.clone(),
             _ => return None,
         };
         let slice = content.get(range.clone())?.to_owned();
@@ -327,7 +327,7 @@ impl Document {
     fn text_content_of(&self, node: NodeId) -> Option<Arc<str>> {
         let data = self.inner.nodes.get(&node)?;
         match &data.kind {
-            NodeKind::Text { content } => Some(content.clone()),
+            NodeKind::Text { content, .. } => Some(content.clone()),
             _ => None,
         }
     }
@@ -473,7 +473,7 @@ impl Document {
         let entry = entries
             .iter()
             .find(|entry| entry.id == point.node && entry.scrollbar.is_none())?;
-        let NodeKindView::Text { content } = &entry.kind else {
+        let NodeKindView::Text { content, .. } = &entry.kind else {
             return None;
         };
 
@@ -519,7 +519,7 @@ impl Document {
             if entry.scrollbar.is_some() {
                 continue;
             }
-            let NodeKindView::Text { content } = &entry.kind else {
+            let NodeKindView::Text { content, .. } = &entry.kind else {
                 continue;
             };
             if content.is_empty() || !subtree.contains(&entry.id) {
@@ -657,7 +657,7 @@ impl Document {
     fn text_content_len(&self, node: NodeId) -> Option<usize> {
         let data = self.inner.nodes.get(&node)?;
         match &data.kind {
-            NodeKind::Text { content } => Some(content.len()),
+            NodeKind::Text { content, .. } => Some(content.len()),
             _ => None,
         }
     }
@@ -724,7 +724,7 @@ impl Document {
         let Some(node) = self.inner.nodes.get(&end.node) else {
             return end;
         };
-        let NodeKind::Text { content } = &node.kind else {
+        let NodeKind::Text { content, .. } = &node.kind else {
             return end;
         };
         let Some(grapheme) = content[end.offset.min(content.len())..]

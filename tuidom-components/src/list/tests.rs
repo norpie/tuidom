@@ -267,7 +267,8 @@ fn mounted_items(doc: &Document, node: NodeId) -> usize {
     let Some(view) = doc.get_node(node) else {
         return 0;
     };
-    let own = matches!(&view.kind, NodeKindView::Text { content } if content.starts_with("item "));
+    let own =
+        matches!(&view.kind, NodeKindView::Text { content, .. } if content.starts_with("item "));
     usize::from(own)
         + view
             .children

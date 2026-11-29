@@ -206,7 +206,7 @@ fn texts(h: &mut Harness, node: NodeId) -> Vec<String> {
         let Some(view) = doc.get_node(node) else {
             continue;
         };
-        if let NodeKindView::Text { content } = view.kind {
+        if let NodeKindView::Text { content, .. } = view.kind {
             found.push(content.trim().to_string());
         }
         stack.extend(view.children.into_iter().rev());

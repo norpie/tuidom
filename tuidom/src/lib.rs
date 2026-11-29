@@ -47,6 +47,8 @@ pub mod performance;
 /// Screen buffer and rendering.
 pub(crate) mod render;
 mod runtime_event;
+
+pub mod spans;
 /// What the terminal is and what it can do.
 pub mod terminal;
 mod text;

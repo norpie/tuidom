@@ -78,7 +78,7 @@ fn plain_text_inside_takes_the_card_foreground() {
         .unwrap()
         .children
         .into_iter()
-        .find(|&n| matches!(doc.get_node(n).unwrap().kind, NodeKindView::Text { ref content } if &**content == "first"))
+        .find(|&n| matches!(doc.get_node(n).unwrap().kind, NodeKindView::Text { ref content, .. } if &**content == "first"))
         .unwrap();
     assert_eq!(
         doc.resolved_style(first).unwrap().color,

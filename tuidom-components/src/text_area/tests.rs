@@ -83,7 +83,7 @@ fn it_is_rows_tall_with_the_placeholder_at_the_top() {
     );
     let placeholder = find(
         &mut h,
-        |kind| matches!(kind, NodeKindView::Text { content } if &**content == "Notes"),
+        |kind| matches!(kind, NodeKindView::Text { content, .. } if &**content == "Notes"),
     );
     assert_eq!(
         h.document().resolved_style(placeholder).unwrap().color,

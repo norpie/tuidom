@@ -12,6 +12,7 @@ use crate::animation::TransitionProperty;
 use crate::canvas::CanvasBuffer;
 use crate::id::NodeId;
 use crate::image::{ImageData, ImageFit};
+use crate::spans::TextRun;
 use crate::style::resolution::ResolvedStyle;
 use crate::style::{EdgeInsets, Overflow, Style};
 
@@ -236,8 +237,12 @@ pub(crate) fn input_display_content(value: &str, multiline: bool, mask: Option<c
 pub(crate) enum NodeKind {
     /// Generic container.
     Box,
-    /// Static text content, shared so views and measurement never copy it.
-    Text { content: Arc<str> },
+    /// Static text content, shared so views and measurement never copy it, and the runs of it
+    /// drawn in a style of their own, empty for plain text.
+    Text {
+        content: Arc<str>,
+        runs: Arc<[TextRun]>,
+    },
     /// Editable text input.
     Input { state: InputState },
     /// Text content cycling on a timer.
@@ -317,6 +322,7 @@ impl NodeData {
         Self {
             kind: NodeKind::Text {
                 content: Arc::from(content.into()),
+                runs: Arc::new([]),
             },
             parent: None,
             children: Vec::new(),
@@ -421,6 +427,9 @@ pub enum NodeKindView {
     Text {
         /// The text content.
         content: Arc<str>,
+        /// The parts of `content` drawn in a style of their own, set with
+        /// [`Document::set_text_spans`](crate::Document::set_text_spans). Empty for plain text.
+        runs: Arc<[TextRun]>,
     },
     /// Editable text input state snapshot.
     Input {
@@ -469,8 +478,9 @@ impl NodeKind {
     pub fn to_view(&self, now: Instant) -> NodeKindView {
         match self {
             NodeKind::Box => NodeKindView::Box,
-            NodeKind::Text { content } => NodeKindView::Text {
+            NodeKind::Text { content, runs } => NodeKindView::Text {
                 content: content.clone(),
+                runs: runs.clone(),
             },
             NodeKind::Input { state } => NodeKindView::Input {
                 value: state.content.clone(),

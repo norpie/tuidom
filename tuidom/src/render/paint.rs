@@ -16,9 +16,12 @@ use crate::node::{LayoutRect, NodeKindView, input_display_content};
 use crate::paint_order::{PaintEntry, PaintScratch, ScrollbarPaint, fill_paint_order};
 use crate::performance::{LargestFillProfile, PaintProfile};
 use crate::render::RenderCursor;
-use crate::render::grid::{Cell, CellAttrs, CellContent, ClipRect, Glyph, Grid, GridRect};
-use crate::style::color::{Rgb, RgbCache};
-use crate::style::{CursorShape, ResolvedColor, TextWrap};
+use crate::render::grid::{
+    Cell, CellAttrs, CellContent, ClipRect, Glyph, Grid, GridRect, PaintRun,
+};
+use crate::spans::TextRun;
+use crate::style::color::{ColorContext, Rgb, RgbCache};
+use crate::style::{Color, CursorShape, ResolvedColor, TextWrap};
 use crate::text::{VisualLine, input_lines, lines, rows};
 
 /// Base cell state used to clear a frame before painting.
@@ -297,8 +300,9 @@ fn paint_entry(
             None
         }
 
-        NodeKindView::Text { content } => {
-            paint_text(grid, node, fg_rgb, alpha, content, (0, 0), profile);
+        NodeKindView::Text { content, runs } => {
+            let runs = paint_runs(node, runs, rgb_cache, profile);
+            paint_text(grid, node, fg_rgb, alpha, content, (0, 0), &runs, profile);
             if let Some(range) = selected {
                 paint_text_selection(grid, node, content, range, rgb_cache, profile);
             }
@@ -309,7 +313,7 @@ fn paint_entry(
             frames, current, ..
         } => {
             if let Some(content) = frames.get(*current) {
-                paint_text(grid, node, fg_rgb, alpha, content, (0, 0), profile);
+                paint_text(grid, node, fg_rgb, alpha, content, (0, 0), &[], profile);
             }
             None
         }
@@ -328,7 +332,7 @@ fn paint_entry(
                 profile.input_format_time += start.elapsed();
             }
             let scroll = (node.scroll.x, node.scroll.y);
-            paint_text(grid, node, fg_rgb, alpha, &content, scroll, profile);
+            paint_text(grid, node, fg_rgb, alpha, &content, scroll, &[], profile);
             // The selection highlight is gated on focus like the cursor: an input's
             // selection is editing state, meaningful while the input is being edited.
             if focus.node == Some(node.id)
@@ -369,6 +373,44 @@ fn paint_entry(
 }
 
 /// A node's glyphs — text and border alike — carry its resolved terminal attributes.
+/// A text node's runs with their colors evaluated at the node: against the variables in scope
+/// there, with its own background and color as `CurrentBg` and `CurrentFg`. A color that does
+/// not evaluate falls back to the node's own, as an unresolvable style color does.
+fn paint_runs(
+    node: &PaintEntry,
+    runs: &[TextRun],
+    rgb_cache: &mut RgbCache,
+    profile: &mut PaintProfile,
+) -> Vec<PaintRun> {
+    if runs.is_empty() {
+        return Vec::new();
+    }
+    let ctx = ColorContext {
+        vars: &node.resolved.color_vars,
+        current_bg: node.resolved.effective_background,
+        current_fg: node.resolved.color,
+    };
+    let mut rgb = |color: &Option<Color>| {
+        color
+            .as_ref()
+            .and_then(|color| color.eval(&ctx))
+            .map(|color| resolve_rgb(rgb_cache, color, profile))
+    };
+    runs.iter()
+        .map(|run| PaintRun {
+            start: run.range.start,
+            end: run.range.end,
+            fg: rgb(&run.style.color),
+            bg: rgb(&run.style.background),
+            attrs: CellAttrs {
+                bold: run.style.bold,
+                italic: run.style.italic,
+                underline: run.style.underline,
+            },
+        })
+        .collect()
+}
+
 fn cell_attrs(node: &PaintEntry) -> CellAttrs {
     CellAttrs {
         bold: node.resolved.bold,
@@ -469,6 +511,7 @@ fn content_width(node: &PaintEntry) -> u16 {
     node.layout.content_rect(&node.resolved).width
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_text(
     grid: &mut Grid,
     node: &PaintEntry,
@@ -476,6 +519,7 @@ fn paint_text(
     alpha: f64,
     content: &str,
     scroll: (u16, u16),
+    runs: &[PaintRun],
     profile: &mut PaintProfile,
 ) {
     let content_rect = node.layout.content_rect(&node.resolved);
@@ -493,6 +537,7 @@ fn paint_text(
         Some(fg_rgb),
         alpha,
         cell_attrs(node),
+        runs,
     );
     if let Some(start) = text_start {
         profile.text_write_time += start.elapsed();
@@ -884,7 +929,7 @@ fn entry_has_no_self_paint(entry: &PaintEntry) -> bool {
         NodeKindView::Box => true,
         NodeKindView::Image { data, .. } => data.width() == 0 || data.height() == 0,
         NodeKindView::Canvas { buffer } => buffer.width() == 0 || buffer.height() == 0,
-        NodeKindView::Text { content } => content.is_empty(),
+        NodeKindView::Text { content, .. } => content.is_empty(),
         NodeKindView::Input { .. } => false,
         NodeKindView::Frames {
             frames, current, ..

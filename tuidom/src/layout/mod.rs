@@ -429,7 +429,7 @@ enum MeasureContext {
 /// The measurement context a node kind carries into taffy, if any.
 fn measure_context_for(kind: &NodeKind, resolved: &ResolvedStyle) -> Option<MeasureContext> {
     match kind {
-        NodeKind::Text { content } => Some(MeasureContext::Text {
+        NodeKind::Text { content, .. } => Some(MeasureContext::Text {
             content: content.clone(),
             wrap: wraps(resolved),
             single_line: false,
