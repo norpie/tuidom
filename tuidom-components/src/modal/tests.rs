@@ -6,6 +6,7 @@ use tuidom_ui::{Signal, state, view};
 
 use super::*;
 use crate::button::{Button, ButtonProps};
+use crate::scrollable::{Scrollable, ScrollableProps};
 use crate::theme::{Palette, ThemeScope, ThemeScopeProps, install_theme};
 
 /// An opener button with a modal holding a close button, on a 24×8 screen.
@@ -212,4 +213,33 @@ fn the_modal_takes_the_theme_it_is_declared_in() {
         doc.resolved_style(panel).unwrap().background,
         Some(ResolvedColor::red())
     );
+}
+
+#[test]
+fn a_modal_taller_than_the_screen_stays_on_it_with_its_content_scrolling() {
+    let mut h = Harness::new(24, 8, || {
+        install_theme(Theme::dark());
+        view! {
+            Modal {
+                open: state(true),
+                style: shrinking(),
+                Scrollable {
+                    style: shrinking(),
+                    each _, i in 0..20 key = i {
+                        text(format!("line {i}"))
+                    },
+                },
+            }
+        }
+    });
+    assert!(h.row(0).contains('▄'));
+    assert!(h.row(7).contains('▀'));
+    assert!(h.find_text("line 0").is_some());
+    assert!(h.find_text("line 19").is_none());
+}
+
+fn shrinking() -> Style {
+    let mut style = Style::new();
+    style.min_height(tuidom::style::Length::Cells(0));
+    style
 }

@@ -147,8 +147,11 @@ fn backdrop(theme: Option<Signal<Theme>>, place: Place) -> Style {
 fn card(place: Place) -> Style {
     let mut style = Style::new();
     style.stacking_context(true);
+    // Never past the screen, so content that can shrink, such as a scrolling list, does.
+    style.flex_direction(FlexDirection::Column);
+    style.max_width(Length::Percent(100.0));
+    style.max_height(Length::Percent(100.0));
     if let Place::Edge(edge, size) = place {
-        style.flex_direction(FlexDirection::Column);
         style.flex_shrink(0.0);
         match edge {
             Edge::Left | Edge::Right => style.width(Length::Cells(size)),
