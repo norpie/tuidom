@@ -4,6 +4,7 @@
 //! the theme in context, so installing or switching a theme restyles everything below it.
 #![warn(missing_docs)]
 
+mod accordion;
 mod badge;
 mod breadcrumbs;
 mod button;
@@ -53,6 +54,7 @@ mod tone;
 mod tooltip;
 mod tree;
 
+pub use accordion::{Accordion, AccordionProps};
 pub use badge::{Badge, BadgeProps};
 pub use breadcrumbs::{Breadcrumbs, BreadcrumbsProps};
 pub use button::{Button, ButtonProps, ButtonVariant};
