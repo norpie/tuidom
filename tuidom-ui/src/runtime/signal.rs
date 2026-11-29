@@ -206,11 +206,22 @@ impl<T: Send + Sync + 'static> Signal<T> {
             }
         };
 
-        let Some(mut boxed) = taken else {
+        let Some(boxed) = taken else {
             tracing::warn!("update on a disposed signal; ignored");
             return;
         };
-        f(&mut boxed);
+        // A panicking closure still gets its value put back, as far as it got, so the signal
+        // keeps holding a `T`. Subscribers are not told, since that would run them mid-unwind.
+        let mut taken = PutBack {
+            id: self.id,
+            value: Some(boxed),
+        };
+        if let Some(value) = taken.value.as_mut() {
+            f(value);
+        }
+        let Some(boxed) = taken.value.take() else {
+            return;
+        };
 
         let subs = {
             let mut w = rt().write();
@@ -228,6 +239,26 @@ impl<T: Send + Sync + 'static> Signal<T> {
         };
         if let Some(subs) = subs {
             schedule(subs);
+        }
+    }
+}
+
+/// The value [`Signal::update`] took out, returned to its slot if the closure unwinds.
+struct PutBack<T: Send + Sync + 'static> {
+    id: SlotId,
+    value: Option<Box<T>>,
+}
+
+impl<T: Send + Sync + 'static> Drop for PutBack<T> {
+    fn drop(&mut self) {
+        let Some(boxed) = self.value.take() else {
+            return;
+        };
+        let mut w = rt().write();
+        if let Some(node) = w.nodes.get_mut(&self.id)
+            && let Kind::Signal { value } = &mut node.kind
+        {
+            *value = boxed;
         }
     }
 }

@@ -55,6 +55,19 @@ fn signals_are_equal_when_they_are_the_same_signal() {
 }
 
 #[test]
+fn a_panicking_update_keeps_the_value_it_reached() {
+    let s = state(vec![1, 2, 3]);
+    let caught = catch_unwind(AssertUnwindSafe(|| {
+        s.update(|v| {
+            v.push(4);
+            panic!("update panics");
+        })
+    }));
+    assert!(caught.is_err());
+    assert_eq!(s.try_get(), Some(vec![1, 2, 3, 4]));
+}
+
+#[test]
 fn update_mutates_in_place() {
     let s = state(vec![1, 2, 3]);
     s.update(|v| v.push(4));
