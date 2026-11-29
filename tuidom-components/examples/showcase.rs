@@ -13,6 +13,7 @@
 //! Left / Right      — scroll the table a column at a time while it is focused
 //! Mouse drag        — move the split's divider
 //! Right press       — open the context menu in Navigation
+//! . / Backspace     — show hidden files, or move up a folder, in the file picker
 //! Ctrl-P            — open the command palette
 //! Click a toast     — dismiss it
 //! Click a field's label — focus the field
@@ -20,6 +21,7 @@
 //! q                 — quit (outside a text field)
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use tuidom::event::{KeyCode, KeyModifiers};
@@ -27,14 +29,14 @@ use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Styl
 use tuidom_components::{
     Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, Combobox, ComboboxProps,
     CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu,
-    ContextMenuProps, Divider, DividerProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone,
-    List, ListProps, LogView, LogViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
-    MenuProps, Modal, ModalProps, Orientation, Panel, PanelProps, ProgressBar, ProgressBarProps,
-    RadioGroup, RadioGroupProps, Scrollable, ScrollableProps, Select, SelectProps, Side, Slider,
-    SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch,
-    SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput,
-    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
-    TreeNode, TreeProps, install_theme, use_toaster,
+    ContextMenuProps, Divider, DividerProps, FilePicker, FilePickerProps, KeyHint, KeyHintProps,
+    Label, LabelProps, LabelTone, List, ListProps, LogView, LogViewProps, Menu, MenuBar,
+    MenuBarMenu, MenuBarProps, MenuItem, MenuProps, Modal, ModalProps, Orientation, Panel,
+    PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
+    ScrollableProps, Select, SelectProps, Side, Slider, SliderProps, Spinner, SpinnerProps, Split,
+    SplitProps, StatusBar, StatusBarProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps,
+    TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone,
+    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -627,7 +629,15 @@ fn context_items() -> Vec<MenuItem> {
     ]
 }
 
+fn picker_style() -> Style {
+    let mut style = sized(50);
+    style.height(Length::Cells(12));
+    style
+}
+
 fn navigation(chosen: Signal<String>) -> View {
+    let picking = state(false);
+    let here = state(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let menus = || {
         vec![
             MenuBarMenu::new("File", file_items()),
@@ -669,7 +679,29 @@ fn navigation(chosen: Signal<String>) -> View {
                     },
                 },
             },
+            Group {
+                title: "File picker".to_string(),
+                box {
+                    Button {
+                        label: "Pick a file…".to_string(),
+                        variant: ButtonVariant::Secondary,
+                        on_press: move |_| picking.set(true),
+                    },
+                },
+            },
             Label { text: format!("Last chosen: {}", chosen.get()), tone: LabelTone::Muted },
+            Modal {
+                open: picking,
+                title: "Pick a file".to_string(),
+                FilePicker {
+                    root: here.get(),
+                    on_pick: move |path: PathBuf| {
+                        chosen.set(format!("File › {}", path.display()));
+                        picking.set(false);
+                    },
+                    style: picker_style(),
+                },
+            },
         }
     }
 }
