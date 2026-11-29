@@ -17,6 +17,7 @@ mod command_palette;
 mod confirm_dialog;
 mod context_menu;
 mod date;
+mod date_picker;
 mod divider;
 mod drawer;
 mod field;
@@ -75,6 +76,7 @@ pub use context_menu::{ContextMenu, ContextMenuProps};
 #[cfg(feature = "chrono")]
 pub use date::OutOfRange;
 pub use date::{Date, ParseDateError, Weekday};
+pub use date_picker::{DatePicker, DatePickerProps};
 pub use divider::{Divider, DividerProps, Orientation};
 pub use drawer::{Drawer, DrawerProps, Edge};
 pub use file_picker::{FilePicker, FilePickerProps, PickMode};
