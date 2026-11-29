@@ -4,6 +4,7 @@
 //! the theme in context, so installing or switching a theme restyles everything below it.
 #![warn(missing_docs)]
 
+mod badge;
 mod button;
 mod checkbox;
 mod choice;
@@ -48,6 +49,7 @@ mod tone;
 mod tooltip;
 mod tree;
 
+pub use badge::{Badge, BadgeProps};
 pub use button::{Button, ButtonProps, ButtonVariant};
 pub use checkbox::{Checkbox, CheckboxProps};
 pub use combobox::{Combobox, ComboboxProps};
