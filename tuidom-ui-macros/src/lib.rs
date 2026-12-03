@@ -745,10 +745,10 @@ fn expand_props_builder(
         let n = &p.name;
         quote! { #n: self.#n.0 }
     });
-    let build_opt = optional.iter().map(|p| {
+    let build_opt = props.iter().filter_map(|p| {
         let n = &p.name;
-        let default = p.default.as_ref().expect("optional prop has a default");
-        quote! { #n: self.#n.unwrap_or_else(|| #default) }
+        let default = p.default.as_ref()?;
+        Some(quote! { #n: self.#n.unwrap_or_else(|| #default) })
     });
 
     let marker_defs = missing.iter().map(|m| {
