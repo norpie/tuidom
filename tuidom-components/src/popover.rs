@@ -62,7 +62,7 @@ pub enum PopoverDismiss {
 /// popover consumes the outside press unless its button is in `pass_through` and `on_dismiss`
 /// unmounted the popover, in which case the press goes on to what is under the pointer. With
 /// `trap_focus: false`, every outside press reaches its original target and focus is not moved
-/// or restored.
+/// or restored. `trap_focus` is read once at mount; remount the popover to change it.
 ///
 /// The preferred side flips when the opposite side shows more of the surface. Across that side,
 /// the surface shifts into the screen when it fits. `offset` moves the preferred placement in
