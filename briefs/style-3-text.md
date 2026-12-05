@@ -83,3 +83,10 @@ Built by a `coder` (steps 1 to 3 write code; three steps go to a coder). Step 4 
   background. A fill-less bar is already one line for an app: `style` is merged over the bar's own, so
   `background: Color::var("--background")` (or a transparent color) in it replaces the fill; a `Shape` or prop
   switch would be a small addition if the guide (stage 4) wants it as the default.
+
+### Step 1 (7bea176, coder; reviewed)
+
+- `KeyHint` key bold `--foreground`, label `--muted-foreground` (it had no style before); `StatusBar` remap gone;
+  `KeyHelp` keys bold `--foreground`; breadcrumb separators `--faint-foreground`. Status bar tests that read
+  resolved styles replaced by rendered-cell ones; new key help and breadcrumb separator tests. Components:
+  450 + 9 passed. Two doc lines in `status_bar/mod.rs` run past 100 columns; rewrapped in step 2.
