@@ -1,0 +1,60 @@
+#[cfg(test)]
+mod tests;
+
+use tuidom::spans::{Span, SpanStyle};
+use tuidom::style::{Color, Style};
+use tuidom_ui::{View, component, dyn_spans};
+
+use crate::label::LabelTone;
+
+/// One entry of a [`FactLine`]: its text and the tone it is drawn in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fact {
+    /// The text shown.
+    pub text: String,
+    /// The tone the text is drawn in.
+    pub tone: LabelTone,
+}
+
+impl Fact {
+    /// A fact in [`LabelTone::Muted`], which most are.
+    pub fn new(text: impl Into<String>) -> Self {
+        Fact {
+            text: text.into(),
+            tone: LabelTone::Muted,
+        }
+    }
+
+    /// Draw the fact in `tone`.
+    pub fn tone(mut self, tone: LabelTone) -> Self {
+        self.tone = tone;
+        self
+    }
+}
+
+/// A row of facts separated by a faint `·`, such as `Build · Big Pickle · 2.3s`.
+///
+/// It is one text node, so it adds no flex level and can go anywhere a label can, such as a
+/// [`TextArea`](crate::TextArea) footer. Facts with empty text are left out, with their
+/// separator. `style` is merged over the node's own.
+#[component]
+pub fn FactLine(facts: Vec<Fact>, #[prop(default)] style: Style) -> View {
+    dyn_spans(move || {
+        let mut out = Vec::new();
+        for fact in facts.get().iter().filter(|fact| !fact.text.is_empty()) {
+            if !out.is_empty() {
+                out.push(Span::new(
+                    " \u{b7} ",
+                    SpanStyle::default().color(Color::var(LabelTone::Faint.variable())),
+                ));
+            }
+            out.push(Span::new(
+                fact.text.clone(),
+                SpanStyle::default().color(Color::var(fact.tone.variable())),
+            ));
+        }
+        out
+    })
+    .dyn_style(move || style.get())
+    .into()
+}
