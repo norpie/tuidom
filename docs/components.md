@@ -172,8 +172,8 @@ Unstyled text takes the document's
 [default foreground](colors.md#the-default-foreground), which `install_theme` sets to
 `Color::var("--foreground")`. That is evaluated at each node against the nearest declaration.
 So a container that wants different plain text inside it redeclares `--foreground` for its
-subtree. A `Panel` points it at `--card-foreground`, and a `StatusBar` at
-`--muted-foreground`. Plain `text(..)` inside either gets the right color with no style.
+subtree. A `Panel` points it at `--card-foreground`, and a modal at `--popover-foreground`.
+Plain `text(..)` inside either gets the right color with no style.
 
 Every component takes a `style` prop, merged over its own style with
 [`Style::merge`](styling.md#layering-one-style-over-another). Whatever the prop sets wins and
@@ -443,9 +443,14 @@ it opens, as a list's `render` builds a row, and a closed section's content is u
 tab's pane is when another tab is picked. `single` closes the others when one opens.
 
 `CommandPalette` is a modal holding a list of `MenuItem` commands filtered by typing, ranked as a
-combobox's are, with their hints. Picking one closes it and calls `on_select` with the command's
-index in `commands`. It keeps one size as the matches narrow, room for ten commands, so the input
-does not move; `style` resizes it. Opening it is up to the app, usually from a key handler on the
+combobox's are. Its search row shows `esc` at the right, a blank row sits under it, and each
+command's hint, its shortcut, is right-aligned in `--muted-foreground` in the same column as that
+`esc`, staying muted on the highlighted row under the bar. Commands are grouped by giving the
+first of each group a `heading`, drawn in bold with a blank row above it, as in opencode's
+palette; while a query is typed the matches are ranked across groups, so the headings are left
+out. Picking one closes it and calls `on_select` with the command's index in `commands`, which
+headings do not shift. It keeps one size as the matches narrow, room for ten commands, so the
+input does not move; `style` resizes it. Opening it is up to the app, usually from a key handler on the
 root:
 
 ```rust
@@ -458,7 +463,10 @@ doc.on_key_press(doc.root(), move |key| {
 view! {
     CommandPalette {
         open: palette,
-        commands: vec![MenuItem::new("New task").hint("n"), MenuItem::new("Quit").hint("q")],
+        commands: vec![
+            MenuItem::new("New task").hint("n").heading("Tasks"),
+            MenuItem::new("Quit").hint("ctrl+q").heading("App"),
+        ],
         on_select: move |i: usize| run(i),
     }
 }
@@ -542,8 +550,8 @@ moving along is a few rows too, so it is kept short.
 
 ### Navigation
 
-`Breadcrumbs` draws a path, `home › src › view`, and calls `on_select` with the index of a part
-clicked or entered. The last part is where the user is, so it is not a link. The links are one
+`Breadcrumbs` draws a path, `home › src › view`, its `›` in `--faint-foreground`, and calls
+`on_select` with the index of a part clicked or entered. The last part is where the user is, so it is not a link. The links are one
 tab stop, on the last of them, since one level up is the likeliest move, and Left and Right walk
 along them.
 
@@ -554,8 +562,10 @@ a row of focusable numbers, so Left and Right step a page without walking focus 
 that move as the page changes.
 
 `Menu` is a button that opens a list of items and reports the chosen one's index through
-`on_select`. Items can carry a key hint, be disabled, or have a separator drawn above them. A
-separator belongs to an item, so it shifts no index:
+`on_select`. Items can carry a key hint, be disabled, or have a separator or a heading drawn
+above them. A separator or heading belongs to an item, so it shifts no index. Every list drawn
+from `MenuItem`s takes them alike: menus, the menu bar, context menus, suggestions and the
+command palette:
 
 ```rust
 fn file_items() -> Vec<MenuItem> {
@@ -613,10 +623,15 @@ act on it, and in a `List`, `Table` or `Tree` it selects the row first, so the a
 the component's `selected`.
 
 `StatusBar` is a bar in `--muted` with a `left` and a `right` slot, and `KeyHint` draws a key
-and what it does. The bar does not pin itself, so make it the last child of a full-height column.
+and what it does: the key in bold `--foreground`, the action in `--muted-foreground`, as
+opencode's footer does (`ctrl+p commands`). Plain text in the bar stays `--foreground`, so an app
+mutes what is secondary itself, a path or a provider name, and draws any `·` between items in
+`--faint-foreground`. The bar does not pin itself, so make it the last child of a full-height
+column. Its fill is a `style` away from opencode's fill-less footer: a `background` there
+replaces it.
 
 `KeyHelp` is a modal listing the keys an app takes, as titled groups of `(key, description)`
-pairs with each group's keys right-aligned. The groups sit side by side while they fit, wrap
+pairs with each group's keys right-aligned, bold in `--foreground` over muted descriptions. The groups sit side by side while they fit, wrap
 below each other when they do not, and scroll when even that is too tall. Binding the key that
 opens it, `?` in the showcase, is up to the app.
 
