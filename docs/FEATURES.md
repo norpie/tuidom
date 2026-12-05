@@ -158,6 +158,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
 - [x] Scroll offset as document runtime state:
   - [x] `scroll_offset` / `scroll_to` / `scroll_by`, clamped to content minus viewport from the layout snapshot
   - [x] Relayout re-clamps stored offsets when content shrinks
+  - [x] A `scroll_to` clamped short is asked for again by the next frame's layout, so it reaches
+        content added since the last one
   - [x] `scroll_follow_end` keeps a container scrolled to the bottom at the bottom as its
         content grows, in the same layout pass
   - [x] An Input's offset is the same runtime state: it scrolls to follow its cursor whatever

@@ -297,6 +297,7 @@ impl Document {
         lock::mutex(&self.inner.image_ids).0.remove(&id);
         lock::mutex(&self.inner.scroll_offsets).remove(&id);
         lock::mutex(&self.inner.follow_ends).remove(&id);
+        lock::mutex(&self.inner.scroll_requests).remove(&id);
         lock::mutex(&self.inner.scroll_activity).remove(&id);
         {
             let mut grab = lock::mutex(&self.inner.scrollbar_grab);

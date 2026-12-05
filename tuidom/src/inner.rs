@@ -305,6 +305,12 @@ pub(crate) struct DocumentInner {
     /// hidden, so showing it again does not mistake a scrolled-up offset for the end.
     pub follow_ends: Mutex<NodeMap<u16>>,
 
+    /// Offsets `scroll_to` was asked for beyond the range of the last layout, which the next
+    /// layout applies again against its own range, so a scroll into content added since then
+    /// lands. Dropped by that layout, by a frame that needs none, and by any other scroll of the
+    /// node.
+    pub scroll_requests: Mutex<NodeMap<ScrollOffset>>,
+
     /// Last scroll activity per `WhenScrolling` container, for auto-hide timing.
     ///
     /// Recorded only for containers whose resolved `scrollbar_show` is

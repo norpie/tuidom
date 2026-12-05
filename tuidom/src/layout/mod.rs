@@ -493,6 +493,8 @@ pub fn compute_layout(
     // relayout, nothing to catch.
     if !lock::mutex(&doc.inner.layout).needs_compute(screen_width, screen_height) {
         span.record("skipped", true);
+        // With no relayout the range a request was clamped to still holds.
+        lock::mutex(&doc.inner.scroll_requests).clear();
         return Ok(Vec::new());
     }
     span.record("skipped", false);
@@ -559,6 +561,29 @@ pub fn compute_layout(
                 scroll_offsets.insert(id, followed);
                 reclamped.push((id, followed));
             }
+        }
+
+        // A `scroll_to` clamped short since the last layout, against the range this one measured.
+        // A node outside the snapshot keeps its offset, as in the re-clamp above.
+        for (id, requested) in lock::mutex(&doc.inner.scroll_requests).drain() {
+            let Some(layout) = layout_snapshot.get(&id) else {
+                continue;
+            };
+            let target = ScrollOffset {
+                x: requested.x.min(layout.max_scroll_x),
+                y: requested.y.min(layout.max_scroll_y),
+            };
+            let current = scroll_offsets.get(&id).copied().unwrap_or_default();
+            if target == current {
+                continue;
+            }
+            if target == ScrollOffset::default() {
+                scroll_offsets.remove(&id);
+            } else {
+                scroll_offsets.insert(id, target);
+            }
+            reclamped.retain(|(node, _)| *node != id);
+            reclamped.push((id, target));
         }
 
         // After the re-clamp, so anchored nodes are placed with the offsets this frame draws.

@@ -4713,6 +4713,72 @@ fn a_container_that_does_not_follow_keeps_its_offset_as_content_grows() {
     assert_eq!(doc.scroll_offset(container).y, 4);
 }
 
+/// A four-row scroll container holding eight one-row lines, laid out.
+fn eight_lines() -> (Document, NodeId) {
+    let doc = Document::new().unwrap();
+    let container = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_y(Overflow::Scroll);
+    doc.set_style(container, &style).unwrap();
+    doc.append_child(doc.root(), container).unwrap();
+    for _ in 0..8 {
+        add_line(&doc, container);
+    }
+    doc.compute_layout(10, 4).unwrap();
+    (doc, container)
+}
+
+#[test]
+fn a_scroll_past_the_end_lands_once_the_content_it_was_for_is_laid_out() {
+    let (doc, container) = eight_lines();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let events_for_handler = events.clone();
+    doc.on_scroll(container, move |event| {
+        events_for_handler.lock().unwrap().push(event.y);
+    })
+    .unwrap();
+
+    doc.scroll_to(container, 0, 6).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 4);
+    add_line(&doc, container);
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 6);
+    assert_eq!(*events.lock().unwrap(), vec![4, 6]);
+}
+
+#[test]
+fn a_request_past_the_end_goes_no_further_than_the_new_end() {
+    let (doc, container) = eight_lines();
+    doc.scroll_to(container, 0, 9).unwrap();
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 5);
+}
+
+#[test]
+fn another_scroll_cancels_a_request_past_the_end() {
+    let (doc, container) = eight_lines();
+    doc.scroll_to(container, 0, 6).unwrap();
+    doc.scroll_by(container, 0, -2).unwrap();
+    add_line(&doc, container);
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 2);
+}
+
+#[test]
+fn a_request_past_the_end_is_dropped_by_a_frame_with_no_relayout() {
+    let (doc, container) = eight_lines();
+    doc.scroll_to(container, 0, 6).unwrap();
+    doc.compute_layout(10, 4).unwrap();
+    add_line(&doc, container);
+    add_line(&doc, container);
+    doc.compute_layout(10, 4).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 4);
+}
+
 type SizeLog = Arc<Mutex<Vec<(u16, u16)>>>;
 
 /// A 6x3 box with a single border and one cell of padding on the left, under the root, plus

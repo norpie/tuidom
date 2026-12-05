@@ -57,6 +57,18 @@ Offsets are clamped to content minus viewport, measured by the same layout pass 
 produced the rectangles. When a relayout shrinks the content, stored offsets are **re-clamped**
 — so a list that loses half its rows does not stay scrolled into empty space.
 
+### Scrolling to content not laid out yet
+
+Clamping against the last layout has a catch: content added since then has no range yet. A
+`scroll_to` right after appending a row, to bring that row into view, would stop short of it.
+So `scroll_to` also remembers an offset it had to clamp, and the next frame's layout asks for it
+again against the range it measures, firing `on_scroll` if that moves the offset, as a re-clamp
+does. The scroll lands in the frame that first shows the new content.
+
+The request lasts one frame. Any other scroll of the node before then cancels it, so a wheel tick
+in between wins, and a frame that needs no relayout drops it, since the range it was clamped to
+still holds. An offset past even the new end goes as far as the new end.
+
 ### Following the end
 
 A log or chat pane wants the opposite case handled too: when content grows while the pane is
@@ -65,9 +77,9 @@ whose `overflow_y` is `Scroll` does that. After each relayout, a follower whose 
 was at the end of the range it had at its previous layout is moved to the end of its new range,
 and gets an `on_scroll` event for it, like a re-clamp.
 
-The app cannot do this itself with `scroll_to` right after adding a line, because `scroll_to`
-clamps to the range from the last layout, which does not include the new line yet. Doing it in
-the layout pass also means the new line is shown at the bottom in the same frame.
+The app could scroll to the end after each line it adds, but only after checking whether the
+pane was at the end before the line arrived, against a range that is about to change. The layout
+pass already knows both ranges, so the rule lives there.
 
 The rule needs no flag of its own. Scrolling up leaves the end, so the next layout leaves the
 offset alone; scrolling back to the end makes it follow again. A follower that has never been

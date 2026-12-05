@@ -96,6 +96,10 @@ impl Document {
     /// offset clamps to zero. An Input is the exception: it scrolls to follow its cursor
     /// whatever its overflow, so any axis its content overhangs is scrollable. Returns an
     /// error if the node does not exist.
+    ///
+    /// An offset clamped short is asked for again by the next frame's layout, against the
+    /// range that layout measures, so scrolling to content added since the last frame lands
+    /// there once it is laid out. Another scroll of the node before then cancels it.
     pub fn scroll_to(&self, node: NodeId, x: u16, y: u16) -> Result<()> {
         let resolved = self.resolved_style(node)?;
         let (max_x, max_y) = {
@@ -109,7 +113,11 @@ impl Document {
             x: x.min(max_x),
             y: y.min(max_y),
         };
+        let requested = ScrollOffset { x, y };
         self.store_scroll_offset(node, clamped, &resolved);
+        if clamped != requested {
+            lock::mutex(&self.inner.scroll_requests).insert(node, requested);
+        }
         Ok(())
     }
 
@@ -120,6 +128,7 @@ impl Document {
         clamped: ScrollOffset,
         resolved: &ResolvedStyle,
     ) {
+        lock::mutex(&self.inner.scroll_requests).remove(&node);
         let mut offsets = lock::mutex(&self.inner.scroll_offsets);
         let current = offsets.get(&node).copied().unwrap_or_default();
         if clamped == current {
