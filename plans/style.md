@@ -82,7 +82,8 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] facts in parts
    - [x] segmented control keeps its width when shrunk
    - [x] guide corrections
-   - [ ] the bar as decision 11, and the prompt's half-block bottom row
+   - [x] the bar as decision 11, and the prompt's half-block bottom row
+   - [ ] the prompt's full blank row on top: waits on `briefs/layout-padding-grow.md` (user, 12-05)
 5. **Examples remade** (done). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.

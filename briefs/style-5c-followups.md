@@ -184,3 +184,6 @@ Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is 
   0.11's or tuidom's layout code (`tuidom/src/document/layout.rs`). Sent to the lead: engine fix, a component
   workaround (no `flex_grow` on the strip of a padded area, losing "stretched shows more rows" there), or the
   top row left out for now.
+- 00:10 User's call (through the lead): the top row is left out and the rest lands. The fault is written up
+  as an investigator's brief, `briefs/layout-padding-grow.md`; the prompt's top row (`padding.top = 1` under
+  `half_row` in `field.rs`) waits on it. The coder's uncommitted attempt is discarded with its worktree.
