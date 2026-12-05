@@ -980,16 +980,23 @@ async fn main() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use tuidom::style::Color;
     use tuidom_ui::testing::Harness;
 
     use super::*;
 
-    /// The row's text and how many cells the progress fill covers, told apart from the bar by
-    /// its background.
+    /// The row's text and how many cells the progress fill covers, told apart by its
+    /// `--success` background.
     fn status(h: &mut Harness) -> (String, usize) {
-        let bar = h.cell(0, 0).map(|c| c.bg);
+        let mut swatch = Harness::new(1, 1, || {
+            install_theme(Theme::default());
+            let mut fill = Style::new();
+            fill.background(Color::var("--success"));
+            view! { box { style: fill.clone(), text(" ") } }
+        });
+        let success = swatch.cell(0, 0).map(|c| c.bg);
         let filled = (0..100)
-            .filter(|&x| h.cell(x, 0).map(|c| c.bg) != bar)
+            .filter(|&x| h.cell(x, 0).map(|c| c.bg) == success)
             .count();
         (h.row(0), filled)
     }

@@ -6,7 +6,10 @@ use tuidom_ui::{Children, View, component, derived, view};
 
 use crate::theme::{Density, use_shape};
 
-/// A bar in `--muted` across its container, with `left` at its start and `right` at its end.
+/// A bar across its container, with `left` at its start and `right` at its end.
+///
+/// It has no fill of its own and sits on whatever is behind it, as a footer of hints does on the
+/// app's background; a `background` in `style` gives it one.
 ///
 /// Plain text inside keeps the surrounding `--foreground`. Each side lays its content out in a
 /// row, so several items passed as a [`fragment`](tuidom_ui::fragment) sit two cells apart. The
@@ -24,7 +27,6 @@ pub fn StatusBar(
     let frame = derived(move || {
         let mut frame = Style::new();
         frame.width(Length::Percent(100.0));
-        frame.background(Color::var("--muted"));
         frame.justify_content(JustifyContent::SpaceBetween);
         frame.align_items(AlignItems::Center);
         frame.flex_shrink(0.0);

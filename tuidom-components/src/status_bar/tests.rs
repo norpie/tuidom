@@ -1,11 +1,10 @@
-use tuidom::NodeId;
-use tuidom::style::{EdgeInsets, FlexDirection, Length, Style};
+use tuidom::style::{Color, EdgeInsets, FlexDirection, Length, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{fragment, text, view};
 
 use super::*;
-use crate::test_support::{literal, shown};
-use crate::theme::{Palette, Theme, install_theme};
+use crate::test_support::shown;
+use crate::theme::{Theme, install_theme};
 
 /// A full-height column with content above a status bar.
 fn harness() -> Harness {
@@ -33,26 +32,35 @@ fn harness() -> Harness {
     })
 }
 
-fn bar(h: &mut Harness) -> NodeId {
-    let (x, y) = h.find_text("Ln 4").unwrap();
-    let doc = h.document();
-    let mut node = doc.node_at(x, y).unwrap();
-    while doc.resolved_style(node).unwrap().background.is_none() {
-        node = doc.get_node(node).unwrap().parent.unwrap();
+#[test]
+fn the_bar_spreads_its_sides_across_the_last_row_on_the_background_behind_it() {
+    let mut h = harness();
+    assert_eq!(h.row(3), "  main.rs  q quit       Ln 4");
+    let behind = h.cell(0, 0).unwrap().bg;
+    assert_eq!(behind, Some(shown(&Theme::dark(), "--background")));
+    for x in [0, 15, 29] {
+        assert_eq!(h.cell(x, 3).unwrap().bg, behind);
     }
-    node
 }
 
 #[test]
-fn the_bar_spreads_its_sides_across_the_last_row_in_the_muted_color() {
-    let mut h = harness();
-    assert_eq!(h.row(3), "  main.rs  q quit       Ln 4");
-    let fill = h.cell(0, 3).unwrap().bg;
-    assert_eq!(h.cell(29, 3).unwrap().bg, fill);
-    assert_ne!(h.cell(0, 0).unwrap().bg, fill);
-    let bar = bar(&mut h);
-    let style = h.document().resolved_style(bar).unwrap();
-    assert_eq!(style.background, Some(literal(&Palette::dark().muted)));
+fn a_background_in_its_style_fills_the_bar() {
+    let mut h = Harness::new(12, 1, || {
+        install_theme(Theme::dark());
+        let mut full = Style::new();
+        full.width(Length::Percent(100.0));
+        let mut filled = Style::new();
+        filled.background(Color::var("--muted"));
+        view! {
+            box {
+                style: full.clone(),
+                StatusBar { right: view! { text("Ln 4") }, style: filled.clone() },
+            }
+        }
+    });
+    let muted = Some(shown(&Theme::dark(), "--muted"));
+    assert_eq!(h.cell(0, 0).unwrap().bg, muted);
+    assert_eq!(h.cell(11, 0).unwrap().bg, muted);
 }
 
 #[test]
