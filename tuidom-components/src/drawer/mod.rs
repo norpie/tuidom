@@ -2,7 +2,7 @@
 mod tests;
 
 use tuidom::style::Style;
-use tuidom_ui::{Callback, Children, Signal, View, component, derived};
+use tuidom_ui::{Callback, Children, Signal, View, component, derived, state};
 
 use crate::modal::{Overlay, Place, overlay};
 
@@ -44,6 +44,7 @@ pub fn Drawer(
         title,
         dismissible,
         on_dismiss,
+        on_submit: state(Callback::default()),
         style,
         children,
         place: derived(move || Place::Edge(edge.get(), size.get())),

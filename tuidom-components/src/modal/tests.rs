@@ -8,6 +8,7 @@ use super::*;
 use crate::button::{Button, ButtonProps};
 use crate::scrollable::{Scrollable, ScrollableProps};
 use crate::test_support::shown;
+use crate::text_input::{TextInput, TextInputProps};
 use crate::theme::{FocusMark, Palette, Shape, Theme, ThemeScope, ThemeScopeProps, install_theme};
 
 /// An opener button with a modal holding a close button, on a 24×8 screen.
@@ -269,4 +270,41 @@ fn the_card_is_filled_with_the_popover_color() {
         h.cell(6, 2).unwrap().bg,
         Some(shown(&ringed(), "--popover"))
     );
+}
+
+/// A modal with a text input and a button, counting submits and button presses.
+fn form(submitted: Signal<u32>, pressed: Signal<u32>, field_submitted: Signal<u32>) -> Harness {
+    Harness::new(30, 12, move || {
+        install_theme(ringed());
+        view! {
+            Modal {
+                open: state(true),
+                on_submit: move |_| submitted.update(|n| *n += 1),
+                TextInput {
+                    value: state(String::new()),
+                    on_submit: move |_| field_submitted.update(|n| *n += 1),
+                },
+                Button { label: "Save".to_string(), on_press: move |_| pressed.update(|n| *n += 1) },
+            }
+        }
+    })
+}
+
+#[test]
+fn enter_in_a_field_submits_the_form_after_the_field() {
+    let (submitted, pressed, field) = (state(0), state(0), state(0));
+    let mut h = form(submitted, pressed, field);
+    h.screen();
+    h.press(KeyCode::Enter);
+    assert_eq!((field.get(), submitted.get(), pressed.get()), (1, 1, 0));
+}
+
+#[test]
+fn enter_on_a_button_presses_only_the_button() {
+    let (submitted, pressed, field) = (state(0), state(0), state(0));
+    let mut h = form(submitted, pressed, field);
+    h.screen();
+    h.press(KeyCode::Tab);
+    h.press(KeyCode::Enter);
+    assert_eq!((field.get(), submitted.get(), pressed.get()), (0, 0, 1));
 }

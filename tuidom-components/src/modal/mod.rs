@@ -3,7 +3,9 @@ mod tests;
 
 use tuidom::event::KeyCode;
 use tuidom::style::{AlignItems, Color, FlexDirection, JustifyContent, Length, Position, Style};
-use tuidom_ui::{Callback, Children, Derived, Signal, View, component, derived, state, view};
+use tuidom_ui::{
+    Callback, Children, Derived, Signal, View, component, derived, provide_context, state, view,
+};
 
 use crate::drawer::Edge;
 use crate::panel::{Panel, PanelProps};
@@ -18,6 +20,9 @@ use crate::theme::{Theme, use_theme};
 /// to false and call `on_dismiss`, which closing it from code does not. Otherwise closing is up to
 /// the content, such as a button that sets `open` itself.
 ///
+/// The modal is a form: plain Enter in any [`TextInput`](crate::TextInput) or submitting
+/// [`TextArea`](crate::TextArea) inside it calls `on_submit`, after the field's own.
+///
 /// `style` is merged over the panel's own style.
 #[component]
 pub fn Modal(
@@ -25,6 +30,7 @@ pub fn Modal(
     #[prop(default)] title: String,
     #[prop(default = true)] dismissible: bool,
     #[prop(default)] on_dismiss: Callback<()>,
+    #[prop(default)] on_submit: Callback<()>,
     #[prop(default)] style: Style,
     children: Children,
 ) -> View {
@@ -33,10 +39,22 @@ pub fn Modal(
         title,
         dismissible,
         on_dismiss,
+        on_submit: state(on_submit),
         style,
         children,
         place: derived(|| Place::Center),
     })
+}
+
+/// What a text field inside a [`Modal`] calls after its own `on_submit`.
+#[derive(Clone, Copy)]
+pub(crate) struct FormSubmit(pub(crate) Signal<Callback<()>>);
+
+/// Provides the modal's [`FormSubmit`] to the children built inside it.
+#[component]
+fn Form(on_submit: Callback<()>, children: Children) -> View {
+    provide_context(FormSubmit(state(on_submit)));
+    View::from(children)
 }
 
 /// Where an overlay's panel sits on the screen.
@@ -54,6 +72,7 @@ pub(crate) struct Overlay {
     pub(crate) title: Signal<String>,
     pub(crate) dismissible: Signal<bool>,
     pub(crate) on_dismiss: Callback<()>,
+    pub(crate) on_submit: Signal<Callback<()>>,
     pub(crate) style: Signal<Style>,
     pub(crate) children: Children,
     pub(crate) place: Derived<Place>,
@@ -65,6 +84,7 @@ pub(crate) fn overlay(overlay: Overlay) -> View {
         title,
         dismissible,
         on_dismiss,
+        on_submit,
         style,
         children,
         place,
@@ -107,7 +127,7 @@ pub(crate) fn overlay(overlay: Overlay) -> View {
                                 dismiss();
                             }
                         },
-                        Panel { title: title.get(), style: panel.get(), { children } },
+                        Panel { title: title.get(), style: panel.get(), Form { on_submit: on_submit.get(), { children } } },
                     },
                 }
             }

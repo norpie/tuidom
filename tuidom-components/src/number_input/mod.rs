@@ -70,6 +70,7 @@ pub fn NumberInput(
             max_rows: state(0),
             footer: Children::default(),
             wrap: state(false),
+            submit: None,
             disabled,
             style,
         })

@@ -449,3 +449,48 @@ fn a_focused_flat_area_draws_the_bar_down_its_footer_too() {
     }
     assert_eq!(h.row(2).trim_end(), "\u{258E} Build");
 }
+
+fn submitting(value: Signal<String>, submitted: Signal<u32>, submit_on_enter: bool) -> Harness {
+    Harness::new(12, 10, move || {
+        install_theme(bordered());
+        view! {
+            TextArea {
+                value: value,
+                submit_on_enter: submit_on_enter,
+                on_submit: move |_| submitted.update(|n| *n += 1),
+            }
+        }
+    })
+}
+
+#[test]
+fn plain_enter_submits_a_submitting_area_and_alt_enter_breaks_a_line() {
+    let value = state(String::new());
+    let submitted = state(0);
+    let mut h = submitting(value, submitted, true);
+    let input = input(&mut h);
+    h.focus(input);
+    h.type_text("one");
+    h.press(KeyCode::Enter);
+    assert_eq!(submitted.get(), 1);
+    assert_eq!(value.get(), "one");
+
+    h.press_with(KeyCode::Enter, tuidom::event::KeyModifiers::ALT);
+    h.type_text("two");
+    assert_eq!(submitted.get(), 1);
+    assert_eq!(value.get(), "one\ntwo");
+}
+
+#[test]
+fn a_plain_area_breaks_the_line_and_never_submits() {
+    let value = state(String::new());
+    let submitted = state(0);
+    let mut h = submitting(value, submitted, false);
+    let input = input(&mut h);
+    h.focus(input);
+    h.type_text("one");
+    h.press(KeyCode::Enter);
+    h.type_text("two");
+    assert_eq!(value.get(), "one\ntwo");
+    assert_eq!(submitted.get(), 0);
+}

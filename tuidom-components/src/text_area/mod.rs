@@ -2,10 +2,10 @@
 mod tests;
 
 use tuidom::style::Style;
-use tuidom_ui::{Children, Signal, View, component, state};
+use tuidom_ui::{Callback, Children, Signal, View, component, state};
 
 use crate::field::FieldText;
-use crate::text_input::{TextField, text_field};
+use crate::text_input::{Submit, TextField, text_field};
 
 /// A multiline text field bound to `value`, `rows` tall, framed like a
 /// [`TextInput`](crate::TextInput) and taking its `label`, `description`, `error`, `placeholder`
@@ -23,6 +23,10 @@ use crate::text_input::{TextField, text_field};
 /// is drawn inside the frame under the text, after a blank row at comfortable density, so it
 /// shares the fill and, under the bar focus mark, the bar: a prompt's status line goes there.
 ///
+/// With `submit_on_enter`, plain Enter calls `on_submit`, then the `on_submit` of the
+/// [`Modal`](crate::Modal) the area is in, and is not typed; Enter with alt, or shift where the
+/// terminal reports it, still breaks a line. Without it the area never submits.
+///
 /// `style` is merged over the field's frame.
 #[component]
 pub fn TextArea(
@@ -36,6 +40,8 @@ pub fn TextArea(
     #[prop(default)] placeholder: String,
     #[prop(default)] disabled: bool,
     #[prop(default)] footer: Children,
+    #[prop(default)] submit_on_enter: bool,
+    #[prop(default)] on_submit: Callback<()>,
     #[prop(default)] style: Style,
 ) -> View {
     text_field(TextField {
@@ -51,6 +57,10 @@ pub fn TextArea(
         max_rows,
         footer,
         wrap,
+        submit: Some(Submit {
+            on_submit: state(on_submit),
+            enabled: submit_on_enter,
+        }),
         disabled,
         style,
     })

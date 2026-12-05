@@ -435,3 +435,18 @@ fn a_focused_flat_field_draws_the_bar_in_the_ring_then_a_gap_then_the_text() {
     assert_eq!(h.cell(1, 0).unwrap().bg, Some(fill));
     assert_eq!(h.find_text("hi"), Some((2, 0)));
 }
+
+#[test]
+fn enter_calls_on_submit_and_leaves_the_value_alone() {
+    let value = state(String::new());
+    let submitted = state(0);
+    let mut h = harness(ringed(), move || {
+        view! { TextInput { value: value, on_submit: move |_| submitted.update(|n| *n += 1) } }
+    });
+    let (_, input) = nodes(&mut h);
+    h.focus(input);
+    h.type_text("Ada");
+    h.press(KeyCode::Enter);
+    assert_eq!(submitted.get(), 1);
+    assert_eq!(value.get(), "Ada");
+}

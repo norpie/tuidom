@@ -1,13 +1,17 @@
 #[cfg(test)]
 mod tests;
 
+use tuidom::event::KeyCode;
 use tuidom::style::{
     AlignItems, Color, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Position, Style,
     TextWrap,
 };
-use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
+use tuidom_ui::{
+    Callback, Children, Signal, View, component, derived, node_ref, state, use_context, view,
+};
 
 use crate::field::{FieldLook, FieldText, field_column};
+use crate::modal::FormSubmit;
 use crate::scrollable::bar_colors;
 use crate::theme::{Density, use_shape};
 
@@ -27,6 +31,9 @@ use crate::theme::{Density, use_shape};
 /// and scrolls a value too long to show. Stretched taller by its container, it keeps its text on
 /// the middle row.
 ///
+/// Enter calls `on_submit`, then the `on_submit` of the [`Modal`](crate::Modal) the field is in,
+/// if any, and is not typed into the value.
+///
 /// `style` is merged over the field's frame.
 #[component]
 pub fn TextInput(
@@ -37,6 +44,7 @@ pub fn TextInput(
     #[prop(default)] placeholder: String,
     mask: Option<char>,
     #[prop(default)] disabled: bool,
+    #[prop(default)] on_submit: Callback<()>,
     #[prop(default)] style: Style,
 ) -> View {
     text_field(TextField {
@@ -52,9 +60,21 @@ pub fn TextInput(
         max_rows: state(0),
         footer: Children::default(),
         wrap: state(false),
+        submit: Some(Submit {
+            on_submit: state(on_submit),
+            enabled: state(true),
+        }),
         disabled,
         style,
     })
+}
+
+/// How a field submits: plain Enter, while `enabled`, calls `on_submit` and then the enclosing
+/// form's.
+#[derive(Clone, Copy)]
+pub(crate) struct Submit {
+    pub(crate) on_submit: Signal<Callback<()>>,
+    pub(crate) enabled: Signal<bool>,
 }
 
 /// What a [`TextInput`] or a [`TextArea`](crate::TextArea) is built from. `rows`, when set, makes
@@ -70,6 +90,8 @@ pub(crate) struct TextField {
     pub(crate) max_rows: Signal<u16>,
     pub(crate) footer: Children,
     pub(crate) wrap: Signal<bool>,
+    /// `None` leaves Enter alone, as [`NumberInput`](crate::NumberInput) handles it itself.
+    pub(crate) submit: Option<Submit>,
     pub(crate) disabled: Signal<bool>,
     pub(crate) style: Signal<Style>,
 }
@@ -84,9 +106,11 @@ pub(crate) fn text_field(field: TextField) -> View {
         max_rows,
         footer,
         wrap,
+        submit,
         disabled,
         style,
     } = field;
+    let form = use_context::<FormSubmit>();
     let shape = use_shape();
     let focused = state(false);
     let input = node_ref();
@@ -157,6 +181,21 @@ pub(crate) fn text_field(field: TextField) -> View {
                         style: input_style.get(),
                         on_focus: move |_| focused.set(true),
                         on_blur: move |_| focused.set(false),
+                        on_key_press: move |ev| {
+                            let Some(submit) = &submit else { return };
+                            if ev.code != KeyCode::Enter
+                                || !ev.modifiers.is_empty()
+                                || !submit.enabled.get()
+                            {
+                                return;
+                            }
+                            ev.prevent_default();
+                            ev.stop_propagation();
+                            submit.on_submit.get().call(());
+                            if let Some(form) = &form {
+                                form.0.get().call(());
+                            }
+                        },
                     },
                 },
                 { footer },
