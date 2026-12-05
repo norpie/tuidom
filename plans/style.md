@@ -68,16 +68,17 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] `LabelTone::Faint` and the status line
    - [x] tabs
    - [x] guide updated to use them, empty state included
-5c. **Follow-ups from the examples** (after 5b). Submit on Enter for a form (`TextInput`/`Modal`), or the guide
+5c. **Follow-ups from the examples** (in progress). `briefs/style-5c-followups.md`. Submit on Enter for a form (`TextInput`/`Modal`), or the guide
    drops `enter save`; a `Fact` in parts with their own tones (a path's `›` faint); the guide corrected where
    the remakes found it silent (`briefs/done/style-5b-*.md` Findings).
    - [ ] form submit
    - [ ] facts in parts
+   - [ ] segmented control keeps its width when shrunk
    - [ ] guide corrections
-5. **Examples remade** (in progress; 5b). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
+5. **Examples remade** (done). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.
-   - [ ] showcase
+   - [x] showcase
    - [x] tracker
 
 ## Left open
@@ -115,8 +116,14 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   `FactLine`, `TextArea` `max_rows` and `footer`, `Tabs` with a filled active tab; engine fix 84cabb6 (an
   Input measures the empty line after a trailing newline; an empty Input is now one row, no test moved).
   Guide updated, empty state and tabs sections added. Lint clean, 1795 passed, 0 failed, 14 ignored on `main`.
-- 2026-12-05 21:45 Stage 5b to two workers: `briefs/style-5b-showcase.md`, `briefs/done/style-5b-tracker.md`.
+- 2026-12-05 21:45 Stage 5b to two workers: `briefs/done/style-5b-showcase.md`, `briefs/done/style-5b-tracker.md`.
 - 2026-12-05 21:52 Tracker remade and landed (3aec512..4e184d2): no `MenuBar` or `Split`, a 28-column projects
   sidebar on `--card`, fill-less footer with the progress, `KeyHelp`, grouped palette, empty Details state.
   Lint clean, 1796 passed, 0 failed, 14 ignored on `main`. Two component gaps (form submit, one tone per fact)
   and four places the guide was silent: `briefs/done/style-5b-tracker.md`. Follow-ups as stage 5c.
+- 2026-12-05 21:54 Showcase remade and landed after a rebase (785ce9b..64af1ea): sections as a sidebar `List`
+  (eight is past the guide's tab limit), a new first Prompt section (transcript with `accent_bar()` user
+  messages, growing `TextArea` prompt with a `FactLine` footer, Enter sends through a wrapping key handler),
+  grouped palette, fill-less footer; three `Harness` tests, `test = true` added for the example. Lint clean,
+  1799 passed, 0 failed, 14 ignored on `main`.
+- 2026-12-05 21:55 Stage 5c to a worker: `briefs/style-5c-followups.md`.
