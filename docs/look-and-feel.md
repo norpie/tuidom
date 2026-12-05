@@ -277,8 +277,9 @@ opencode's prompt is a field on `--input` with the bar down its left, a blank ro
 line inside the same fill: the agent in the accent, `·` faint, the model in primary, the provider
 muted. It grows with what is typed, up to a few rows, then scrolls. A `TextArea` is all of that:
 `max_rows` lets it grow from `rows`, and its `footer` is drawn in its fill a blank row under the
-text, so the bar runs down both. The fill ends in a half row under the status line, `▀` in the
-fill's color, as opencode's does, and the bar ends in `╹` with it:
+text, so the bar runs down both. The fill starts with a blank row above the text and ends in a
+half row under the status line, `▀` in the fill's color, as opencode's does, and the bar ends in
+`╹` with it:
 
 ```rust
 fn agent() -> Vec<Fact> {

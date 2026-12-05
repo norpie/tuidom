@@ -79,8 +79,8 @@ impl FieldLook {
         self.frame_of(false)
     }
 
-    /// [`frame`](Self::frame) for a field of several rows. Flat and comfortable, it ends in a
-    /// row of padding drawn as a half block, so it is not a full row taller than its text.
+    /// [`frame`](Self::frame) for a field of several rows. Flat and comfortable, it has a row of
+    /// padding above its text and ends in one drawn as a half block, as opencode's prompt does.
     pub(crate) fn area_frame(&self) -> Style {
         self.frame_of(true)
     }
@@ -99,6 +99,7 @@ impl FieldLook {
         let half_row =
             area && self.shape.field == Surface::Flat && self.shape.density == Density::Comfortable;
         if half_row {
+            padding.top = 1;
             padding.bottom = 1;
         }
         if self.shape.field == Surface::Flat && self.shape.focus == FocusMark::Bar {

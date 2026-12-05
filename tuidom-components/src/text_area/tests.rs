@@ -295,20 +295,20 @@ fn a_focused_flat_area_draws_the_bar_the_full_height_of_its_rows() {
     assert_eq!(h.cell(0, 1).unwrap().text.trim(), "");
     h.focus(input);
     let ring = Some(shown(&theme, "--ring"));
-    for y in 0..3 {
+    for y in 0..4 {
         let cell = h.cell(0, y).unwrap();
         assert_eq!(cell.text, "\u{2503}", "row {y}");
         assert_eq!(cell.fg, ring, "row {y}");
     }
-    assert_eq!(h.cell(0, 3).unwrap().text, "\u{2579}");
-    assert_eq!(h.cell(0, 3).unwrap().fg, ring);
+    assert_eq!(h.cell(0, 4).unwrap().text, "\u{2579}");
+    assert_eq!(h.cell(0, 4).unwrap().fg, ring);
     let behind = Some(shown(&theme, "--background"));
-    for y in 0..4 {
+    for y in 0..5 {
         assert_eq!(h.cell(0, y).unwrap().bg, behind, "row {y}");
     }
     assert_eq!(h.cell(1, 1).unwrap().bg, Some(shown(&theme, "--input")));
-    assert_eq!(h.cell(1, 3).unwrap().text, "\u{2580}");
-    assert_eq!(h.cell(0, 4).unwrap().text.trim(), "");
+    assert_eq!(h.cell(1, 4).unwrap().text, "\u{2580}");
+    assert_eq!(h.cell(0, 5).unwrap().text.trim(), "");
 }
 
 /// A flat area of `rows` growing to `max_rows`, over a node to read its height from, in a
@@ -338,33 +338,33 @@ fn row_of(h: &mut Harness, text: &str) -> Option<u16> {
 fn a_growing_area_follows_its_lines_up_to_max_rows_then_scrolls() {
     let value = state(String::new());
     let mut h = growing(value, 1, 3);
-    assert_eq!(row_of(&mut h, "below"), Some(2));
+    assert_eq!(row_of(&mut h, "below"), Some(3));
     let input = input(&mut h);
     h.focus(input);
     h.type_text("a");
-    assert_eq!(row_of(&mut h, "below"), Some(2));
-    h.press(KeyCode::Enter);
-    h.type_text("b");
     assert_eq!(row_of(&mut h, "below"), Some(3));
     h.press(KeyCode::Enter);
-    h.type_text("c");
+    h.type_text("b");
     assert_eq!(row_of(&mut h, "below"), Some(4));
     h.press(KeyCode::Enter);
+    h.type_text("c");
+    assert_eq!(row_of(&mut h, "below"), Some(5));
+    h.press(KeyCode::Enter);
     h.type_text("d");
-    assert_eq!(row_of(&mut h, "below"), Some(4));
+    assert_eq!(row_of(&mut h, "below"), Some(5));
     assert_eq!(
-        rows(&mut h, 0..3),
+        rows(&mut h, 1..4),
         ["┃  b     ░", "┃  c     █", "┃  d     █"]
     );
 
     h.press(KeyCode::Backspace);
     h.press(KeyCode::Backspace);
     assert_eq!(value.get(), "a\nb\nc");
-    assert_eq!(row_of(&mut h, "below"), Some(4));
+    assert_eq!(row_of(&mut h, "below"), Some(5));
     h.press(KeyCode::Backspace);
     h.press(KeyCode::Backspace);
     assert_eq!(value.get(), "a\nb");
-    assert_eq!(row_of(&mut h, "below"), Some(3));
+    assert_eq!(row_of(&mut h, "below"), Some(4));
 }
 
 #[test]
@@ -375,29 +375,29 @@ fn a_growing_area_grows_on_enter_before_anything_is_typed_on_the_new_line() {
     h.focus(input);
     h.type_text("a");
     h.press(KeyCode::Enter);
-    assert_eq!(row_of(&mut h, "below"), Some(3));
-    assert_eq!(h.row(0).trim_end(), "┃  a");
+    assert_eq!(row_of(&mut h, "below"), Some(4));
+    assert_eq!(h.row(1).trim_end(), "┃  a");
 }
 
 #[test]
 fn a_growing_area_counts_a_wrapped_line_as_its_rows() {
     let value = state("one two three four".to_string());
     let mut h = growing(value, 1, 5);
-    assert_eq!(row_of(&mut h, "below"), Some(4));
+    assert_eq!(row_of(&mut h, "below"), Some(5));
 }
 
 #[test]
 fn an_area_without_max_rows_stays_rows_tall() {
     let value = state("a\nb\nc\nd".to_string());
     let mut h = growing(value, 2, 0);
-    assert_eq!(row_of(&mut h, "below"), Some(3));
+    assert_eq!(row_of(&mut h, "below"), Some(4));
 }
 
 #[test]
 fn no_footer_leaves_no_blank_row() {
     let value = state("hi".to_string());
     let mut h = growing(value, 1, 4);
-    assert_eq!(row_of(&mut h, "below"), Some(2));
+    assert_eq!(row_of(&mut h, "below"), Some(3));
 }
 
 fn with_footer(focus: FocusMark) -> Harness {
@@ -432,13 +432,14 @@ fn with_footer(focus: FocusMark) -> Harness {
 #[test]
 fn a_footer_sits_inside_the_fill_after_a_blank_row() {
     let mut h = with_footer(FocusMark::Ring);
-    assert_eq!(h.row(0).trim_end(), " hi");
-    assert_eq!(h.row(1).trim(), "");
-    assert_eq!(h.row(2).trim_end(), " Build");
-    assert_eq!(h.row(3).trim(), "\u{2580}".repeat(12));
-    assert_eq!(h.row(4).trim(), "below");
+    assert_eq!(h.row(0).trim(), "");
+    assert_eq!(h.row(1).trim_end(), " hi");
+    assert_eq!(h.row(2).trim(), "");
+    assert_eq!(h.row(3).trim_end(), " Build");
+    assert_eq!(h.row(4).trim(), "\u{2580}".repeat(12));
+    assert_eq!(h.row(5).trim(), "below");
     let fill = Some(shown(&Theme::dark(), "--input"));
-    for y in 0..3 {
+    for y in 0..4 {
         for x in 0..12 {
             assert_eq!(h.cell(x, y).unwrap().bg, fill, "({x}, {y})");
         }
@@ -451,13 +452,13 @@ fn a_focused_flat_area_draws_the_bar_down_its_footer_too() {
     let input = input(&mut h);
     h.focus(input);
     let ring = Some(shown(&Theme::dark(), "--ring"));
-    for y in 0..3 {
+    for y in 0..4 {
         let cell = h.cell(0, y).unwrap();
         assert_eq!(cell.text, "\u{2503}", "row {y}");
         assert_eq!(cell.fg, ring, "row {y}");
     }
-    assert_eq!(h.row(2).trim_end(), "\u{2503}  Build");
-    assert_eq!(h.cell(0, 3).unwrap().text, "\u{2579}");
+    assert_eq!(h.row(3).trim_end(), "\u{2503}  Build");
+    assert_eq!(h.cell(0, 4).unwrap().text, "\u{2579}");
 }
 
 fn submitting(value: Signal<String>, submitted: Signal<u32>, submit_on_enter: bool) -> Harness {

@@ -96,8 +96,8 @@ as a left-only border under `background_clip: padding_box`, so the fill stops sh
 bar stands on whatever is behind the row or field. Every row or field keeps that column whether it
 is marked or not, blank when it is not, so nothing moves as focus or the selection does. Where a
 half-block bottom edge ends the box, as under a text area, the bar ends in `╹`. A flat field at
-comfortable density starts its text two columns into its fill, and a flat text area ends its fill
-in a half row, `▀`, as opencode's prompt does. On a focused field it is `--ring`; on a focused button it is `--ring` too,
+comfortable density starts its text two columns into its fill, and a flat text area has a blank
+row above its text and ends its fill in a half row, `▀`, as opencode's prompt does. On a focused field it is `--ring`; on a focused button it is `--ring` too,
 except on a filled variant, where it takes the label's color, since the purple would vanish on
 a primary button. On a selected row it is `--primary`, or `--muted-foreground` while the list,
 table or tree is not focused. Popup rows put it in their left padding column, so their text sits
