@@ -1,6 +1,6 @@
 use tuidom::NodeId;
 use tuidom::event::KeyCode;
-use tuidom::style::ResolvedColor;
+use tuidom::style::{FlexDirection, FlexWrap, Length, ResolvedColor, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
@@ -77,4 +77,37 @@ fn tab_lands_on_the_selected_segment_and_arrows_move_the_selection() {
     let after = h.find_attr("test_id", "after").unwrap();
     assert_eq!(h.document().focused(), Some(after));
     assert_eq!(selected.get(), 2);
+}
+
+#[test]
+fn a_row_too_narrow_for_it_keeps_the_bars_width() {
+    let selected = state(0);
+    let mut h = Harness::new(40, 2, move || {
+        install_theme(Theme::dark());
+        let mut row = Style::new();
+        row.flex_direction(FlexDirection::Row);
+        row.width(Length::Cells(20));
+        row.flex_wrap(FlexWrap::Wrap);
+        let mut group = Style::new();
+        group.flex_direction(FlexDirection::Column);
+        group.min_width(Length::Cells(0));
+        view! {
+            box {
+                style: row.clone(),
+                box {
+                    style: group.clone(),
+                    text("Period"),
+                    SegmentedControl { options: options(), selected: selected },
+                },
+            }
+        }
+    });
+    let row = h.row(1);
+    for label in ["Day", "Week", "Month"] {
+        assert!(row.contains(label), "{label:?} is clipped in {row:?}");
+    }
+    let day = segment(&mut h, "Day");
+    let bar = h.document().get_node(day).unwrap().parent.unwrap();
+    let rect = h.document().screen_rect(bar).unwrap();
+    assert_eq!(rect.width, 24);
 }

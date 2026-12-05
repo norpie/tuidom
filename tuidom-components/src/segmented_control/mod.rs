@@ -2,7 +2,7 @@
 mod tests;
 
 use tuidom::event::KeyCode;
-use tuidom::style::{Color, EdgeInsets, FlexDirection, Style};
+use tuidom::style::{AlignItems, Color, EdgeInsets, FlexDirection, Style};
 use tuidom_ui::{Signal, View, component, derived, node_ref, state, view};
 
 use crate::roving::focus_item;
@@ -31,6 +31,8 @@ pub fn SegmentedControl(
     let bar = derived(move || {
         let mut bar = Style::new();
         bar.flex_direction(FlexDirection::Row);
+        bar.flex_shrink(0.0);
+        bar.align_self(AlignItems::FlexStart);
         bar.selectable(false);
         bar.background(Color::var("--muted"));
         bar.merge(&style.get());
