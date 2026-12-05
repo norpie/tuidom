@@ -478,21 +478,15 @@ fn prompt(messages: Signal<Vec<Message>>, draft: Signal<String>) -> View {
                         { message(m.clone()) }
                     },
                 },
-                box {
-                    style: style! { flex_direction: column, flex_shrink: 0 },
-                    on_key_press: move |ev| {
-                        if ev.code == KeyCode::Enter && ev.modifiers.is_empty() {
-                            ev.prevent_default();
-                            send();
-                        }
-                    },
-                    TextArea {
-                        value: draft,
-                        rows: 1,
-                        max_rows: 6,
-                        placeholder: "Ask anything…".to_string(),
-                        footer: view! { FactLine { facts: agent() } },
-                    },
+                TextArea {
+                    value: draft,
+                    rows: 1,
+                    max_rows: 6,
+                    submit_on_enter: true,
+                    on_submit: move |_| send(),
+                    placeholder: "Ask anything…".to_string(),
+                    footer: view! { FactLine { facts: agent() } },
+                    style: style! { flex_shrink: 0 },
                 },
             },
             box {

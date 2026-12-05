@@ -686,10 +686,22 @@ fn form(form: Form) -> View {
     }
 }
 
+/// A display name as a fact, its `›` separators drawn faint.
+fn path_fact(name: &str) -> Fact {
+    let mut names = name.split(" › ");
+    let mut fact = Fact::new(names.next().unwrap_or_default()).tone(LabelTone::Default);
+    for part in names {
+        fact = fact
+            .part(" › ", LabelTone::Faint)
+            .part(part, LabelTone::Default);
+    }
+    fact
+}
+
 fn summary(app: Tracker) -> Vec<Fact> {
     let (done, total) = app.progress.get();
     vec![
-        Fact::new(name_of(&app.scope.get().unwrap_or_default())).tone(LabelTone::Default),
+        path_fact(&name_of(&app.scope.get().unwrap_or_default())),
         Fact::new(format!("{total} tasks")),
         Fact::new(format!("{done} done")),
     ]
@@ -789,11 +801,17 @@ fn new_task_modal(app: Tracker) -> View {
         Modal {
             open: app.creating,
             title: "New task".to_string(),
+            on_submit: move |_| {
+                if !app.draft.title.get().trim().is_empty() {
+                    app.create();
+                }
+            },
             { form(app.draft) },
             box {
                 style: style! { justify_content: space_between, align_items: center, margin: 1 0 0 0 },
                 box {
                     style: style! { gap: 0 2 },
+                    KeyHint { key: "enter".to_string(), label: "create".to_string() },
                     KeyHint { key: "tab".to_string(), label: "next".to_string() },
                     KeyHint { key: "esc".to_string(), label: "cancel".to_string() },
                 },
@@ -1178,6 +1196,36 @@ mod tests {
         h.click_text("Title");
         h.type_text("x");
         assert!(h.find_text(error).is_none());
+    }
+
+    #[test]
+    fn enter_in_the_new_task_modal_creates_the_task_and_closes_it() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let count = |h: &mut Harness| {
+            let screen = h.screen();
+            let end = screen.find(" tasks").expect("the summary");
+            screen[..end]
+                .rsplit(' ')
+                .next()
+                .and_then(|n| n.parse::<usize>().ok())
+                .expect("a task count")
+        };
+        let before = count(&mut h);
+        h.press(KeyCode::Char('n'));
+        assert!(h.find_text("New task").is_some());
+        assert!(h.find_text("enter").is_some());
+
+        h.press(KeyCode::Enter);
+        assert!(h.find_text("New task").is_some(), "no title, no task");
+
+        h.click_text("What needs doing");
+        h.type_text("Ship the thing");
+        h.press(KeyCode::Enter);
+        assert!(h.find_text("New task").is_none());
+        assert_eq!(count(&mut h), before + 1);
     }
 
     #[test]
