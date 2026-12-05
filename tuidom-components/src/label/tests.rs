@@ -17,6 +17,9 @@ fn a_label_draws_its_text_in_its_tone() {
     for (tone, color) in [
         (LabelTone::Default, Palette::dark().foreground),
         (LabelTone::Muted, Palette::dark().muted_foreground),
+        (LabelTone::Success, Palette::dark().success),
+        (LabelTone::Warning, Palette::dark().warning),
+        (LabelTone::Destructive, Palette::dark().destructive),
     ] {
         let mut h = Harness::new(12, 1, move || {
             install_theme(Theme::dark());

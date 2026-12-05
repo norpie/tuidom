@@ -225,7 +225,7 @@ events bubble. The examples skip their shortcuts when the key's target is an inp
 
 `Button` calls `on_press` on a click, Enter or Space. Its `variant` sets the colors:
 `Primary`, `Secondary`, `Destructive`, `Outline`, or `Ghost`. `Label` is a line of text in a
-default or muted tone, and `Divider` is a line in `--border` across its container, in either
+`tone`: default, muted, or `--success`, `--warning` or `--destructive` for a status, and `Divider` is a line in `--border` across its container, in either
 orientation.
 
 ```rust

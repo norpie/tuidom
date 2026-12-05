@@ -4,7 +4,7 @@ mod tests;
 use tuidom::style::{Color, Style};
 use tuidom_ui::{View, component, derived, view};
 
-/// How much a [`Label`] stands out.
+/// The color of a [`Label`]'s text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LabelTone {
     /// Ordinary text, in `--foreground`.
@@ -12,6 +12,24 @@ pub enum LabelTone {
     Default,
     /// Hints and secondary text, in `--muted-foreground`.
     Muted,
+    /// Something that went well, in `--success`.
+    Success,
+    /// Something that needs attention, in `--warning`.
+    Warning,
+    /// Something that failed or destroys, in `--destructive`.
+    Destructive,
+}
+
+impl LabelTone {
+    pub(crate) fn variable(self) -> &'static str {
+        match self {
+            LabelTone::Default => "--foreground",
+            LabelTone::Muted => "--muted-foreground",
+            LabelTone::Success => "--success",
+            LabelTone::Warning => "--warning",
+            LabelTone::Destructive => "--destructive",
+        }
+    }
 }
 
 /// A line of themed text.
@@ -26,10 +44,7 @@ pub fn Label(
 ) -> View {
     let styled = derived(move || {
         let mut styled = Style::new();
-        styled.color(Color::var(match tone.get() {
-            LabelTone::Default => "--foreground",
-            LabelTone::Muted => "--muted-foreground",
-        }));
+        styled.color(Color::var(tone.get().variable()));
         styled.merge(&style.get());
         styled
     });
