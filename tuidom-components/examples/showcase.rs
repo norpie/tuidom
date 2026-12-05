@@ -39,15 +39,15 @@ use tuidom_components::{
     Modal, ModalProps, NumberInput, NumberInputProps, Orientation, Pagination, PaginationProps,
     Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
     ScrollableProps, SegmentedControl, SegmentedControlProps, Select, SelectProps, Side, Slider,
-    SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Switch,
-    SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea, TextAreaProps, TextInput,
-    TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip, TooltipProps, Tree,
-    TreeNode, TreeProps, install_theme, use_toaster,
+    SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Suggestions,
+    SuggestionsProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea,
+    TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip,
+    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
-    App, Callback, Children, Signal, View, component, effect, fragment, spawn, state, text,
-    use_document, view,
+    App, Callback, Children, Signal, View, component, derived, effect, fragment, node_ref, spawn,
+    state, text, use_document, view,
 };
 
 fn screen() -> Style {
@@ -225,6 +225,42 @@ fn palette_commands() -> Vec<MenuItem> {
     commands.push(MenuItem::new("Open modal"));
     commands.push(MenuItem::new("Quit").hint("q").separated());
     commands
+}
+
+/// A field that suggests a command once it starts with `/`, keeping focus while it does.
+#[component]
+fn SlashField() -> View {
+    let value = state(String::new());
+    let field = node_ref();
+    let query = derived(move || value.with(|v| v.strip_prefix('/').map(str::to_string)));
+    view! {
+        box {
+            style: form(20),
+            text("Command") { style: heading() },
+            input {
+                ref: field,
+                bind_value: value,
+                style: styled(|s| {
+                    s.height(Length::Cells(1));
+                    s.background(Color::var("--input"));
+                }),
+            },
+            text("Type / for commands") { style: styled(|s| { s.color(Color::var("--muted-foreground")); }) },
+            Suggestions {
+                items: palette_commands(),
+                query: query.get().unwrap_or_default(),
+                open: query.get().is_some(),
+                anchor: field,
+                input: field,
+                on_choose: move |i: usize| {
+                    let label = palette_commands().get(i).map(|item| item.label.clone()).unwrap_or_default();
+                    value.set(format!("/{label}"));
+                    field.set_cursor(label.len() + 1);
+                },
+                on_dismiss: move |()| value.set(String::new()),
+            },
+        }
+    }
 }
 
 fn periods() -> Vec<String> {
@@ -469,6 +505,7 @@ fn inputs(fields: Fields) -> View {
                         placeholder: "Anything else".to_string(),
                     },
                 },
+                SlashField {},
             },
             box {
                 style: groups(),

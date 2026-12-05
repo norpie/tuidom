@@ -1,6 +1,6 @@
 //! Matching a typed query against labels, for lists filtered by typing: the ranking
-//! [`Combobox`](crate::Combobox) and [`CommandPalette`](crate::CommandPalette) filter with, for
-//! an app filtering its own.
+//! [`Combobox`](crate::Combobox), [`CommandPalette`](crate::CommandPalette) and
+//! [`Suggestions`](crate::Suggestions) filter with, for an app filtering its own.
 //!
 //! Case is ignored, and whitespace is ignored on both sides, so "go to" is a prefix of "Go to
 //! file" and "goto" is too. A word starts at the first character, after anything but a letter

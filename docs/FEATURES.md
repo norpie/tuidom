@@ -669,6 +669,8 @@ What stays true here regardless of the macro:
 - [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`, `SegmentedControl`, `Select`, `Combobox`, `Slider`, `NumberInput`, `DatePicker`
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] The ranking public as `fuzzy::rank` and `fuzzy::matches`, for an app's own lists
+  - [x] `Suggestions`: a filtered popup list under an input the app owns, which keeps focus
+        and typing while the list takes Up, Down, Enter and Escape
   - [x] Popup lists scroll past a row limit, eight in a select or combobox
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`
   - [x] `TextArea` wraps its lines unless `wrap: false`

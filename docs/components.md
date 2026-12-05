@@ -208,6 +208,8 @@ The components share a few rules, so they combine without fighting over keys:
 - A list filtered by typing, in a combobox or the command palette, keeps focus in its filter input.
   Up, Down and Enter work from there. Hovering a row still focuses it, so typing a character,
   Space or Backspace while one is hovered edits the query and puts focus back in the input.
+  `Suggestions` goes further for an input the app owns: its rows never take focus, so the
+  pointer only highlights them.
 - A modal traps focus until it closes, then gives it back.
 - Hovering focuses, so tooltips show on hover as well as focus.
 - A control's own text is [not selectable](focus-and-selection.md#text-that-cannot-be-selected),
@@ -418,6 +420,35 @@ view! {
     }
 }
 ```
+
+`Suggestions` is the same filtered list for an input the app owns, such as a `/` command menu
+under a text area or completions under a field. The palette and a combobox own their filter
+input; here the input is the app's, keeps focus, and goes on taking what is typed, while the
+list floats below it, ranked against the `query` the app passes. While it is open, Up, Down,
+Enter and Escape pressed in the input are the list's: they move the highlight, pick, and call
+`on_dismiss`. Rows do not take focus, so the pointer highlights them through
+[`on_pointer_move`](events.md#pointer-moves) instead, and a click picks one. Opening and closing
+are the app's, through `open`:
+
+```rust
+let value = state(String::new());
+let field = node_ref();
+let query = derived(move || value.with(|v| v.strip_prefix('/').map(str::to_string)));
+view! {
+    input { ref: field, bind_value: value },
+    Suggestions {
+        items: commands(),
+        query: query.get().unwrap_or_default(),
+        open: query.get().is_some(),
+        anchor: field,
+        input: field,
+        on_choose: move |i: usize| run(i),
+        on_dismiss: move |()| value.set(String::new()),
+    },
+}
+```
+
+For a list of its own, an app can rank with `fuzzy::rank`, the ranking all three share.
 
 `Scrollable` is a focusable area that scrolls its children along one axis, with keyboard
 scrolling; it needs a size from its style or its container. A form inside one works from the
