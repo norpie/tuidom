@@ -1,14 +1,18 @@
-//! Matching a typed query against labels, for lists filtered by typing.
+//! Matching a typed query against labels, for lists filtered by typing: the ranking
+//! [`Combobox`](crate::Combobox) and [`CommandPalette`](crate::CommandPalette) filter with, for
+//! an app filtering its own.
 //!
 //! Case is ignored, and whitespace is ignored on both sides, so "go to" is a prefix of "Go to
-//! file" and "goto" is too.
+//! file" and "goto" is too. A word starts at the first character, after anything but a letter
+//! or digit, and at an uppercase letter after a lowercase one, so "fp" is the initials of
+//! "FilePicker" and of "file_picker".
 
 #[cfg(test)]
 mod tests;
 
 /// How well a query matches a label, best first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Tier {
+pub enum Tier {
     /// The label starts with the query.
     Prefix,
     /// The query appears unbroken, starting at the start of a word.
@@ -22,7 +26,7 @@ pub(crate) enum Tier {
 }
 
 /// How `query` matches `label`, or `None` when its letters do not all appear in order.
-pub(crate) fn matches(query: &str, label: &str) -> Option<Tier> {
+pub fn matches(query: &str, label: &str) -> Option<Tier> {
     let query: Vec<char> = query
         .chars()
         .filter(|c| !c.is_whitespace())
@@ -53,7 +57,7 @@ pub(crate) fn matches(query: &str, label: &str) -> Option<Tier> {
 
 /// The indices of the `labels` `query` matches, best tier first and in their own order within a
 /// tier. An empty query matches every label.
-pub(crate) fn rank<'a>(query: &str, labels: impl IntoIterator<Item = &'a str>) -> Vec<usize> {
+pub fn rank<'a>(query: &str, labels: impl IntoIterator<Item = &'a str>) -> Vec<usize> {
     let mut ranked: Vec<(Tier, usize)> = labels
         .into_iter()
         .enumerate()

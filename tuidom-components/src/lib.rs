@@ -23,7 +23,7 @@ mod drawer;
 mod field;
 mod file_picker;
 mod filtered_list;
-mod fuzzy;
+pub mod fuzzy;
 mod key_help;
 mod keys;
 mod label;

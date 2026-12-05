@@ -317,7 +317,8 @@ until something is picked, and shows `placeholder` until then. Its list opens wi
 at the top, and typing a character into the closed field opens it with that character already
 typed. Matches are ranked: the start of the option, then the start of a word, then the initials of
 its words, then the query unbroken anywhere, then its letters in order. Case and spaces are
-ignored. Escape or a press outside closes it without changing the selection, so the value is
+ignored. The ranking is public as `fuzzy::rank`, for an app filtering a list of its own, and
+`fuzzy::matches` gives one label's tier. Escape or a press outside closes it without changing the selection, so the value is
 always one of the options.
 
 `TextArea` is `rows` tall, three unless set, and a container that stretches it shows more, with
