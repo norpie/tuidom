@@ -187,3 +187,5 @@ Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is 
 - 00:10 User's call (through the lead): the top row is left out and the rest lands. The fault is written up
   as an investigator's brief, `briefs/layout-padding-grow.md`; the prompt's top row (`padding.top = 1` under
   `half_row` in `field.rs`) waits on it. The coder's uncommitted attempt is discarded with its worktree.
+- 00:20 Final check on my branch: lint clean; workspace 1810 passed, 0 failed, 14 ignored. Coder's worktree
+  and branch removed.
