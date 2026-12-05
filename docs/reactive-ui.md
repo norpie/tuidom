@@ -147,6 +147,27 @@ A write from a spawned task or another thread cannot run effects there, so it is
 event task and reaches the screen on the next flush. `App` wires that hand-off; see
 [running an app](#running-an-app).
 
+### Which thread runs what
+
+Only effects that belong to an app's session are handed off. An effect belongs to one when it
+was created under the app's scope tree: in the root component, or in anything mounted from it.
+Any other effect runs right away, on the thread that wrote. That covers effects mounted with a
+plain `mount`, created under a scope from `Scope::new`, or created with no scope open, which
+is the case inside a `spawn`ed task, since the current scope doesn't follow the task. Inside an
+app, the runtime logs a warning the first time a write from off the event task runs one of
+these.
+
+A derived recomputes on whichever thread reads it while it is stale, in the middle of that
+read.
+
+So a signal write, or a derived read, can run user code on the calling thread. Don't hold a
+lock that an effect or derived might take while you write a signal or read a derived. Release
+the lock first, or keep the data in a signal instead of behind it. A `std::sync::Mutex` isn't
+reentrant, so an effect that locks the mutex its writer holds deadlocks that thread with no
+error. Under the single-threaded runtime `#[tokio::test]` uses by default, a task that holds
+such a lock across an `.await` hangs the test the same way once the test body flushes an
+effect that takes the lock.
+
 ## Templates
 
 `view!` is a Rust-like template that lowers to the view layer's builder calls:

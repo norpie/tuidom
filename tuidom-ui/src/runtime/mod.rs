@@ -21,6 +21,7 @@
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, RwLock};
 use std::thread::ThreadId;
 
@@ -63,6 +64,9 @@ pub(crate) type BoxAny = Box<dyn Any + Send + Sync>;
 /// otherwise reschedule itself forever. When exceeded, the flush logs and bails rather than
 /// hanging.
 const MAX_EFFECT_RUNS_PER_FLUSH: usize = 100_000;
+
+/// Set once the inline off-task warning in [`schedule`] has been logged, so it logs once.
+static WARNED_INLINE_OFF_TASK: AtomicBool = AtomicBool::new(false);
 
 /// What a slot holds. Signals store a value; deriveds and effects store a closure and a
 /// dirty bit.
@@ -332,7 +336,8 @@ fn mark_dirty(w: &mut Inner, roots: Vec<SlotId>, pending: &mut Vec<SlotId>) {
 /// Inside an inline span, effects are dirtied into the thread-local `PENDING` and flushed unless
 /// a batch is open. Outside one, each dirtied effect that belongs to a session goes
 /// to that session's mailbox and the session is woken to drain it, so the effect never runs on
-/// the writing task. Effects with no session have no event task to defer to and flush inline.
+/// the writing task. Effects with no session have no event task to defer to and flush inline,
+/// on the writing thread.
 fn schedule(roots: Vec<SlotId>) {
     if INLINE_FLUSH.with(|f| f.get()) {
         {
@@ -363,6 +368,20 @@ fn schedule(roots: Vec<SlotId>) {
                 }
                 None => inline.push(id),
             }
+        }
+        // With no session registered this is plain reactive use, where running inline is the
+        // only option. Inside an app it means the writer's thread runs view code, inside
+        // whatever locks the writer holds.
+        if !inline.is_empty()
+            && !w.sessions.is_empty()
+            && !WARNED_INLINE_OFF_TASK.swap(true, Ordering::Relaxed)
+        {
+            tracing::warn!(
+                "a write off the event task is running {} effect(s) with no session inline on \
+                 the writing thread; effects created outside the app's scope tree (a plain \
+                 `mount`, `Scope::new`, or no scope open, as in a spawned task) do this",
+                inline.len()
+            );
         }
         PENDING.with(|p| p.borrow_mut().extend(inline));
     }
