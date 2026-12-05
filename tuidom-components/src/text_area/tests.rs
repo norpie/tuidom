@@ -360,6 +360,18 @@ fn a_growing_area_follows_its_lines_up_to_max_rows_then_scrolls() {
 }
 
 #[test]
+fn a_growing_area_grows_on_enter_before_anything_is_typed_on_the_new_line() {
+    let value = state(String::new());
+    let mut h = growing(value, 1, 3);
+    let input = input(&mut h);
+    h.focus(input);
+    h.type_text("a");
+    h.press(KeyCode::Enter);
+    assert_eq!(row_of(&mut h, "below"), Some(2));
+    assert_eq!(h.row(0).trim_end(), "▎ a");
+}
+
+#[test]
 fn a_growing_area_counts_a_wrapped_line_as_its_rows() {
     let value = state("one two three four".to_string());
     let mut h = growing(value, 1, 5);
