@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use crate::document::Document;
-use crate::error::Result;
+use crate::error::{Result, TuidomError};
 use crate::event::{KeyCode, KeyModifiers, ScrollEvent, ScrollKeys, WheelAxis, WheelEvent};
 use crate::id::NodeId;
 use crate::lock;
@@ -148,6 +148,59 @@ impl Document {
         self.request_frame();
         let mut event = ScrollEvent::new(clamped.x, clamped.y);
         self.dispatch_scroll_to(node, &mut event);
+    }
+
+    /// Scroll every scroll container around `node`, innermost first, the least distance that
+    /// shows it whole, or its start on an axis where it is larger than the container's
+    /// scrollport. A container already showing it, or that cannot scroll on an axis, does not
+    /// move on that axis.
+    ///
+    /// Positions come from the latest layout, so a node added since the last frame is not
+    /// scrolled to, and a hidden node scrolls nothing. Tab, Shift-Tab and spatial navigation
+    /// call this on the node they focus. Returns an error if the node does not exist.
+    pub fn scroll_into_view(&self, node: NodeId) -> Result<()> {
+        let view = self
+            .get_node(node)
+            .ok_or(TuidomError::NodeNotFound { id: node })?;
+        let Some(target) = view.layout.map(|layout| layout.rect) else {
+            return Ok(());
+        };
+        // Offsets of the containers already walked, which move the node within the next one.
+        let (mut shift_x, mut shift_y) = (0i64, 0i64);
+        let mut ancestor = self.get_parent(node);
+        while let Some(container) = ancestor {
+            ancestor = self.get_parent(container);
+            let Some(layout) = self.get_node(container).and_then(|view| view.layout) else {
+                continue;
+            };
+            let resolved = self.resolved_style(container)?;
+            let scrolls_x = resolved.overflow_x == Overflow::Scroll && layout.max_scroll_x > 0;
+            let scrolls_y = resolved.overflow_y == Overflow::Scroll && layout.max_scroll_y > 0;
+            if !scrolls_x && !scrolls_y {
+                continue;
+            }
+            let port = layout.scrollport;
+            let offset = self.scroll_offset(container);
+            let x = scrolls_x
+                .then(|| {
+                    let start = i64::from(target.x) - shift_x - i64::from(port.x);
+                    reveal(start, target.width, offset.x, port.width)
+                })
+                .flatten();
+            let y = scrolls_y
+                .then(|| {
+                    let start = i64::from(target.y) - shift_y - i64::from(port.y);
+                    reveal(start, target.height, offset.y, port.height)
+                })
+                .flatten();
+            if x.is_some() || y.is_some() {
+                self.scroll_to(container, x.unwrap_or(offset.x), y.unwrap_or(offset.y))?;
+            }
+            let scrolled = self.scroll_offset(container);
+            shift_x += i64::from(scrolled.x);
+            shift_y += i64::from(scrolled.y);
+        }
+        Ok(())
     }
 
     /// Scroll a node by a relative amount, clamped to its scrollable range.
@@ -442,4 +495,20 @@ fn offset_by(current: u16, delta: i32) -> u16 {
     i64::from(current)
         .saturating_add(i64::from(delta))
         .clamp(0, i64::from(u16::MAX)) as u16
+}
+
+/// The offset that shows `length` cells starting `start` cells into a container's content, in
+/// a `viewport` scrolled to `offset`, moving the least distance; `None` when they already show.
+/// A span longer than the viewport is aligned to its start.
+fn reveal(start: i64, length: u16, offset: u16, viewport: u16) -> Option<u16> {
+    let end = start + i64::from(length);
+    let (top, viewport) = (i64::from(offset), i64::from(viewport));
+    let target = if start < top || end - start > viewport {
+        start
+    } else if end > top + viewport {
+        end - viewport
+    } else {
+        return None;
+    };
+    Some(target.clamp(0, i64::from(u16::MAX)) as u16)
 }

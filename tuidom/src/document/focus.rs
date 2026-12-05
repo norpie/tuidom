@@ -410,9 +410,7 @@ impl Document {
         let Some(next) = next_focus_target(current, &focusable) else {
             return;
         };
-        if let Err(err) = self.focus(next) {
-            tracing::error!("focus default action failed: {err}");
-        }
+        self.focus_and_reveal(next);
     }
 
     fn focus_previous(&self) {
@@ -421,9 +419,7 @@ impl Document {
         let Some(previous) = previous_focus_target(current, &focusable) else {
             return;
         };
-        if let Err(err) = self.focus(previous) {
-            tracing::error!("focus default action failed: {err}");
-        }
+        self.focus_and_reveal(previous);
     }
 
     /// Tab stops in DOM order, scoped to the active focus context.
@@ -485,8 +481,17 @@ impl Document {
         let Some(next) = self.spatial_focus_target(current, direction) else {
             return;
         };
-        if let Err(err) = self.focus(next) {
-            tracing::error!("spatial focus default action failed: {err}");
+        self.focus_and_reveal(next);
+    }
+
+    /// Focus `node` for a keyboard default action and scroll it into view.
+    fn focus_and_reveal(&self, node: NodeId) {
+        if let Err(err) = self.focus(node) {
+            tracing::error!("focus default action failed: {err}");
+            return;
+        }
+        if let Err(err) = self.scroll_into_view(node) {
+            tracing::error!("scrolling the focused node into view failed: {err}");
         }
     }
 

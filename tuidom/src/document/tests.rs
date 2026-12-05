@@ -5699,6 +5699,94 @@ fn backtab_from_none_focuses_last_focusable_node() {
     assert_eq!(doc.focused(), Some(second));
 }
 
+/// A column scroll container `height` rows tall under `parent`.
+fn scroll_column(doc: &Document, parent: NodeId, height: u16) -> NodeId {
+    let container = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_y(Overflow::Scroll);
+    style.width(Length::Cells(10));
+    style.height(Length::Cells(height));
+    style.flex_shrink(0.0);
+    doc.set_style(container, &style).unwrap();
+    doc.append_child(parent, container).unwrap();
+    container
+}
+
+/// `count` focusable one-row boxes appended to `parent`.
+fn focusable_rows(doc: &Document, parent: NodeId, count: usize) -> Vec<NodeId> {
+    (0..count)
+        .map(|_| {
+            let row = doc.create_box().unwrap();
+            let mut style = Style::new();
+            style.height(Length::Cells(1));
+            style.flex_shrink(0.0);
+            doc.set_style(row, &style).unwrap();
+            doc.set_focusable(row, true).unwrap();
+            doc.append_child(parent, row).unwrap();
+            row
+        })
+        .collect()
+}
+
+#[test]
+fn scroll_into_view_moves_the_least_distance_that_shows_the_node() {
+    let doc = Document::new().unwrap();
+    let container = scroll_column(&doc, doc.root(), 4);
+    let rows = focusable_rows(&doc, container, 10);
+    doc.compute_layout(10, 10).unwrap();
+
+    doc.scroll_into_view(rows[2]).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 0);
+    doc.scroll_into_view(rows[6]).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 3);
+    doc.scroll_into_view(rows[1]).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 1);
+}
+
+#[test]
+fn scroll_into_view_scrolls_every_container_around_the_node() {
+    let doc = Document::new().unwrap();
+    let outer = scroll_column(&doc, doc.root(), 4);
+    focusable_rows(&doc, outer, 3);
+    let inner = scroll_column(&doc, outer, 3);
+    let rows = focusable_rows(&doc, inner, 10);
+    doc.compute_layout(10, 10).unwrap();
+
+    // Row 8 at the bottom of the inner container, which sits at rows 3 to 5 of the outer one.
+    doc.scroll_into_view(rows[8]).unwrap();
+    assert_eq!(doc.scroll_offset(inner).y, 6);
+    assert_eq!(doc.scroll_offset(outer).y, 2);
+}
+
+#[test]
+fn tab_and_shift_tab_scroll_the_node_they_focus_into_view() {
+    let doc = Document::new().unwrap();
+    let container = scroll_column(&doc, doc.root(), 4);
+    let rows = focusable_rows(&doc, container, 10);
+    doc.compute_layout(10, 10).unwrap();
+    doc.focus(rows[3]).unwrap();
+
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Tab));
+    assert_eq!(doc.focused(), Some(rows[4]));
+    assert_eq!(doc.scroll_offset(container).y, 1);
+
+    doc.focus(rows[1]).unwrap();
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::BackTab));
+    assert_eq!(doc.focused(), Some(rows[0]));
+    assert_eq!(doc.scroll_offset(container).y, 0);
+}
+
+#[test]
+fn focusing_from_code_leaves_the_scroll_alone() {
+    let doc = Document::new().unwrap();
+    let container = scroll_column(&doc, doc.root(), 4);
+    let rows = focusable_rows(&doc, container, 10);
+    doc.compute_layout(10, 10).unwrap();
+    doc.focus(rows[8]).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 0);
+}
+
 #[test]
 fn spatial_navigation_chooses_nearest_focusable_node() {
     let doc = Document::new().unwrap();

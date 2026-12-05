@@ -59,6 +59,13 @@ hoverable: only the item that should receive Tab is a stop.
 Spatial navigation does not wrap. If there is nothing in that direction, nothing happens;
 downstream can implement wrapping in a key handler if it wants it.
 
+A node these keys focus is scrolled into view: every scroll container around it, innermost
+first, moves the least distance that shows it, so Tab through a form taller than its scroll
+area keeps the field in sight. Focus from the pointer does not scroll, since the pointer is
+already over what it focuses, and neither does `focus()` from code, which may be restoring
+focus somewhere the user scrolled away from on purpose. Code that wants the scroll calls
+`doc.scroll_into_view(node)`, which works on any node, focusable or not.
+
 When ties happen — two candidates the same distance away — they break on cross-axis center
 distance first, then paint order. Center distance is what makes the nearest *aligned* node
 win, rather than an arbitrary one that happens to share an edge.
