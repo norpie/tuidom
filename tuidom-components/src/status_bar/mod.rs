@@ -8,9 +8,10 @@ use crate::theme::{Density, use_shape};
 
 /// A bar in `--muted` across its container, with `left` at its start and `right` at its end.
 ///
-/// Plain text inside keeps the surrounding `--foreground`. Each side lays its content out in a row, so several items passed as a
-/// [`fragment`](tuidom_ui::fragment) sit two cells apart. The bar does not pin
-/// itself anywhere: make it the last child of a full-height column to keep it at the bottom.
+/// Plain text inside keeps the surrounding `--foreground`. Each side lays its content out in a
+/// row, so several items passed as a [`fragment`](tuidom_ui::fragment) sit two cells apart. The
+/// bar does not pin itself anywhere: make it the last child of a full-height column to keep it
+/// at the bottom.
 ///
 /// `style` is merged over the bar's own style.
 #[component]
@@ -45,7 +46,8 @@ pub fn StatusBar(
     }
 }
 
-/// A shortcut hint for a [`StatusBar`]: `key` in bold `--foreground`, then `label` in `--muted-foreground`.
+/// A shortcut hint for a [`StatusBar`]: `key` in bold `--foreground`, then `label` in
+/// `--muted-foreground`.
 ///
 /// It only draws the hint; binding the key is up to the caller. `style` is merged over its
 /// box, which has no style of its own.

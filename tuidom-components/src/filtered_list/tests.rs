@@ -195,3 +195,26 @@ fn the_initial_query_filters_from_the_start() {
     assert_eq!(shown(&mut h), ["Quit"]);
     assert!(h.find_text("qu").is_some());
 }
+
+#[test]
+fn headings_show_only_while_the_query_is_empty() {
+    let picks = state(Vec::new());
+    let mut h = Harness::new(30, 16, move || {
+        install_theme(Theme::dark());
+        let mut rows = rows();
+        rows[0].heading = "File".to_string();
+        view! {
+            FilteredList {
+                rows: rows.clone(),
+                placeholder: "Search".to_string(),
+                on_choose: move |i| picks.update(|all| all.push(i)),
+            }
+        }
+    });
+    let (x, y) = h.find_text("Search").unwrap();
+    h.hover(x, y);
+    assert!(h.find_text("File").is_some());
+    h.type_text("s");
+    assert!(h.find_text("File").is_none());
+    assert!(h.find_text("Save").is_some());
+}

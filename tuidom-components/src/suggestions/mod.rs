@@ -60,6 +60,11 @@ pub fn Suggestions(
                 muted_detail: true,
                 disabled: items[i].disabled,
                 separated: items[i].separated && !filtering,
+                heading: if filtering {
+                    String::new()
+                } else {
+                    items[i].heading.clone()
+                },
             })
             .collect::<Vec<_>>()
     });

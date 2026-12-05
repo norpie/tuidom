@@ -156,3 +156,58 @@ fn with_keep_focus_the_pointer_highlights_a_row_and_focus_stays_put() {
     assert_eq!(chosen.get(), vec![1]);
     assert_eq!(h.document().focused(), Some(field));
 }
+
+/// Item 0 and 1 under "Files", items 2 and 3 under "Edit".
+fn headed(count: usize) -> Vec<PopupRow> {
+    let mut rows = items(count);
+    rows[0].heading = "Files".to_string();
+    rows[2].heading = "Edit".to_string();
+    rows
+}
+
+#[test]
+fn headings_are_bold_at_the_label_column_with_a_blank_line_between_groups() {
+    let mut h = harness(headed(4), state(Some(0)), None);
+    let lines: Vec<String> = (1..8)
+        .map(|y| h.row(y).trim().trim_start_matches('▎').trim().to_string())
+        .collect();
+    assert_eq!(
+        lines,
+        ["Files", "Item 0", "Item 1", "", "Edit", "Item 2", "Item 3"]
+    );
+    let (hx, hy) = h.find_text("Edit").unwrap();
+    let (lx, _) = h.find_text("Item 2").unwrap();
+    assert_eq!(hx, lx);
+    let cell = h.cell(hx, hy).unwrap();
+    assert!(cell.bold);
+    assert_eq!(
+        cell.fg,
+        Some(crate::test_support::shown(
+            &Theme::dark(),
+            "--popover-foreground"
+        ))
+    );
+    assert!(!h.cell(lx, hy + 1).unwrap().bold);
+}
+
+#[test]
+fn a_heading_takes_lines_of_the_cap_and_keeps_the_highlight_in_view() {
+    let highlight = state(Some(0));
+    let mut h = harness(headed(4), highlight, Some(4));
+    assert_eq!(shown(&mut h, 4), vec![0, 1]);
+
+    highlight.set(Some(3));
+    assert_eq!(shown(&mut h, 4), vec![2, 3]);
+}
+
+#[test]
+fn a_separated_headed_row_draws_its_line_then_the_heading_without_a_blank() {
+    let mut rows = items(2);
+    rows[1].separated = true;
+    rows[1].heading = "More".to_string();
+    assert_eq!(line_count(&rows), 4);
+    assert_eq!(line_of(&rows, 1), 3);
+    let mut h = harness(rows, state(Some(0)), None);
+    assert_eq!(h.row(3).trim(), "More");
+    assert_eq!(h.row(4).trim(), "Item 1");
+}

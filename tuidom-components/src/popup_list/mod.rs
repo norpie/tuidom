@@ -24,6 +24,9 @@ pub(crate) struct PopupRow {
     pub(crate) disabled: bool,
     /// Draws a line in `--border` above the row.
     pub(crate) separated: bool,
+    /// Draws a bold heading above the row: a blank line, then the heading, the blank line left
+    /// out when the row opens the list. A separated row gets its line, then the heading.
+    pub(crate) heading: String,
 }
 
 /// Why a [`PopupList`] asked to close.
@@ -269,6 +272,7 @@ pub(crate) fn ListBody(
                     if row.separated {
                         box { style: separator(&shape.get()) }
                     },
+                    { heading_rows(&rows.get(), i, &shape.get()) },
                     box {
                         item: i,
                         focusable: !row.disabled && !keep_focus.get(),
@@ -318,15 +322,48 @@ pub(crate) fn step_highlight(
     next
 }
 
-/// The lines `rows` take, a separated row taking two.
+/// The blank line and heading drawn above row `index`, nothing when it has none.
+fn heading_rows(rows: &[PopupRow], index: usize, shape: &Shape) -> View {
+    let Some(row) = rows.get(index).filter(|row| !row.heading.is_empty()) else {
+        return fragment([]);
+    };
+    let (text, style) = (row.heading.clone(), row_style(false, shape));
+    let heading = view! {
+        box {
+            style: style.clone(),
+            text(text.clone()) { style: heading_text() },
+        }
+    };
+    if row.separated || index == 0 {
+        heading
+    } else {
+        fragment([view! { box { style: blank_line() } }, heading])
+    }
+}
+
+/// The lines before row `index` itself: its separator line, or its blank line, and heading.
+fn lines_above(rows: &[PopupRow], index: usize) -> usize {
+    let Some(row) = rows.get(index) else {
+        return 0;
+    };
+    if row.heading.is_empty() {
+        usize::from(row.separated)
+    } else if row.separated || index == 0 {
+        1 + usize::from(row.separated)
+    } else {
+        2
+    }
+}
+
+/// The lines `rows` take: each row one, plus what is drawn above it.
 fn line_count(rows: &[PopupRow]) -> usize {
-    rows.len() + rows.iter().filter(|row| row.separated).count()
+    rows.len() + (0..rows.len()).map(|i| lines_above(rows, i)).sum::<usize>()
 }
 
 /// The line row `index` is drawn on.
 fn line_of(rows: &[PopupRow], index: usize) -> usize {
-    line_count(&rows[..index.min(rows.len())])
-        + usize::from(rows.get(index).is_some_and(|row| row.separated))
+    let before = index.min(rows.len());
+    before + (0..=before).map(|i| lines_above(rows, i)).sum::<usize>()
 }
 
 pub(crate) fn first_enabled(rows: &[PopupRow], from: usize) -> Option<usize> {
@@ -450,6 +487,20 @@ pub(crate) fn separator(shape: &Shape) -> Style {
     let mut style = Style::new();
     style.border(Border::new(shape.border).with_sides(Sides::new(true, false, false, false)));
     style.border_color(Color::var("--border"));
+    style
+}
+
+fn blank_line() -> Style {
+    let mut style = Style::new();
+    style.height(Length::Cells(1));
+    style.flex_shrink(0.0);
+    style
+}
+
+fn heading_text() -> Style {
+    let mut style = Style::new();
+    style.color(Color::var("--popover-foreground"));
+    style.bold(true);
     style
 }
 

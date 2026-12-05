@@ -51,6 +51,11 @@ pub(crate) fn FilteredList(
             .into_iter()
             .map(|i| PopupRow {
                 separated: rows[i].separated && !filtering,
+                heading: if filtering {
+                    String::new()
+                } else {
+                    rows[i].heading.clone()
+                },
                 ..rows[i].clone()
             })
             .collect::<Vec<_>>()

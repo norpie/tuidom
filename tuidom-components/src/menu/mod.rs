@@ -21,6 +21,9 @@ pub struct MenuItem {
     pub disabled: bool,
     /// Draws a line above the item. The line is not an entry, so it shifts no index.
     pub separated: bool,
+    /// Draws `heading` in bold above the item, a blank line above it unless it opens the list.
+    /// The heading is not an entry, so it shifts no index.
+    pub heading: String,
 }
 
 impl MenuItem {
@@ -47,6 +50,12 @@ impl MenuItem {
     /// Draws a line above the item.
     pub fn separated(mut self) -> Self {
         self.separated = true;
+        self
+    }
+
+    /// Draws `heading` in bold above the item.
+    pub fn heading(mut self, heading: impl Into<String>) -> Self {
+        self.heading = heading.into();
         self
     }
 }
@@ -133,6 +142,7 @@ pub(crate) fn rows(items: &[MenuItem]) -> Vec<PopupRow> {
             muted_detail: true,
             disabled: item.disabled,
             separated: item.separated,
+            heading: item.heading.clone(),
         })
         .collect()
 }
