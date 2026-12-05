@@ -10,9 +10,9 @@ use std::time::Duration;
 use crate::node::NodeData;
 use crate::style::color::ColorContext;
 use crate::style::{
-    AlignContent, AlignItems, AlignSelf, Border, Color, CursorShape, Display, EdgeInsets,
-    FlexDirection, FlexGap, FlexWrap, JustifyContent, Length, Overflow, Position, ResolvedColor,
-    ScrollbarCharset, ScrollbarShow, Sides, Style, StyleValue, TextWrap,
+    AlignContent, AlignItems, AlignSelf, BackgroundClip, Border, Color, CursorShape, Display,
+    EdgeInsets, FlexDirection, FlexGap, FlexWrap, JustifyContent, Length, Overflow, Position,
+    ResolvedColor, ScrollbarCharset, ScrollbarShow, Sides, Style, StyleValue, TextWrap,
 };
 
 /// A node's color variables, inherited from its ancestors and the document.
@@ -130,6 +130,8 @@ pub struct ResolvedStyle {
     pub cursor_shape: CursorShape,
     /// Whether text wraps at the node's width.
     pub text_wrap: TextWrap,
+    /// How far the background fill and half-block edges reach.
+    pub background_clip: BackgroundClip,
     /// The color variables in scope on this node.
     ///
     /// Shared by pointer with the parent whenever a node declares none of its own, which is what
@@ -217,6 +219,7 @@ pub(crate) struct StyleDefaults {
     dim: bool,
     cursor_shape: CursorShape,
     text_wrap: TextWrap,
+    background_clip: BackgroundClip,
     /// The document's color variables. Only the root reads these — every other node inherits its
     /// scope from its parent.
     color_vars: ColorScope,
@@ -280,6 +283,7 @@ impl Default for StyleDefaults {
             dim: false,
             cursor_shape: CursorShape::Block,
             text_wrap: TextWrap::NoWrap,
+            background_clip: BackgroundClip::BorderBox,
             color_vars: ColorScope::default(),
             terminal_background: ResolvedColor::black(),
             color_expr: None,
@@ -375,6 +379,7 @@ impl StyleDefaults {
             dim: self.dim,
             cursor_shape: self.cursor_shape,
             text_wrap: self.text_wrap,
+            background_clip: self.background_clip,
             color_vars: self.color_vars.clone(),
             effective_background: self.background.unwrap_or(self.terminal_background),
         }
@@ -668,6 +673,11 @@ impl ResolvedStyle {
                 &data.style.text_wrap,
                 parent.map(|p| &p.text_wrap),
                 &defaults.text_wrap,
+            ),
+            background_clip: resolve(
+                &data.style.background_clip,
+                parent.map(|p| &p.background_clip),
+                &defaults.background_clip,
             ),
         }
     }
@@ -1016,6 +1026,12 @@ impl ResolvedStyle {
             &style.text_wrap,
             parent.map(|p| &p.text_wrap),
             &defaults.text_wrap,
+        );
+        apply_override(
+            &mut self.background_clip,
+            &style.background_clip,
+            parent.map(|p| &p.background_clip),
+            &defaults.background_clip,
         );
     }
 }

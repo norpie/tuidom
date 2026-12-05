@@ -21,7 +21,7 @@ use crate::render::grid::{
 };
 use crate::spans::TextRun;
 use crate::style::color::{ColorContext, Rgb, RgbCache};
-use crate::style::{Color, CursorShape, ResolvedColor, TextWrap};
+use crate::style::{BackgroundClip, Color, CursorShape, ResolvedColor, TextWrap};
 use crate::text::{VisualLine, input_lines, lines, rows};
 
 /// Base cell state used to clear a frame before painting.
@@ -483,12 +483,13 @@ fn paint_half_block_edges(
         .map(|color| resolve_rgb(rgb_cache, color, profile));
 
     let edge_start = profile.enabled.then(Instant::now);
+    let rect = node.layout.background_box(&node.resolved);
     let glyphs = grid.write_half_block_edges(
         GridRect {
-            x: node.layout.x,
-            y: node.layout.y,
-            width: node.layout.width,
-            height: node.layout.height,
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
         },
         sides,
         inner,
@@ -888,6 +889,8 @@ fn clear_grid_for_paint(
         // A clipped entry likewise cannot: its fill stops at the clip, not the screen edge.
         if entry.opacity < 1.0
             || entry.resolved.draws_half_block_edges()
+            || (entry.resolved.background_clip == BackgroundClip::PaddingBox
+                && entry.resolved.border.sides.any())
             || !covers_grid(entry.layout, grid)
             || !entry.clip.covers_grid(grid.width, grid.height)
         {
@@ -1669,6 +1672,60 @@ mod tests {
         set_layout(doc, root, rect);
         set_layout(doc, node, rect);
         node
+    }
+
+    fn left_border_under_clip(
+        doc: &Document,
+        edges: Sides,
+        clip: Option<crate::style::BackgroundClip>,
+    ) {
+        let node = half_block_scene(doc, Color::red(), Some(Color::blue()), edges, 3, 2);
+        let mut style = Style::new();
+        style.background(Color::blue());
+        style.half_block_edges(edges);
+        style.border(
+            Border::new(BorderCharset::single()).with_sides(Sides::new(false, false, false, true)),
+        );
+        if let Some(clip) = clip {
+            style.background_clip(clip);
+        }
+        doc.set_style(node, &style).unwrap();
+    }
+
+    #[test]
+    fn a_padding_box_clip_leaves_the_border_cells_on_what_is_beneath() {
+        let doc = Document::new().unwrap();
+        left_border_under_clip(
+            &doc,
+            Sides::NONE,
+            Some(crate::style::BackgroundClip::PaddingBox),
+        );
+        let mut grid = Grid::new(3, 2);
+        paint_doc(&doc, &mut grid);
+        assert_eq!(row_text(&grid, 0), "│  ");
+        assert_eq!(grid.cells[0][0].bg, Some(rgb(255, 0, 0)));
+        assert_eq!(grid.cells[1][0].bg, Some(rgb(255, 0, 0)));
+        assert_eq!(grid.cells[0][1].bg, Some(rgb(0, 0, 255)));
+
+        let doc = Document::new().unwrap();
+        left_border_under_clip(&doc, Sides::NONE, None);
+        let mut grid = Grid::new(3, 2);
+        paint_doc(&doc, &mut grid);
+        assert_eq!(grid.cells[0][0].bg, Some(rgb(0, 0, 255)));
+    }
+
+    #[test]
+    fn a_padding_box_clip_keeps_a_half_block_edge_out_of_the_border_column() {
+        let doc = Document::new().unwrap();
+        left_border_under_clip(
+            &doc,
+            Sides::new(false, false, true, false),
+            Some(crate::style::BackgroundClip::PaddingBox),
+        );
+        let mut grid = Grid::new(3, 2);
+        paint_doc(&doc, &mut grid);
+        assert_eq!(row_text(&grid, 1), "│▀▀");
+        assert_eq!(grid.cells[1][0].bg, Some(rgb(255, 0, 0)));
     }
 
     #[test]

@@ -289,6 +289,7 @@ fn enum_variants_from_bare_idents() {
         cursor_shape: underline,
         scrollbar_show: when_focused,
         text_wrap: wrap,
+        background_clip: padding_box,
     };
 
     assert_eq!(built.display, StyleValue::Set(Display::None));
@@ -309,6 +310,10 @@ fn enum_variants_from_bare_idents() {
         StyleValue::Set(ScrollbarShow::WhenFocused)
     );
     assert_eq!(built.text_wrap, StyleValue::Set(TextWrap::Wrap));
+    assert_eq!(
+        built.background_clip,
+        StyleValue::Set(BackgroundClip::PaddingBox)
+    );
 }
 
 #[test]

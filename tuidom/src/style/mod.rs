@@ -162,6 +162,17 @@ pub enum TextWrap {
     Wrap,
 }
 
+/// How far a node's background fill, and its half-block edges, reach.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum BackgroundClip {
+    /// To the outer edge of the node, under its border.
+    #[default]
+    BorderBox,
+    /// To the padding box only, so border cells keep what is painted under them. For a border
+    /// that should sit on the surface behind the node instead of its fill, such as an accent bar.
+    PaddingBox,
+}
+
 // ---------------------------------------------------------------------------
 // Flex layout
 // ---------------------------------------------------------------------------
@@ -528,6 +539,7 @@ pub struct Style {
     pub(crate) cursor_shape: StyleValue<CursorShape>,
     /// Whether text wraps at the node's width.
     pub(crate) text_wrap: StyleValue<TextWrap>,
+    pub(crate) background_clip: StyleValue<BackgroundClip>,
     /// Raw custom style properties.
     pub(crate) custom: HashMap<String, String>,
     /// Color variables declared on this node, in scope for it and its descendants.
@@ -596,6 +608,7 @@ impl Style {
             dim: StyleValue::Unset,
             cursor_shape: StyleValue::Unset,
             text_wrap: StyleValue::Unset,
+            background_clip: StyleValue::Unset,
             custom: HashMap::new(),
             color_vars: HashMap::new(),
         }
@@ -1463,6 +1476,22 @@ impl Style {
         self.text_wrap = StyleValue::Unset;
     }
 
+    /// Set how far the background fill and half-block edges reach: the whole node, or its
+    /// padding box, leaving the border cells as painted beneath.
+    pub fn background_clip(&mut self, value: BackgroundClip) {
+        self.background_clip = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit the background clip from the parent node.
+    pub fn inherit_background_clip(&mut self) {
+        self.background_clip = StyleValue::Inherit;
+    }
+
+    /// Reset the background clip to the document/default style.
+    pub fn unset_background_clip(&mut self) {
+        self.background_clip = StyleValue::Unset;
+    }
+
     // -- Color Variables -----------------------------------------------
 
     /// Declare a color variable, in scope for this node and its descendants.
@@ -1575,6 +1604,7 @@ impl Style {
             dim,
             cursor_shape,
             text_wrap,
+            background_clip,
             custom,
             color_vars,
         } = over;
@@ -1629,6 +1659,7 @@ impl Style {
         layer(&mut self.dim, dim);
         layer(&mut self.cursor_shape, cursor_shape);
         layer(&mut self.text_wrap, text_wrap);
+        layer(&mut self.background_clip, background_clip);
         self.custom.extend(custom.clone());
         self.color_vars.extend(color_vars.clone());
     }
@@ -1911,6 +1942,7 @@ mod tests {
             dim: StyleValue::Inherit,
             cursor_shape: StyleValue::Inherit,
             text_wrap: StyleValue::Inherit,
+            background_clip: StyleValue::Inherit,
             custom: HashMap::from([(String::from("--role"), String::from("panel"))]),
             color_vars: HashMap::from([(String::from("--primary"), Color::red())]),
         };

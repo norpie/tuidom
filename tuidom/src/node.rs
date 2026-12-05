@@ -14,7 +14,7 @@ use crate::id::NodeId;
 use crate::image::{ImageData, ImageFit};
 use crate::spans::TextRun;
 use crate::style::resolution::ResolvedStyle;
-use crate::style::{EdgeInsets, Overflow, Style};
+use crate::style::{BackgroundClip, EdgeInsets, Overflow, Style};
 
 // ---------------------------------------------------------------------------
 // Layout
@@ -123,17 +123,27 @@ impl LayoutRect {
         self.deflate(resolved.border.insets())
     }
 
-    /// The rect a node's background fills: the layout rect, minus any cell a half-block edge
+    /// The rect a node's background and half-block edges reach: the layout rect, or the padding
+    /// box under [`BackgroundClip::PaddingBox`].
+    pub(crate) fn background_box(self, resolved: &ResolvedStyle) -> Self {
+        match resolved.background_clip {
+            BackgroundClip::BorderBox => self,
+            BackgroundClip::PaddingBox => self.padding_box(resolved),
+        }
+    }
+
+    /// The rect a node's background fills: its background box, minus any cell a half-block edge
     /// takes over.
     ///
     /// An edge cell is half fill and half the color behind the node, so the edge composes it
     /// in one write. A plain fill would blend the node's color in a second time and paint over
     /// the very color the outer half is there to show.
     pub(crate) fn without_half_block_edges(self, resolved: &ResolvedStyle) -> Self {
+        let rect = self.background_box(resolved);
         if !resolved.draws_half_block_edges() {
-            return self;
+            return rect;
         }
-        self.deflate(resolved.half_block_edges.one_cell_insets())
+        rect.deflate(resolved.half_block_edges.one_cell_insets())
     }
 
     fn deflate(self, insets: EdgeInsets) -> Self {
