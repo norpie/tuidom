@@ -37,4 +37,79 @@ active tab's fill). Glossary and FEATURES match. Never run the TUI or the exampl
 
 ## Steps
 
+Written 21:40. Paths are under `tuidom-components/src/` unless given in full. Every step ends with lint and
+`nix develop -c cargo test -p tuidom-components` passing, plus the check named.
+
+1. **Public accent bar, `LabelTone::Faint` and `Accent`.** Files: `theme/shape.rs`, `theme/mod.rs`, `lib.rs`,
+   `label/mod.rs`, `theme/tests.rs`, `label/tests.rs`.
+   - `pub fn accent_bar() -> Border` next to `BAR` in `theme/shape.rs`: `Border::new(BAR)` with only the left
+     side, documented as the theme's bar for an app to put on any box with `border_color: --primary` (or
+     `--ring`). `bar_edge` uses it. Exported from `lib.rs` beside `use_shape`. The charset needs no theme, so
+     a free function, not a `Shape` method.
+   - `LabelTone::Faint` (`--faint-foreground`, "separators and what only separates; nothing that has to be
+     read") and `LabelTone::Accent` (`--primary`, "one or two words a screen, such as a status line's
+     first fact"). Accent is added because the status line in step 2 takes its tone from `LabelTone` and its
+     first fact is in the accent. Check every `match` over `LabelTone` in the crate (`list`, `table`, `tree`)
+     still reads right with the two new variants.
+   - Check: a test mounting a box with `border: accent_bar()`, `border_color: --primary` reads `▎` at column
+     0 of each of its rows in `--primary` and the content starting at column 1; a test reads a `Faint`
+     label's and an `Accent` label's cell fg as the palette's `--faint-foreground` and `--primary`.
+2. **`FactLine`, the status line component.** Files: new `fact_line/mod.rs` and `fact_line/tests.rs`,
+   `lib.rs`. (Named `FactLine` because `tracker.rs` has its own `StatusLine` and `StatusBar` exists.)
+   - `pub struct Fact { pub text: String, pub tone: LabelTone }` with `Fact::new(text)` (tone `Muted`, since
+     most facts are) and `.tone(LabelTone)`. `Clone, Debug, PartialEq`.
+   - `#[component] pub fn FactLine(facts: Vec<Fact>, #[prop(default)] style: Style) -> View`: one text node of
+     spans (`tuidom_ui::spans`), each fact in its tone's variable, ` · ` between them in
+     `--faint-foreground`; empty facts left out. `style` merged over its own.
+   - Check: a test reads `Build · Big Pickle · 2.3s` on a row, with `Build`'s cells in `--primary`, a `·`
+     cell in `--faint-foreground`, `Big Pickle` in `--foreground` when given `Default`, `2.3s` in
+     `--muted-foreground`; one fact draws no separator.
+3. **Prompt-capable `TextArea`.** Files: `text_area/mod.rs`, `text_area/tests.rs`, `text_input/mod.rs`,
+   `field.rs` (only if the frame needs it).
+   - `#[prop(default)] max_rows: u16`: above `rows`, the area starts `rows` tall and grows with its lines
+     (wrapped lines counted, as the engine measures a multiline input) up to `max_rows`, then scrolls as now.
+     Not above `rows`: fixed as now. How: when growing, the input goes in flow with `min_height: rows`,
+     `max_height: max_rows` and the placeholder becomes the out-of-flow overlay under it; when fixed, the
+     current overlay layout is kept unchanged so the stretched-area behavior stays.
+   - `#[prop(default)] footer: Children`: placed inside the frame's fill under the text area. The TextArea's
+     frame becomes a column (area, then `{ footer }` as direct children) with `gap: 1 0` at comfortable
+     density and none at compact. The footer goes in as direct children, not in a wrapper box, so that with
+     no footer there is no in-flow node and so no gap row (a dynamic block's marker is out of flow; verify
+     this in the test below rather than assume it). The accent bar on the frame then runs down the footer's
+     rows too. `TextInput` is unchanged.
+   - Docs on `TextArea` updated for both.
+   - Check: tests read cells: (a) `rows: 1, max_rows: 3` on a flat theme starts one text row tall, grows to
+     two and three as lines are typed (the node below moves down), stops at three with a fourth line (the
+     node below stays, the scrollbar shows, the cursor row is visible); deleting back shrinks it; (b) a
+     wrapped long line counts as its rows; (c) with a `footer`, the footer's text is on the row after a
+     blank row under the text, and the text row, the blank row and the footer row all have the `--input`
+     fill; focused under `FocusMark::Bar`, column 0 is `▎` in `--ring` on every row of the frame, footer
+     included; (d) without a footer the existing tests' heights hold (they do already; no new blank row).
+4. **`Tabs` in the native style** (decision 8). Files: `tabs/mod.rs`, `tabs/tests.rs`.
+   - The strip has no fill, so it sits on whatever is behind it. The active tab is filled `--accent` with its
+     label in `--foreground`, bold; the others have no fill and `--muted-foreground` labels.
+   - Focus under `FocusMark::Bar`: the focused tab draws the bar in `--ring` in its left padding column
+     (`bar_edge` with one less cell of left padding, so a tab is the same width marked or not and nothing
+     moves). Reason: it is the mark every other flat focusable draws under `Bar`, and a tab has the padding
+     to hold it. `Ring` keeps its tint (now from `--accent` on the active tab, `--muted` on the others),
+     `Underline` and `Reverse` keep theirs.
+   - Doc comment updated.
+   - Check: tests read the active tab's cells' bg as `--accent` and fg `--foreground` bold, an inactive
+     tab's bg as the screen's `--background` and fg `--muted-foreground`; under `Bar`, focusing a tab puts
+     `▎` in `--ring` at the tab's first column with its label at the same column as unfocused; the existing
+     ring/underline/reverse tests still pass (updated only where they asserted the old strip fill).
+5. **Docs.** Files: `docs/look-and-feel.md`, `docs/components.md`, `docs/GLOSSARY.md`, `docs/FEATURES.md`.
+   - Guide: the accent bar section uses `accent_bar()`; the prompt sketch becomes one `TextArea` with
+     `max_rows` and a `footer` of a `FactLine`, no `style` override and no hand-made box; the `tinted` spans
+     in the transcript sketch become `FactLine`; key hints and status lines section names `FactLine`;
+     separators by `LabelTone::Faint`; tabs described (the active one on `--accent`); a short empty-state
+     pattern (a muted line centered in the empty pane).
+   - components.md: `TextArea`'s `max_rows` and `footer`, `FactLine`, the two tones, `accent_bar`, the tabs'
+     look. Glossary: `Fact Line`, the accent bar entry naming `accent_bar()`. FEATURES: the new items.
+   - Check: every prop and function the sketches name exists with that signature (grep), lint and the
+     workspace tests pass.
+
+Who builds: steps 1 to 4 write code, so they go to a `coder`, one step at a time; step 5 is prose about what
+steps 1 to 4 built, so I write it myself.
+
 ## Findings
