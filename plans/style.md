@@ -44,11 +44,11 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] left over from stage 1: one row of vertical padding in flat panels and modals at comfortable
      density; the modal card on `--popover` (1.09:1 over the dimmed screen now); `--primary-foreground`-style
      dark text on the destructive button (2.5:1 now); `docs/FEATURES.md:662` still says shadcn
-3. **Text and hints** (in progress). Key hints as a bright key and a dim action (`key_help`, `status_bar`, palette
+3. **Text and hints** (done). Key hints as a bright key and a dim action (`key_help`, `status_bar`, palette
    shortcuts); section headings in the command palette; separators in the faint level.
-   - [ ] key hints
-   - [ ] command palette sections and right-aligned shortcuts
-4. **Guide.** The guide in `docs/`: the colors and text levels, and the layout patterns taken from opencode and
+   - [x] key hints
+   - [x] command palette sections and right-aligned shortcuts
+4. **Guide** (in progress). The guide in `docs/`: the colors and text levels, and the layout patterns taken from opencode and
    dataverse (spacing and padding, a footer of key hints, a sidebar on its own fill, the prompt box, the welcome
    screen, the command palette, overlays). Glossary entries for new terms.
    - [ ] guide
@@ -76,4 +76,11 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   engine change. Stage 1's four leftovers done. 67 old tests pinned to `Ring`/`Fill`. Lint clean, 1769 passed,
   0 failed, 14 ignored on `main`. Untested: compact popup rows, select trigger width vs its list under the bar.
   For the user's eye: `▎` vs `┃`, the grey bar on an unfocused list, the dark bar on a focused primary button.
-- 2026-12-05 21:16 Stage 3 to a worker: `briefs/style-3-text.md`.
+- 2026-12-05 21:16 Stage 3 to a worker: `briefs/done/style-3-text.md`.
+- 2026-12-05 21:27 Stage 3 landed (ad21d0d..1407141): `KeyHint`/`KeyHelp` keys bold `--foreground`, actions
+  muted; `StatusBar` no longer remaps `--foreground` to muted (apps mute secondary items); faint breadcrumb
+  separators; `MenuItem::heading` for groups in every `MenuItem` list; the palette's `esc` hint and shortcuts
+  aligned to it, including while the list scrolls. Lint clean, 1780 passed, 0 failed, 14 ignored on `main`.
+  Untested: headings in compact popups and in menus directly. Open for stage 4: a fill-less status bar default.
+- 2026-12-05 21:27 Stage 4 to a worker: `briefs/style-4-guide.md`. opencode's screenshots saved, untracked, in
+  `.plans/style-refs/`.
