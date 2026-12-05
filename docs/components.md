@@ -408,7 +408,9 @@ view! {
 }
 ```
 
-`Modal` centers a panel over a dimmed, inert screen while its `open` signal is true. Escape or
+`Modal` centers a panel over a dimmed, inert screen while its `open` signal is true. The panel
+is filled with `--popover` rather than `--card`, which over the dimmed base would be barely a
+step apart. Escape or
 a press outside closes it unless `dismissible` is false, and calls `on_dismiss`. Setting `open` to
 false from code does not, so `on_dismiss` tells a dismissal apart from the app closing it. A
 modal is never larger than the screen: content that can shrink, such as a `Scrollable` given
