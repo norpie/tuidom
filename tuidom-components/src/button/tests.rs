@@ -122,7 +122,7 @@ fn each_variant_takes_its_colors() {
         (
             ButtonVariant::Destructive,
             Some(&dark.destructive),
-            &dark.foreground,
+            &dark.primary_foreground,
         ),
         (ButtonVariant::Outline, None, &dark.foreground),
         (ButtonVariant::Ghost, None, &dark.foreground),

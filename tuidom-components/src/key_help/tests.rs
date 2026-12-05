@@ -65,7 +65,7 @@ fn groups_that_do_not_fit_wrap_below_each_other() {
 #[test]
 fn a_list_taller_than_the_screen_stays_on_it_and_scrolls() {
     let mut h = harness(state(true), 24, 8);
-    assert_eq!(h.row(0).trim(), "Keys");
+    assert_eq!(h.row(1).trim(), "Keys");
     assert!(h.find_text("delete").is_none());
     let (x, y) = h.find_text("Move").unwrap();
     h.scroll(x, y, -10);

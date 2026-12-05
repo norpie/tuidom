@@ -7,6 +7,7 @@ use tuidom_ui::{Signal, state, view};
 use super::*;
 use crate::button::{Button, ButtonProps};
 use crate::scrollable::{Scrollable, ScrollableProps};
+use crate::test_support::shown;
 use crate::theme::{FocusMark, Palette, Shape, Theme, ThemeScope, ThemeScopeProps, install_theme};
 
 /// An opener button with a modal holding a close button, on a 24×8 screen.
@@ -73,7 +74,7 @@ fn an_open_modal_centers_its_panel_over_a_dimmed_screen() {
     assert_eq!(h.row(5).trim_end(), "          Close");
     let card = h.cell(6, 3).unwrap().bg;
     assert_eq!(h.cell(18, 5).unwrap().bg, card);
-    for (x, y) in [(5, 3), (19, 3), (6, 2), (6, 6)] {
+    for (x, y) in [(5, 3), (19, 3), (6, 1), (6, 7)] {
         assert_ne!(h.cell(x, y).unwrap().bg, card, "({x}, {y})");
     }
     assert_ne!(
@@ -192,7 +193,7 @@ fn a_modal_that_is_not_dismissible_stays_open() {
 #[test]
 fn the_modal_takes_the_theme_it_is_declared_in() {
     let mut palette = Palette::light();
-    palette.card = Color::red();
+    palette.popover = Color::red();
     let scoped = Theme {
         palette,
         ..Theme::light()
@@ -235,9 +236,9 @@ fn a_modal_taller_than_the_screen_stays_on_it_with_its_content_scrolling() {
             }
         }
     });
-    assert_eq!(h.find_text("line 0").map(|(_, y)| y), Some(0));
-    assert_eq!(h.find_text("line 7").map(|(_, y)| y), Some(7));
-    assert!(h.find_text("line 19").is_none());
+    assert_eq!(h.find_text("line 0").map(|(_, y)| y), Some(1));
+    assert_eq!(h.find_text("line 5").map(|(_, y)| y), Some(6));
+    assert!(h.find_text("line 7").is_none());
 }
 
 fn shrinking() -> Style {
@@ -255,4 +256,17 @@ fn ringed() -> Theme {
         },
         ..Theme::dark()
     }
+}
+
+#[test]
+fn the_card_is_filled_with_the_popover_color() {
+    let mut h = harness(state(true), true, state(0));
+    assert_eq!(
+        h.cell(6, 3).unwrap().bg,
+        Some(shown(&ringed(), "--popover"))
+    );
+    assert_eq!(
+        h.cell(6, 2).unwrap().bg,
+        Some(shown(&ringed(), "--popover"))
+    );
 }

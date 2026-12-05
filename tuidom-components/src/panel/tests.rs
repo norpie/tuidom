@@ -50,8 +50,9 @@ fn without_a_title_the_border_is_unbroken() {
 #[test]
 fn unbordered_panels_put_the_title_on_its_own_bold_row() {
     let mut h = harness(surfaced(Surface::Flat), "Title");
-    assert_eq!(h.row(0).trim_end(), "  Title");
-    assert_eq!(h.row(1).trim_end(), "  first");
+    assert_eq!(h.row(0).trim_end(), "");
+    assert_eq!(h.row(1).trim_end(), "  Title");
+    assert_eq!(h.row(2).trim_end(), "  first");
     let (x, y) = h.find_text("Title").unwrap();
     assert!(h.cell(x, y).unwrap().bold);
 
@@ -88,4 +89,22 @@ fn plain_text_inside_takes_the_card_foreground() {
         doc.resolved_style(panel).unwrap().background,
         Some(literal(&Palette::dark().card))
     );
+}
+
+#[test]
+fn a_flat_panel_pads_a_row_at_comfortable_density_and_none_at_compact() {
+    let mut h = harness(surfaced(Surface::Flat), "");
+    assert_eq!(h.row(0).trim_end(), "");
+    assert_eq!(h.row(1).trim_end(), "  first");
+
+    let compact = Theme {
+        shape: Shape {
+            container: Surface::Flat,
+            density: crate::theme::Density::Compact,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    };
+    let mut h = harness(compact, "");
+    assert_eq!(h.row(0).trim_end(), " first");
 }

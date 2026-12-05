@@ -82,6 +82,8 @@ pub(crate) fn overlay(overlay: Overlay) -> View {
     };
     let panel = derived(move || {
         let mut panel = Style::new();
+        panel.background(Color::var("--popover"));
+        panel.color_var("--foreground", Color::var("--popover-foreground"));
         if matches!(place.get(), Place::Edge(..)) {
             panel.flex_grow(1.0);
         }

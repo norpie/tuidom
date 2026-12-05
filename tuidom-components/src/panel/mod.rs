@@ -59,7 +59,10 @@ fn surface(shape: &Shape) -> Style {
             style.half_block_edges(Sides::new(true, false, true, false));
             style.padding(EdgeInsets::symmetric(padding, 1));
         }
-        Surface::Flat => style.padding(EdgeInsets::symmetric(padding, 0)),
+        Surface::Flat => {
+            let rows = u16::from(shape.density == Density::Comfortable);
+            style.padding(EdgeInsets::symmetric(padding, rows));
+        }
     }
     style
 }

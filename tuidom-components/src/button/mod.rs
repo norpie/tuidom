@@ -127,7 +127,7 @@ impl Appearance {
             (_, true) => filled("--muted", "--muted-foreground"),
             (ButtonVariant::Primary, false) => filled("--primary", "--primary-foreground"),
             (ButtonVariant::Secondary, false) => filled("--secondary", "--secondary-foreground"),
-            (ButtonVariant::Destructive, false) => filled("--destructive", "--foreground"),
+            (ButtonVariant::Destructive, false) => filled("--destructive", "--primary-foreground"),
             (ButtonVariant::Outline | ButtonVariant::Ghost, false) => unfilled("--foreground"),
         };
         match colors.fill {
