@@ -84,11 +84,14 @@ fn tree(h: &mut Harness) -> NodeId {
     doc.get_node(picker).unwrap().children[1]
 }
 
-/// Rows of the tree, below the path line.
+/// Rows of the tree, below the path line, read from one settled screen so a listing arriving
+/// from another thread cannot land between two of them.
 fn rows(h: &mut Harness) -> Vec<String> {
-    (1..8)
-        .map(|y| h.row(y))
+    h.screen()
+        .lines()
+        .skip(1)
         .filter(|row| !row.is_empty())
+        .map(str::to_string)
         .collect()
 }
 
