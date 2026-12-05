@@ -41,6 +41,10 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
     Built with two engine changes (user chose them over restructuring every bar user into two nodes, 12-05):
     a `background_clip` style property whose `PaddingBox` keeps the fill and half-block edges off the
     border, and a half-block edge counting as a drawn side when a border picks its corner glyph.
+12. **Taffy 0.16.1 (user, 12-05).** The padding fault is taffy 0.11's (fixed upstream in 0.13.0); tuidom moves
+    to 0.16.1 rather than 0.13.0, whose table header regression nobody explained.
+13. **Non-wrapping text keeps its natural width (user, 12-05)** when offered less room, and overflows as CSS
+    nowrap text does; wrapping text still wraps to the room offered.
 
 ## Stages
 
@@ -144,3 +148,5 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   1810 passed, 0 failed, 14 ignored on `main`. Open: the prompt's top row, blocked by a layout fault (padding
   top and bottom grow a `flex_grow` child by both), `briefs/layout-padding-grow.md`, to an investigator; Enter
   in a `NumberInput` doesn't submit a modal; `Drawer` has no `on_submit`.
+- 2026-12-05 22:27 The padding fault is in taffy 0.11 (`determine_container_main_size` floors a growing item by the
+  container's padding; upstream #1018, 0.13.0). Decisions 12 and 13; the investigator upgrades to 0.16.1.
