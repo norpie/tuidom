@@ -93,13 +93,43 @@ Enter, `tuidom/src/document/input.rs:724`, and a listener's `prevent_default` sk
    valid, as the Create button), hints `enter create  tab next  esc cancel`; `name_of` or `summary` builds
    the path as a `Fact` in parts with a faint `›`. New tracker test: typing a title and pressing Enter in the
    modal creates the task and closes it. Check: lint, `cargo test --workspace`.
-5. **Guide.** `docs/look-and-feel.md`, `docs/components.md`, `docs/FEATURES.md` (and `docs/GLOSSARY.md` if a
+5. **Engine: `background_clip`** (lead's go, 22:14). `tuidom/src/style/` (the property on `Style` and
+   `ResolvedStyle`, `BackgroundClip::{BorderBox, PaddingBox}`, default `BorderBox`; not inherited; `style!`
+   sugar `background_clip: padding_box` if the macro's sugar is by type, `tuidom-macros/` only if it must),
+   `tuidom/src/node.rs` (a rect without the border, next to `without_half_block_edges`),
+   `tuidom/src/render/paint.rs` (under `PaddingBox` the fill and the half-block edges cover the padding box
+   only, so border cells keep what is painted under them). Engine tests in `render/paint.rs`'s tests: a node
+   with a fill, a left border and `PaddingBox` leaves the border cell's background as the parent's; a
+   half-block bottom edge under `PaddingBox` puts no `▀` in the border column. Commit
+   `feat(engine): ...`. Check: lint, `cargo test -p tuidom`.
+6. **Engine: a half-block edge as a side for border corners.** `tuidom/src/render/grid.rs`
+   (`write_border_cell` takes the half-block sides too; a border side meeting a half-block edge draws that
+   corner's glyph, as when both sides are drawn) and its caller in `paint.rs`. Engine test: a left-only
+   border with a half-block bottom edge draws the charset's `bottom_left` in its last row and `left` above.
+   Commit `feat(engine): ...`. Then `docs/styling.md` (background clip, and the corner rule under half-block
+   edges), `docs/GLOSSARY.md` (Background Clip), `docs/FEATURES.md`. Check: lint, `cargo test --workspace`.
+7. **The bar as decision 11.** `tuidom-components/src/theme/shape.rs` (`BAR`: `┃` everywhere but
+   `bottom_left: '╹'`; `bar_edge` sets `background_clip: PaddingBox` when it draws the bar, so the bar sits on
+   what is behind; `accent_bar()` docs say to set it too), every `bar_edge` user (`field.rs`, `button`,
+   `tabs`, `list`, `table`, `popup_list`) checked so the column they reserve is unfilled whether or not the
+   bar shows (the column is the same either way, no shift on focus): `bar_edge(.., None)` adds a cell of
+   padding today, which `PaddingBox` would fill, so it becomes a left-only border of blank cells under the
+   same clip instead. Text fields put their text two columns
+   into the fill after the bar column (opencode's measure); rows and buttons keep their insets. A `TextArea`
+   at comfortable density on a flat field ends in a half row: its bottom padding row becomes a half-block
+   bottom edge (`▀`), so the bar ends in `╹`. Tests updated where they assert `▎`, and new ones: a focused
+   text area's bar column reads `┃`…`╹` with the parent's background, its last row `▀`; a selected list row's
+   bar cell has the list's background, not `--accent`. Examples: the showcase's user message adds
+   `background_clip: padding_box` beside `accent_bar()`. Check: lint, `cargo test --workspace`.
+8. **Guide.** `docs/look-and-feel.md`, `docs/components.md`, `docs/FEATURES.md` (and `docs/GLOSSARY.md` if a
    term is added): submit in the prompt and modal sketches; facts in parts; and every place the two 5b briefs
    found silent: footer's left side, modal button order, empty-state hint wording, sidebar heading alignment,
    sidebar side, how a prompt sends, rows of groups on narrow screens, title at the sidebar's top, fact lines
-   for joined strings. Check: every item in both briefs' Findings is answered or recorded as a change of mind.
+   for joined strings. Check: every item in both briefs' Findings is answered or recorded as a change of mind. Also the bar's new glyph and placement
+   (`▎` mentions in the guides and glossary), `background_clip` with `accent_bar()`, and the prompt's half row.
 
-Steps 1 to 4 write code, so they go to one `coder`, resumed per step; step 5 is prose and stays with me.
+Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is prose and stays with me
+(drafted early in my worktree).
 
 ## Findings
 

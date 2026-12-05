@@ -38,6 +38,9 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
     `accent_bar()` boxes, placed as opencode's: a centered `┃` in its own column on whatever is behind the box,
     not on its fill, ending in `╹` where a half-block bottom edge sits. The prompt's fill is opencode's: a
     full blank row on top, text, blank row, status row, and a bottom half row (`▀`).
+    Built with two engine changes (user chose them over restructuring every bar user into two nodes, 12-05):
+    a `background_clip` style property whose `PaddingBox` keeps the fill and half-block edges off the
+    border, and a half-block edge counting as a drawn side when a border picks its corner glyph.
 
 ## Stages
 
