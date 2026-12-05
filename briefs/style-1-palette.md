@@ -61,3 +61,49 @@ Builder: me. Two steps write code and they are small and mostly value tuning and
 would add handoff cost for nothing.
 
 ## Findings
+
+Baseline before any change: 1755 passed, 0 failed, 14 ignored.
+
+### Step 1: palettes
+
+Values (OKLCH, hex from my own conversion; contrast is WCAG 2, against `--background` unless named). The
+tests measure the same ratios from rendered cells (`theme/tests.rs`, `shown_contrast`).
+
+| Role | Dark | Light |
+| --- | --- | --- |
+| `--background` (base) | 0.168 0 0, #0f0f0f | 0.985 0 0, #fafafa |
+| `--card` (surface) | 0.215 0.014 290, #191820 | 0.955 0.008 290, #f0eff5 |
+| `--popover` (elevated) | 0.26 0.018 290, #24232c | 0.925 0.01 290, #e6e5ed |
+| `--muted` (tracks, bars) | 0.25 0.014 290, #212128 | 0.93 0.008 290, #e7e7ed |
+| `--accent` (highlighted row) | 0.29 0.02 290, #2b2a35 | 0.905 0.014 290, #dfdee9 |
+| `--secondary` | 0.30 0.018 290, #2d2c36 | 0.90 0.012 290, #dedde6 |
+| `--input` (field fill) | 0.26 0.018 290, #24232c | 0.925 0.01 290, #e6e5ed |
+| `--border` | 0.34 0.018 290, #383641 | 0.86 0.012 290, #d0d0d9 |
+| `--foreground` | 0.9 0 0, #dedede (14.2) | 0.2 0 0, #161616 (17.3) |
+| `--muted-foreground` | 0.68 0.012 290, #98979f (6.6) | 0.48 0.012 290, #5d5d64 (6.3) |
+| `--faint-foreground` (new) | 0.5 0.015 290, #63626b (3.2) | 0.68 0.012 290, #98979f (2.8) |
+| `--primary` = `--ring` = `--chart-1` | 0.674 0.1945 295.27, #a277ff (6.1) | 0.54 0.22 295.27, #7d43dd (5.4) |
+| `--primary-foreground` | the base, #0f0f0f (6.1 on primary) | #fafafa (5.4 on primary) |
+| `--destructive` | 0.66 0.19 23, #f05658 | 0.56 0.21 25, #d4212d |
+| `--success` | 0.72 0.15 150, #53be70 | 0.55 0.15 150, #05893e |
+| `--warning` | 0.8 0.14 80, #edb345 | 0.6 0.14 65, #b86b00 |
+| charts 2-5 | blue 230, green 165, amber 80, pink 324 | darker versions of the same |
+
+- Base and accent are dataverse's. Its surface (#15141b) is only 1.07:1 off the base, which barely reads,
+  so the surfaces are lifted toward opencode's (#1e1e24 to #26262e): card 1.09:1 over the base, popover
+  1.13:1 over the card, the highlighted row 1.2:1 over the card. The violet tint (hue 290) is dataverse's.
+- Secondary text is at opencode's level (~#8a8a8a), not dataverse's muted (#61626f, 3.2:1), which becomes
+  the faint level: fine for separators, never body text. Muted text stays at or above 4.5:1 on every
+  surface (worst: 4.7 on `--secondary` in dark, 4.9 in light).
+- Popups have no border on the flat shape, so `--popover` alone sets them apart: a step lighter than the
+  card in dark, a step darker in light. The light palette mirrors the dark one's steps rather than putting
+  white cards on off-white as before.
+- Text on the purple is the near-black base in dark (6.1:1); near-white there would be 2.4.
+- One new variable, `--faint-foreground`. The elevated level is `--popover`, which already means floating
+  surfaces (menus, toasts, dropdowns), so there is no separate `--elevated`.
+- The shadcn palettes are dropped, not kept under another name: nothing in the workspace (components,
+  charts, examples) names them, only `Theme::dark()`/`light()`, and each new variable would need a value
+  in them that no test checks. They are in git history (`palette.rs` before this branch).
+- No component test asserted an old color by literal: all go through palette fields, so they passed as is.
+- Open, outside this brief's files: a destructive button draws `--foreground` on `--destructive`
+  (`button/mod.rs`), 2.5:1 in dark (about the same under shadcn). The base color there would give 5.6.

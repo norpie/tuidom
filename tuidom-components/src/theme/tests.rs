@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use tuidom::NodeId;
+use tuidom::headless::ScreenColor;
 use tuidom::style::{Color, FlexDirection, ResolvedColor, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, View, component, view};
@@ -222,12 +223,82 @@ fn plain_text_takes_the_nearest_foreground() {
     );
 }
 
+/// The WCAG 2 contrast ratio between two colors as the terminal shows them.
+fn contrast_ratio(a: ScreenColor, b: ScreenColor) -> f64 {
+    let luminance = |c: ScreenColor| {
+        let linear = |channel: u8| {
+            let v = f64::from(channel) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// The contrast of `text` drawn on `fill` under `theme`, read off the rendered cell.
+fn shown_contrast(theme: &Theme, text: &'static str, fill: &'static str) -> f64 {
+    let theme = theme.clone();
+    let mut h = Harness::new(1, 1, move || {
+        install_theme(theme.clone());
+        let mut color = Style::new();
+        color.color(Color::var(text));
+        view! { box { style: filled(fill), text("x") { style: color.clone() } } }
+    });
+    let cell = h.cell(0, 0).unwrap();
+    contrast_ratio(cell.fg.unwrap(), cell.bg.unwrap())
+}
+
 #[test]
-fn both_palettes_set_cards_and_popovers_apart_from_the_background() {
-    for palette in [Palette::dark(), Palette::light()] {
-        let background = literal(&palette.background);
-        assert_ne!(literal(&palette.card), background);
-        assert_ne!(literal(&palette.popover), background);
+fn both_palettes_keep_their_text_levels_readable_on_every_surface() {
+    for theme in [Theme::dark(), Theme::light()] {
+        for fill in ["--background", "--card", "--popover", "--muted", "--accent"] {
+            let body = shown_contrast(&theme, "--foreground", fill);
+            let muted = shown_contrast(&theme, "--muted-foreground", fill);
+            let faint = shown_contrast(&theme, "--faint-foreground", fill);
+            assert!(body >= 7.0, "--foreground on {fill}: {body:.2}");
+            assert!(muted >= 4.5, "--muted-foreground on {fill}: {muted:.2}");
+            assert!(faint >= 2.0, "--faint-foreground on {fill}: {faint:.2}");
+            assert!(
+                muted < body && faint < muted,
+                "text levels out of order on {fill}"
+            );
+        }
+    }
+}
+
+#[test]
+fn both_palettes_keep_text_on_their_fills_readable() {
+    for theme in [Theme::dark(), Theme::light()] {
+        for (text, fill) in [
+            ("--primary-foreground", "--primary"),
+            ("--secondary-foreground", "--secondary"),
+            ("--accent-foreground", "--accent"),
+            ("--foreground", "--input"),
+            ("--primary", "--background"),
+            ("--primary", "--card"),
+        ] {
+            let ratio = shown_contrast(&theme, text, fill);
+            assert!(ratio >= 4.5, "{text} on {fill}: {ratio:.2}");
+        }
+    }
+}
+
+#[test]
+fn both_palettes_step_each_surface_apart_from_the_one_below() {
+    for theme in [Theme::dark(), Theme::light()] {
+        for (below, above) in [
+            ("--background", "--card"),
+            ("--card", "--popover"),
+            ("--card", "--accent"),
+        ] {
+            let step = shown_contrast(&theme, below, above);
+            assert!(step > 1.05, "{above} over {below}: {step:.3}");
+        }
     }
 }
 
