@@ -56,6 +56,12 @@ takes focus from the pointer, the arrows and code, and Tab from it moves on from
 Composite controls use this so the whole control is one stop while each item inside is
 hoverable: only the item that should receive Tab is a stop.
 
+A focusable scroll container, one with `Overflow::Scroll` on either axis, is passed over by Tab
+and Shift-Tab while a stop is inside it. It is focusable so its arrows can scroll it, which
+content with nothing focusable needs; a form inside it scrolls each field into view as Tab
+reaches it, and the container's own stop would only cost a press. It still takes focus from
+the pointer and from code, and Tab from it moves on to the first stop inside.
+
 Spatial navigation also reaches a focusable node scrolled out of a scroll container, at the
 place its offset puts it, and scrolling it into view is part of focusing it, so arrowing
 through a long form walks off the bottom of its scroll area. Nearness decides as it does

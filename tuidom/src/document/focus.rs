@@ -441,7 +441,27 @@ impl Document {
         }
         let mut nodes = Vec::new();
         self.collect_focusable_in_dom_order(self.active_focus_context(), &focusable, &mut nodes);
+        // A scroll container with a stop inside is passed over: its content scrolls into view as
+        // Tab reaches it, so the container's own stop would only add a press. In DOM order, a
+        // stop inside it is the next one.
         nodes
+            .iter()
+            .enumerate()
+            .filter(|&(index, &node)| {
+                Some(node) == from
+                    || !self.scrolls_on_either_axis(node)
+                    || !nodes
+                        .get(index + 1)
+                        .is_some_and(|&next| self.is_descendant_of(next, node))
+            })
+            .map(|(_, &node)| node)
+            .collect()
+    }
+
+    fn scrolls_on_either_axis(&self, node: NodeId) -> bool {
+        self.resolved_style(node).is_ok_and(|resolved| {
+            resolved.overflow_x == Overflow::Scroll || resolved.overflow_y == Overflow::Scroll
+        })
     }
 
     fn collect_focusable_in_dom_order(

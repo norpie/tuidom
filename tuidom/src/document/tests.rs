@@ -5835,6 +5835,55 @@ fn spatial_navigation_skips_a_node_cut_off_by_a_clip() {
     assert_eq!(doc.focused(), Some(rows[3]));
 }
 
+/// A focusable box, a focusable scroll container holding `inside` focusable rows, and a
+/// focusable box after it, laid out.
+fn stop_scroller_stop(inside: usize) -> (Document, NodeId, NodeId, Vec<NodeId>, NodeId) {
+    let doc = Document::new().unwrap();
+    let column = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    doc.set_style(column, &style).unwrap();
+    doc.append_child(doc.root(), column).unwrap();
+    let before = focusable_rows(&doc, column, 1)[0];
+    let container = scroll_column(&doc, column, 4);
+    doc.set_focusable(container, true).unwrap();
+    let rows = focusable_rows(&doc, container, inside);
+    let after = focusable_rows(&doc, column, 1)[0];
+    doc.compute_layout(10, 10).unwrap();
+    (doc, before, container, rows, after)
+}
+
+#[test]
+fn tab_passes_over_a_scroll_container_with_a_stop_inside() {
+    let (doc, before, _, rows, after) = stop_scroller_stop(3);
+    doc.focus(before).unwrap();
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Tab));
+    assert_eq!(doc.focused(), Some(rows[0]));
+    doc.focus(after).unwrap();
+    for _ in 0..4 {
+        doc.dispatch_key_press(KeyEvent::new(KeyCode::BackTab));
+    }
+    assert_eq!(doc.focused(), Some(before));
+}
+
+#[test]
+fn a_scroll_container_with_nothing_focusable_inside_stays_a_stop() {
+    let (doc, before, container, _, after) = stop_scroller_stop(0);
+    doc.focus(before).unwrap();
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Tab));
+    assert_eq!(doc.focused(), Some(container));
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Tab));
+    assert_eq!(doc.focused(), Some(after));
+}
+
+#[test]
+fn tab_from_a_scroll_container_focused_another_way_moves_into_it() {
+    let (doc, _, container, rows, _) = stop_scroller_stop(3);
+    doc.focus(container).unwrap();
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Tab));
+    assert_eq!(doc.focused(), Some(rows[0]));
+}
+
 #[test]
 fn focusing_from_code_leaves_the_scroll_alone() {
     let doc = Document::new().unwrap();
