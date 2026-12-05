@@ -170,6 +170,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Drag** — A press taken by the nearest node with an `on_drag` listener, which then receives every held pointer move and the release, wherever the pointer goes. Starts at the first move; leaves the selection alone and ends in no click. See [dragging](events.md#dragging).
 
+**Pointer Move** — An unpressed pointer move onto a cell, reported by `on_pointer_move` at the node under the pointer and bubbling, before the move's hover focus. For following the pointer without taking focus. See [pointer moves](events.md#pointer-moves).
+
 **Size Change Event** — A node's content box changed size, reported by `on_size_change` after the layout that changed it, and once on the first layout after a listener is added. Moves alone fire nothing. Does not bubble. See [events that report what the engine did](events.md#events-that-report-what-the-engine-did).
 
 **Post-Frame Event** — Document-level notification that a frame finished, carrying its metrics. See [post-frame](events.md#post-frame).

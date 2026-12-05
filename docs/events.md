@@ -367,7 +367,7 @@ terminal — the same reasoning that keeps key release out.
 ## Mouse
 
 `on_mouse_down`, `on_mouse_up`, and `on_click` all carry `x`, `y`, `button`, and
-`modifiers`. Pointer movement reaches listeners only as a [drag](#dragging). Wheel events carry `delta`, an `axis`, and `modifiers`:
+`modifiers`. Wheel events carry `delta`, an `axis`, and `modifiers`:
 
 ```rust
 doc.on_wheel(node, |event| {
@@ -393,6 +393,25 @@ arrives horizontal with `CONTROL` set.
 
 Modifiers are reported, not acted on: a chorded wheel still scrolls and a ctrl+click still
 starts a selection. Use `prevent_default()` to claim the gesture for something else.
+
+### Pointer moves
+
+An unpressed pointer move is mostly [hover focus](focus-and-selection.md#hover-is-focus): the
+focusable node under the pointer takes focus. Some things must follow the pointer without
+taking focus. A list of suggestions under a text field highlights the row the pointer is over,
+while the field keeps focus so typing still reaches it. `on_pointer_move` is for that. It
+fires on every move to another cell, at the node under the pointer, and bubbles, so one
+listener on a list hears the moves over all its rows and reads which from `event.target()`.
+
+```rust
+doc.on_pointer_move(list, move |event| highlight_row_under(event.x, event.y))?;
+```
+
+It runs before the move's hover focus, and has no default to prevent: a node that should not
+take focus from the pointer is simply not focusable. A move with a button held is a
+[drag](#dragging) or a selection and fires none, and a move onto an inert node is reported to
+the focus context as a [hover outside](focus-and-selection.md#a-hover-outside-the-context)
+instead.
 
 ### Dragging
 

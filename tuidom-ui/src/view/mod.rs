@@ -64,8 +64,8 @@ use tuidom::animation::TransitionConfig;
 use tuidom::canvas::CanvasBuffer;
 use tuidom::event::{
     AnimationEndEvent, AnimationIterationEvent, DragEvent, FocusEvent, HoverEvent, InputEvent,
-    KeyEvent, ListenerHandle, MouseEvent, PressOutsideEvent, ScrollEvent, SelectionPressEvent,
-    SizeChangeEvent, TransitionEndEvent, WheelEvent,
+    KeyEvent, ListenerHandle, MouseEvent, PointerMoveEvent, PressOutsideEvent, ScrollEvent,
+    SelectionPressEvent, SizeChangeEvent, TransitionEndEvent, WheelEvent,
 };
 use tuidom::image::{ImageData, ImageFit};
 use tuidom::spans::Span;
@@ -1219,6 +1219,10 @@ element_events! {
     /// Register a listener for an unpressed pointer move outside this element while it is the
     /// innermost focus trap. It fires on every such move and does not bubble.
     on_hover_outside: HoverEvent;
+    /// Register a listener for an unpressed pointer move onto this element or anything inside
+    /// it. It bubbles and runs before the move's hover focus, so it can follow the pointer over
+    /// nodes that never take focus.
+    on_pointer_move: PointerMoveEvent;
     /// Register a drag listener: the element takes presses on itself and its descendants and
     /// receives every held pointer move and the release, wherever the pointer goes. It does not
     /// bubble.

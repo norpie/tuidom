@@ -6,10 +6,10 @@ use crate::document::Document;
 use crate::error::{Result, TuidomError};
 use crate::event::{
     AnimationEndEvent, AnimationIterationEvent, DragEvent, EventPhase, FocusEvent, HoverEvent,
-    InputEvent, KeyEvent, Listener, ListenerHandle, ListenerKind, MouseEvent, PostFrameEvent,
-    PressOutsideEvent, ResizeEvent, ScrollEvent, SelectionChangeEvent, SelectionEndEvent,
-    SelectionPressEvent, SizeChangeEvent, TargetedEvent, TargetedEventKind, TerminalInfoEvent,
-    TransitionEndEvent, WheelEvent, WindowBlurEvent, WindowFocusEvent,
+    InputEvent, KeyEvent, Listener, ListenerHandle, ListenerKind, MouseEvent, PointerMoveEvent,
+    PostFrameEvent, PressOutsideEvent, ResizeEvent, ScrollEvent, SelectionChangeEvent,
+    SelectionEndEvent, SelectionPressEvent, SizeChangeEvent, TargetedEvent, TargetedEventKind,
+    TerminalInfoEvent, TransitionEndEvent, WheelEvent, WindowBlurEvent, WindowFocusEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -173,6 +173,24 @@ impl Document {
             node,
             TargetedEventKind::HoverOutside,
             ListenerKind::HoverOutside(Arc::new(handler)),
+        )
+    }
+
+    /// Register a listener for an unpressed pointer move onto `node` or anything inside it.
+    ///
+    /// It fires on every move to another cell and bubbles from the node under the pointer, so
+    /// a list can follow the pointer over its rows without any of them taking focus. It runs
+    /// before the move's hover focus. A move with a button held fires none.
+    ///
+    /// Returns a handle that can be passed to [`remove_listener`](Self::remove_listener).
+    pub fn on_pointer_move<F>(&self, node: NodeId, handler: F) -> Result<ListenerHandle>
+    where
+        F: Fn(&mut PointerMoveEvent) + Send + Sync + 'static,
+    {
+        self.register_targeted_listener(
+            node,
+            TargetedEventKind::PointerMove,
+            ListenerKind::PointerMove(Arc::new(handler)),
         )
     }
 
@@ -806,6 +824,19 @@ impl Document {
                 tracing::error!("event listener {} panicked", listener.id);
             }
         }
+    }
+
+    pub(crate) fn dispatch_pointer_move_to(&self, target: NodeId, event: &mut PointerMoveEvent) {
+        self.dispatch_targeted_event(
+            target,
+            event,
+            TargetedEventKind::PointerMove,
+            |kind, event| {
+                if let ListenerKind::PointerMove(handler) = kind {
+                    handler(event);
+                }
+            },
+        );
     }
 
     pub(crate) fn dispatch_wheel_to(&self, target: NodeId, event: &mut WheelEvent) {

@@ -9,8 +9,8 @@ use crate::document::Document;
 use crate::document::selection::PendingSelection;
 use crate::event::{
     DragEvent, DragPhase, HoverEvent, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
-    PostFrameEvent, PressOutsideEvent, ResizeEvent, ScrollEvent, SelectionEndEvent,
-    SelectionPressEvent, WheelEvent,
+    PointerMoveEvent, PostFrameEvent, PressOutsideEvent, ResizeEvent, ScrollEvent,
+    SelectionEndEvent, SelectionPressEvent, WheelEvent,
 };
 use crate::id::NodeId;
 use crate::lock;
@@ -380,9 +380,11 @@ fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut Runtime
             // A drag must not yank focus from node to node as it crosses the screen —
             // hover-to-focus applies only to unpressed movement.
             if held.is_none() {
-                if doc.is_inert_unlocked(mouse_target(doc, x, y)) {
+                let target = mouse_target(doc, x, y);
+                if doc.is_inert_unlocked(target) {
                     doc.dispatch_hover_outside(&mut HoverEvent::new(x, y));
                 } else {
+                    doc.dispatch_pointer_move_to(target, &mut PointerMoveEvent::new(x, y));
                     focus_hover_target(doc, x, y);
                 }
             } else if let Some(drag) = state.pointer_drag.as_mut() {

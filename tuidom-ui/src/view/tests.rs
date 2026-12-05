@@ -10,7 +10,7 @@ use tuidom::animation::{
     AnimatableProperty, Easing, KeyframeAnimation, TransitionConfig, TransitionProperty,
 };
 use tuidom::canvas::{CanvasBuffer, CanvasStyle};
-use tuidom::event::{HoverEvent, KeyCode, MouseButton};
+use tuidom::event::{HoverEvent, KeyCode, MouseButton, PointerMoveEvent};
 use tuidom::headless::{HeadlessRuntime, ScreenColor};
 use tuidom::image::{ImageData, ImageFit};
 use tuidom::spans::{Span, SpanStyle};
@@ -2982,6 +2982,7 @@ fn every_element_event_is_accepted_and_freed_on_unmount() {
         p14,
         p15,
         p16,
+        p17,
     ] = std::array::from_fn(|_| probe.clone());
     let view = crate::view! {
         box {
@@ -3002,11 +3003,12 @@ fn every_element_event_is_accepted_and_freed_on_unmount() {
             on_size_change: move || { let _ = &p14; },
             on_hover_outside: move || { let _ = &p15; },
             on_selection_press: move || { let _ = &p16; },
+            on_pointer_move: move || { let _ = &p17; },
         }
     };
     let doc = Document::new().unwrap();
     let mounted = mount(&doc, doc.root(), view).unwrap();
-    assert_eq!(Arc::strong_count(&probe), 18);
+    assert_eq!(Arc::strong_count(&probe), 19);
 
     mounted.unmount();
     assert_eq!(Arc::strong_count(&probe), 1);
@@ -4398,6 +4400,29 @@ fn a_hover_outside_a_trap_reports_where_the_pointer_is() {
     let open = h.find_text("open").unwrap();
     h.hover(open.0, open.1);
     assert_eq!(hovers.get(), vec![open]);
+}
+
+#[test]
+fn a_pointer_move_reaches_an_element_without_moving_focus() {
+    let moves = state(Vec::new());
+    let mut h = Harness::new(8, 3, move || {
+        crate::view! {
+            box {
+                style: column(),
+                box { test_id: "field", focusable: true, text("field") },
+                box {
+                    on_pointer_move: move |ev: &mut PointerMoveEvent| moves.update(|seen| seen.push((ev.x, ev.y))),
+                    text("row"),
+                },
+            }
+        }
+    });
+    let field = h.find_attr("test_id", "field").unwrap();
+    h.focus(field);
+    let row = h.find_text("row").unwrap();
+    h.hover(row.0, row.1);
+    assert_eq!(moves.get(), vec![row]);
+    assert_eq!(h.document().focused(), Some(field));
 }
 
 #[test]

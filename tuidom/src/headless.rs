@@ -1900,6 +1900,50 @@ mod tests {
     }
 
     #[test]
+    fn a_pointer_move_bubbles_from_the_node_under_it_without_focusing_anything() {
+        let doc = Document::new().unwrap();
+        let list = doc.create_box().unwrap();
+        let row = doc.create_text("A").unwrap();
+        doc.append_child(doc.root(), list).unwrap();
+        doc.append_child(list, row).unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_by_list = seen.clone();
+        doc.on_pointer_move(list, move |event| {
+            seen_by_list.lock().unwrap().push((
+                event.target(),
+                event.current_target(),
+                event.x,
+                event.y,
+            ));
+        })
+        .unwrap();
+
+        let mut runtime = HeadlessRuntime::new(doc, 10, 3);
+        runtime.render().unwrap();
+        runtime.simulate_mouse_move(0, 0);
+
+        assert_eq!(*seen.lock().unwrap(), vec![(row, list, 0, 0)]);
+        assert_eq!(runtime.document().focused(), None);
+    }
+
+    #[test]
+    fn a_held_move_fires_no_pointer_move() {
+        let doc = Document::new().unwrap();
+        let text = doc.create_text("AB").unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        let moves = Arc::new(Mutex::new(0));
+        let moves_seen = moves.clone();
+        doc.on_pointer_move(text, move |_| *moves_seen.lock().unwrap() += 1)
+            .unwrap();
+
+        let mut runtime = HeadlessRuntime::new(doc, 10, 3);
+        runtime.render().unwrap();
+        runtime.simulate_mouse_down(0, 0, MouseButton::Left);
+        runtime.simulate_mouse_drag_move(1, 0, MouseButton::Left);
+        assert_eq!(*moves.lock().unwrap(), 0);
+    }
+
+    #[test]
     fn drag_movement_does_not_move_hover_focus() {
         let doc = Document::new().unwrap();
         let first = doc.create_text("A").unwrap();

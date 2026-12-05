@@ -807,6 +807,56 @@ impl DragEvent {
     }
 }
 
+/// An unpressed pointer move onto a cell of a node, or of a node inside it.
+///
+/// Dispatched to the node under the pointer, then bubbling, ahead of the move's hover focus. A
+/// move with a button held is a drag or a selection and dispatches none, and a move onto an
+/// inert node reports a [`HoverEvent`] to the focus context instead. Positions are screen
+/// cells, like a mouse event's.
+#[derive(Debug, Clone)]
+pub struct PointerMoveEvent {
+    /// X coordinate of the pointer.
+    pub x: i32,
+    /// Y coordinate of the pointer.
+    pub y: i32,
+    metadata: TargetedMetadata,
+}
+
+impl PointerMoveEvent {
+    pub(crate) fn new(x: i32, y: i32) -> Self {
+        Self {
+            x,
+            y,
+            metadata: TargetedMetadata::pending(),
+        }
+    }
+
+    /// The node under the pointer.
+    pub fn target(&self) -> NodeId {
+        self.metadata.target
+    }
+
+    /// The node whose listeners are currently being invoked.
+    pub fn current_target(&self) -> NodeId {
+        self.metadata.current_target
+    }
+
+    /// The current dispatch phase.
+    pub fn phase(&self) -> EventPhase {
+        self.metadata.phase
+    }
+
+    /// Stop this event from bubbling to ancestor nodes.
+    pub fn stop_propagation(&mut self) {
+        self.metadata.propagation_stopped = true;
+    }
+
+    /// Whether propagation to ancestor nodes has been stopped.
+    pub fn propagation_stopped(&self) -> bool {
+        self.metadata.propagation_stopped
+    }
+}
+
 /// An unpressed pointer move that landed outside the active focus context.
 ///
 /// Dispatched only to that context's node, and it does not bubble. Positions are screen cells,
@@ -1150,6 +1200,17 @@ impl TargetedEvent for DragEvent {
     }
 }
 
+impl TargetedEvent for PointerMoveEvent {
+    fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
+        self.metadata
+            .set_dispatch_state(target, current_target, phase);
+    }
+
+    fn propagation_stopped(&self) -> bool {
+        self.propagation_stopped()
+    }
+}
+
 impl TargetedEvent for HoverEvent {
     fn set_dispatch_state(&mut self, target: NodeId, current_target: NodeId, phase: EventPhase) {
         self.metadata
@@ -1224,6 +1285,8 @@ pub(crate) type MouseEventHandler = Arc<dyn Fn(&mut MouseEvent) + Send + Sync + 
 pub(crate) type MouseEventObserver = Arc<dyn Fn(&MouseEvent) + Send + Sync + 'static>;
 pub(crate) type DragEventHandler = Arc<dyn Fn(&mut DragEvent) + Send + Sync + 'static>;
 pub(crate) type HoverEventHandler = Arc<dyn Fn(&mut HoverEvent) + Send + Sync + 'static>;
+pub(crate) type PointerMoveEventHandler =
+    Arc<dyn Fn(&mut PointerMoveEvent) + Send + Sync + 'static>;
 pub(crate) type PressOutsideEventHandler =
     Arc<dyn Fn(&mut PressOutsideEvent) + Send + Sync + 'static>;
 pub(crate) type WheelEventHandler = Arc<dyn Fn(&mut WheelEvent) + Send + Sync + 'static>;
@@ -1260,6 +1323,7 @@ pub(crate) enum TargetedEventKind {
     Click,
     PressOutside,
     HoverOutside,
+    PointerMove,
     Drag,
     Wheel,
     Scroll,
@@ -1292,6 +1356,8 @@ pub(crate) enum ListenerKind {
     PressOutside(PressOutsideEventHandler),
     /// Listener for an unpressed pointer move outside an open focus context.
     HoverOutside(HoverEventHandler),
+    /// Unpressed pointer move listener.
+    PointerMove(PointerMoveEventHandler),
     /// Drag listener.
     Drag(DragEventHandler),
     /// Mouse wheel listener.
