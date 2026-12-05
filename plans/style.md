@@ -75,7 +75,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] `LabelTone::Faint` and the status line
    - [x] tabs
    - [x] guide updated to use them, empty state included
-5c. **Follow-ups from the examples** (in progress). `briefs/style-5c-followups.md`. Submit on Enter for a form (`TextInput`/`Modal`), or the guide
+5c. **Follow-ups from the examples** (done but the top row). `briefs/done/style-5c-followups.md`. Submit on Enter for a form (`TextInput`/`Modal`), or the guide
    drops `enter save`; a `Fact` in parts with their own tones (a path's `›` faint); the guide corrected where
    the remakes found it silent (`briefs/done/style-5b-*.md` Findings).
    - [x] form submit
@@ -135,4 +135,12 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   messages, growing `TextArea` prompt with a `FactLine` footer, Enter sends through a wrapping key handler),
   grouped palette, fill-less footer; three `Harness` tests, `test = true` added for the example. Lint clean,
   1799 passed, 0 failed, 14 ignored on `main`.
-- 2026-12-05 21:55 Stage 5c to a worker: `briefs/style-5c-followups.md`.
+- 2026-12-05 21:55 Stage 5c to a worker: `briefs/done/style-5c-followups.md`.
+- 2026-12-05 22:17 Stage 5c landed after a rebase (b637a41..e3f7be0): `TextInput::on_submit`,
+  `TextArea::submit_on_enter`, `Modal::on_submit`; `Fact::part`; segmented control keeps its width
+  (`align_self(FlexStart)`, so it no longer fills a column); engine `background_clip` (`PaddingBox`) and corner
+  glyphs where a border meets a half-block edge (user chose engine over splitting components); the bar is `┃`
+  beside the fill everywhere, `╹` over the prompt's `▀` row (decision 11, user); guide gaps filled. Lint clean,
+  1810 passed, 0 failed, 14 ignored on `main`. Open: the prompt's top row, blocked by a layout fault (padding
+  top and bottom grow a `flex_grow` child by both), `briefs/layout-padding-grow.md`, to an investigator; Enter
+  in a `NumberInput` doesn't submit a modal; `Drawer` has no `on_submit`.
