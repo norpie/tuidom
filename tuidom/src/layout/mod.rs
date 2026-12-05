@@ -725,27 +725,29 @@ fn measure_fn(
         Some(MeasureContext::Text {
             content,
             wrap: false,
+            input,
             ..
         }) => measure_natural(
-            natural_text_size(content),
+            natural_text_size(content, *input),
             known_dimensions,
             available_space,
         ),
         Some(MeasureContext::Text {
             content,
             wrap: true,
+            input,
             ..
-        }) => wrapped_text_size(content, known_dimensions, available_space),
+        }) => wrapped_text_size(content, *input, known_dimensions, available_space),
         // The largest frame sizes the node, so a spinner's narrow frames never
         // reflow the content around it as they cycle.
         Some(MeasureContext::Frames { frames }) => {
-            let natural = frames.iter().map(|frame| natural_text_size(frame)).fold(
-                Size::ZERO,
-                |acc, size| Size {
+            let natural = frames
+                .iter()
+                .map(|frame| natural_text_size(frame, false))
+                .fold(Size::ZERO, |acc, size| Size {
                     width: acc.width.max(size.width),
                     height: acc.height.max(size.height),
-                },
-            );
+                });
             measure_natural(natural, known_dimensions, available_space)
         }
         // The buffer is what the app drew last, usually for the size it was last given, so it is
@@ -809,22 +811,31 @@ fn measure_natural(
     }
 }
 
-fn natural_text_size(content: &str) -> Size<f32> {
+fn natural_text_size(content: &str, input: bool) -> Size<f32> {
     let width = lines(content)
         .map(|(_, line)| UnicodeWidthStr::width(line) as f32)
         .fold(0.0_f32, f32::max);
-    let height = lines(content).count() as f32;
+    let height = measured_lines(content, input).count() as f32;
     Size { width, height }
+}
+
+/// The lines that take a row: an Input's also include the empty line its cursor can sit on after
+/// a trailing newline, or in empty text.
+fn measured_lines(content: &str, input: bool) -> impl Iterator<Item = (usize, &str)> {
+    let last =
+        (input && (content.is_empty() || content.ends_with('\n'))).then_some((content.len(), ""));
+    lines(content).chain(last)
 }
 
 /// The size of `content` wrapped at the width it is given: a known width, or the available
 /// width when the text is wider. As narrow as it can get, it wraps at its widest word.
 fn wrapped_text_size(
     content: &str,
+    input: bool,
     known_dimensions: Size<Option<f32>>,
     available_space: Size<AvailableSpace>,
 ) -> Size<f32> {
-    let natural = natural_text_size(content);
+    let natural = natural_text_size(content, input);
     let width = match (known_dimensions.width, available_space.width) {
         (Some(width), _) => width,
         (None, AvailableSpace::Definite(limit)) => natural.width.min(limit),
@@ -832,7 +843,8 @@ fn wrapped_text_size(
         (None, AvailableSpace::MaxContent) => natural.width,
     };
     let cells = width.max(0.0).min(f32::from(u16::MAX)) as u16;
-    let (widest, count) = rows(lines(content), Some(cells)).fold((0, 0), |(widest, count), row| {
+    let measured = measured_lines(content, input);
+    let (widest, count) = rows(measured, Some(cells)).fold((0, 0), |(widest, count), row| {
         (
             widest.max(UnicodeWidthStr::width(row.text.trim_end())),
             count + 1,
@@ -1197,7 +1209,7 @@ mod tests {
     #[test]
     fn text_measurement_uses_known_dimensions() {
         let measured = measure_natural(
-            natural_text_size("hello"),
+            natural_text_size("hello", false),
             Size {
                 width: Some(2.0),
                 height: Some(3.0),
@@ -1215,7 +1227,7 @@ mod tests {
     #[test]
     fn text_measurement_clips_to_definite_available_space() {
         let measured = measure_natural(
-            natural_text_size("hello world\nwide line"),
+            natural_text_size("hello world\nwide line", false),
             Size {
                 width: None,
                 height: None,
@@ -1295,6 +1307,7 @@ mod tests {
     fn wrapping_text_at_its_narrowest_wraps_at_its_widest_word() {
         let measured = wrapped_text_size(
             "a quick fox",
+            false,
             Size {
                 width: None,
                 height: None,
@@ -1325,6 +1338,30 @@ mod tests {
             compute_layout(&doc, 10, 10).unwrap();
             let rows = if multiline { 2 } else { 1 };
             assert_eq!(size_of(&doc, input).1, rows, "multiline {multiline}");
+        }
+    }
+
+    #[test]
+    fn a_multiline_input_counts_the_line_after_a_trailing_newline() {
+        for (value, rows) in [("a", 1), ("a\n", 2), ("a\n\n", 3), ("", 1)] {
+            for wrap in [true, false] {
+                let doc = Document::new().unwrap();
+                let mut root_style = DomStyle::new();
+                root_style.flex_direction(FlexDirection::Column);
+                root_style.width(Length::Cells(10));
+                root_style.align_items(AlignItems::FlexStart);
+                doc.set_style(doc.root(), &root_style).unwrap();
+                let input = doc.create_input(value).unwrap();
+                doc.set_input_multiline(input, true).unwrap();
+                let mut style = DomStyle::new();
+                if wrap {
+                    style.text_wrap(TextWrap::Wrap);
+                }
+                doc.set_style(input, &style).unwrap();
+                doc.append_child(doc.root(), input).unwrap();
+                compute_layout(&doc, 10, 10).unwrap();
+                assert_eq!(size_of(&doc, input).1, rows, "{value:?} wrap {wrap}");
+            }
         }
     }
 
