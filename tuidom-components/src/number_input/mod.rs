@@ -67,6 +67,8 @@ pub fn NumberInput(
             placeholder: state(String::new()),
             mask: state(None),
             rows: None,
+            max_rows: state(0),
+            footer: Children::default(),
             wrap: state(false),
             disabled,
             style,

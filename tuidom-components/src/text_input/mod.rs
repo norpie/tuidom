@@ -1,12 +1,15 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::style::{AlignItems, Color, EdgeInsets, Length, Overflow, Position, Style, TextWrap};
+use tuidom::style::{
+    AlignItems, Color, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Position, Style,
+    TextWrap,
+};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
 use crate::field::{FieldLook, FieldText, field_column};
 use crate::scrollable::bar_colors;
-use crate::theme::use_shape;
+use crate::theme::{Density, use_shape};
 
 /// A single-line text field bound to `value`: typing writes the caller's signal, and writing the
 /// signal updates the field.
@@ -46,6 +49,8 @@ pub fn TextInput(
         placeholder,
         mask,
         rows: None,
+        max_rows: state(0),
+        footer: Children::default(),
         wrap: state(false),
         disabled,
         style,
@@ -53,13 +58,17 @@ pub fn TextInput(
 }
 
 /// What a [`TextInput`] or a [`TextArea`](crate::TextArea) is built from. `rows`, when set, makes
-/// it a multiline area that tall, and `wrap` wraps that area's lines.
+/// it a multiline area that tall, and `wrap` wraps that area's lines. A `max_rows` above `rows`
+/// lets the area grow with its lines up to that many rows, and `footer` is drawn inside the frame
+/// under it.
 pub(crate) struct TextField {
     pub(crate) value: Signal<String>,
     pub(crate) text: FieldText,
     pub(crate) placeholder: Signal<String>,
     pub(crate) mask: Signal<Option<char>>,
     pub(crate) rows: Option<Signal<u16>>,
+    pub(crate) max_rows: Signal<u16>,
+    pub(crate) footer: Children,
     pub(crate) wrap: Signal<bool>,
     pub(crate) disabled: Signal<bool>,
     pub(crate) style: Signal<Style>,
@@ -72,6 +81,8 @@ pub(crate) fn text_field(field: TextField) -> View {
         placeholder,
         mask,
         rows,
+        max_rows,
+        footer,
         wrap,
         disabled,
         style,
@@ -90,16 +101,26 @@ pub(crate) fn text_field(field: TextField) -> View {
         let mut frame = look.get().frame();
         frame.width(Length::Percent(100.0));
         if rows.is_some() {
+            frame.flex_direction(FlexDirection::Column);
             frame.align_items(AlignItems::Stretch);
+            if shape.get().density == Density::Comfortable {
+                frame.gap(FlexGap::new(1, 0));
+            }
         }
         frame.merge(&style.get());
         frame
     });
+    let growing = derived(move || rows.is_some_and(|rows| max_rows.get() > rows.get()));
     let area = derived(move || area(rows.map(|rows| rows.get())));
     let input_style = derived(move || {
         let look = look.get();
         let mut style = look.text();
-        style.merge(&overlay());
+        if growing.get() {
+            let rows = rows.map_or(1, |rows| rows.get());
+            style.merge(&in_flow(rows, max_rows.get()));
+        } else {
+            style.merge(&overlay());
+        }
         if rows.is_some() {
             // The column the bar is drawn in, kept whether or not it shows, so the lines do
             // not rewrap as it comes and goes.
@@ -125,7 +146,7 @@ pub(crate) fn text_field(field: TextField) -> View {
                 box {
                     style: area.get(),
                     if value.get().is_empty() {
-                        text(placeholder.get()) { style: placeholder_style() }
+                        text(placeholder.get()) { style: placeholder_style(growing.get()) }
                     },
                     input {
                         ref: input,
@@ -138,6 +159,7 @@ pub(crate) fn text_field(field: TextField) -> View {
                         on_blur: move |_| focused.set(false),
                     },
                 },
+                { footer },
             }
         }
     });
@@ -162,8 +184,11 @@ fn area(rows: Option<u16>) -> Style {
     style
 }
 
-fn placeholder_style() -> Style {
+fn placeholder_style(growing: bool) -> Style {
     let mut style = Style::new();
+    if growing {
+        style.position(Position::Absolute { x: 0, y: 0 });
+    }
     style.color(Color::var("--muted-foreground"));
     style
 }
@@ -175,5 +200,15 @@ fn overlay() -> Style {
     style.position(Position::Absolute { x: 0, y: 0 });
     style.width(Length::Percent(100.0));
     style.height(Length::Percent(100.0));
+    style
+}
+
+/// The input of an area that grows: in flow, so its lines set the strip's height, between `rows`
+/// and `max_rows`.
+fn in_flow(rows: u16, max_rows: u16) -> Style {
+    let mut style = Style::new();
+    style.width(Length::Percent(100.0));
+    style.min_height(Length::Cells(rows));
+    style.max_height(Length::Cells(max_rows));
     style
 }

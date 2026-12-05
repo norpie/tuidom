@@ -2,7 +2,7 @@
 mod tests;
 
 use tuidom::style::Style;
-use tuidom_ui::{Signal, View, component, state};
+use tuidom_ui::{Children, Signal, View, component, state};
 
 use crate::field::FieldText;
 use crate::text_input::{TextField, text_field};
@@ -18,17 +18,24 @@ use crate::text_input::{TextField, text_field};
 /// `wrap: false` lines run on, and the content also scrolls sideways to follow the cursor. Stretched taller by its container, it shows
 /// more rows, its text kept at the top. It fills its container's width unless `style` sets one.
 ///
+/// A `max_rows` above `rows` makes the area start `rows` tall and grow with its lines, wrapped
+/// ones counted, up to `max_rows`, and scroll from there; otherwise it stays `rows` tall. `footer`
+/// is drawn inside the frame under the text, after a blank row at comfortable density, so it
+/// shares the fill and, under the bar focus mark, the bar: a prompt's status line goes there.
+///
 /// `style` is merged over the field's frame.
 #[component]
 pub fn TextArea(
     value: Signal<String>,
     #[prop(default = 3)] rows: u16,
+    #[prop(default)] max_rows: u16,
     #[prop(default = true)] wrap: bool,
     #[prop(default)] label: String,
     #[prop(default)] description: String,
     #[prop(default)] error: String,
     #[prop(default)] placeholder: String,
     #[prop(default)] disabled: bool,
+    #[prop(default)] footer: Children,
     #[prop(default)] style: Style,
 ) -> View {
     text_field(TextField {
@@ -41,6 +48,8 @@ pub fn TextArea(
         placeholder,
         mask: state(None),
         rows: Some(rows),
+        max_rows,
+        footer,
         wrap,
         disabled,
         style,

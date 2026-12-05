@@ -5,6 +5,8 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
+use crate::fact_line::{Fact, FactLine, FactLineProps};
+use crate::label::LabelTone;
 use crate::test_support::{literal, shown};
 use crate::theme::{FocusMark, Palette, Shape, Surface, Theme, install_theme};
 
@@ -299,4 +301,139 @@ fn a_focused_flat_area_draws_the_bar_the_full_height_of_its_rows() {
         assert_eq!(cell.fg, ring, "row {y}");
     }
     assert_eq!(h.cell(0, 3).unwrap().text.trim(), "");
+}
+
+/// A flat area of `rows` growing to `max_rows`, over a node to read its height from, in a
+/// 12 by 10 screen.
+fn growing(value: Signal<String>, rows: u16, max_rows: u16) -> Harness {
+    Harness::new(12, 10, move || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.flex_direction(FlexDirection::Column);
+        host.align_items(AlignItems::FlexStart);
+        host.width(Length::Percent(100.0));
+        view! {
+            box {
+                style: host.clone(),
+                TextArea { value: value, rows: rows, max_rows: max_rows },
+                text("below"),
+            }
+        }
+    })
+}
+
+fn row_of(h: &mut Harness, text: &str) -> Option<u16> {
+    (0..10).find(|&y| h.row(y).trim() == text)
+}
+
+#[test]
+fn a_growing_area_follows_its_lines_up_to_max_rows_then_scrolls() {
+    let value = state(String::new());
+    let mut h = growing(value, 1, 3);
+    assert_eq!(row_of(&mut h, "below"), Some(1));
+    let input = input(&mut h);
+    h.focus(input);
+    h.type_text("a");
+    assert_eq!(row_of(&mut h, "below"), Some(1));
+    h.press(KeyCode::Enter);
+    h.type_text("b");
+    assert_eq!(row_of(&mut h, "below"), Some(2));
+    h.press(KeyCode::Enter);
+    h.type_text("c");
+    assert_eq!(row_of(&mut h, "below"), Some(3));
+    h.press(KeyCode::Enter);
+    h.type_text("d");
+    assert_eq!(row_of(&mut h, "below"), Some(3));
+    assert_eq!(
+        rows(&mut h, 0..3),
+        ["▎ b       ░", "▎ c       █", "▎ d       █"]
+    );
+
+    h.press(KeyCode::Backspace);
+    h.press(KeyCode::Backspace);
+    assert_eq!(value.get(), "a\nb\nc");
+    assert_eq!(row_of(&mut h, "below"), Some(3));
+    h.press(KeyCode::Backspace);
+    h.press(KeyCode::Backspace);
+    assert_eq!(value.get(), "a\nb");
+    assert_eq!(row_of(&mut h, "below"), Some(2));
+}
+
+#[test]
+fn a_growing_area_counts_a_wrapped_line_as_its_rows() {
+    let value = state("one two three four".to_string());
+    let mut h = growing(value, 1, 5);
+    assert_eq!(row_of(&mut h, "below"), Some(3));
+}
+
+#[test]
+fn an_area_without_max_rows_stays_rows_tall() {
+    let value = state("a\nb\nc\nd".to_string());
+    let mut h = growing(value, 2, 0);
+    assert_eq!(row_of(&mut h, "below"), Some(2));
+}
+
+#[test]
+fn no_footer_leaves_no_blank_row() {
+    let value = state("hi".to_string());
+    let mut h = growing(value, 1, 4);
+    assert_eq!(row_of(&mut h, "below"), Some(1));
+}
+
+fn with_footer(focus: FocusMark) -> Harness {
+    let theme = Theme {
+        shape: Shape {
+            focus,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    };
+    Harness::new(12, 8, move || {
+        install_theme(theme.clone());
+        let mut host = Style::new();
+        host.flex_direction(FlexDirection::Column);
+        host.align_items(AlignItems::FlexStart);
+        host.width(Length::Percent(100.0));
+        view! {
+            box {
+                style: host.clone(),
+                TextArea {
+                    value: state("hi".to_string()),
+                    rows: 1,
+                    max_rows: 4,
+                    footer: view! { FactLine { facts: vec![Fact::new("Build").tone(LabelTone::Accent)] } },
+                },
+                text("below"),
+            }
+        }
+    })
+}
+
+#[test]
+fn a_footer_sits_inside_the_fill_after_a_blank_row() {
+    let mut h = with_footer(FocusMark::Ring);
+    assert_eq!(h.row(0).trim_end(), " hi");
+    assert_eq!(h.row(1).trim(), "");
+    assert_eq!(h.row(2).trim_end(), " Build");
+    assert_eq!(h.row(3).trim(), "below");
+    let fill = Some(shown(&Theme::dark(), "--input"));
+    for y in 0..3 {
+        for x in 0..12 {
+            assert_eq!(h.cell(x, y).unwrap().bg, fill, "({x}, {y})");
+        }
+    }
+}
+
+#[test]
+fn a_focused_flat_area_draws_the_bar_down_its_footer_too() {
+    let mut h = with_footer(FocusMark::Bar);
+    let input = input(&mut h);
+    h.focus(input);
+    let ring = Some(shown(&Theme::dark(), "--ring"));
+    for y in 0..3 {
+        let cell = h.cell(0, y).unwrap();
+        assert_eq!(cell.text, "\u{258E}", "row {y}");
+        assert_eq!(cell.fg, ring, "row {y}");
+    }
+    assert_eq!(h.row(2).trim_end(), "\u{258E} Build");
 }
