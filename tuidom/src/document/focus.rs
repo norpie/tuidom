@@ -6,7 +6,7 @@ use crate::inner::PseudoStyles;
 use crate::lock;
 use crate::node::LayoutRect;
 use crate::paint_order::paint_order;
-use crate::style::{Display, Style};
+use crate::style::{Display, Overflow, Style};
 
 impl Document {
     /// Set whether a node can receive focus.
@@ -495,34 +495,93 @@ impl Document {
         }
     }
 
+    /// The nearest focusable node from `current` in `direction`, among the nodes painted and
+    /// those only scrolled out of a scroll container, which focusing it scrolls back into view.
     fn spatial_focus_target(&self, current: NodeId, direction: Direction) -> Option<NodeId> {
         let focusable = lock::mutex(&self.inner.focusable_nodes).clone();
         let entries = paint_order(self);
-        let current_layout = entries
+        let painted: NodeSet = entries.iter().map(|entry| entry.id).collect();
+        let scrolled_out = focusable
             .iter()
-            .find(|entry| entry.id == current)
-            .map(|entry| entry.layout)?;
-
-        entries
+            .filter(|node| !painted.contains(node))
+            .filter_map(|&node| Some((node, self.scrolled_out_rect(node, &painted)?)));
+        // Painted nodes rank by paint order; one scrolled out ranks below them all.
+        let candidates: Vec<(NodeId, LayoutRect, usize)> = entries
             .iter()
             .enumerate()
-            .filter(|(_, entry)| {
-                entry.id != current
-                    && focusable.contains(&entry.id)
-                    && entry.layout.width > 0
-                    && entry.layout.height > 0
-                    && !self.blocks_interaction(entry.id)
+            .map(|(rank, entry)| (entry.id, entry.layout, rank + 1))
+            .chain(scrolled_out.map(|(node, rect)| (node, rect, 0)))
+            .collect();
+        let current_layout = candidates
+            .iter()
+            .find(|(node, _, _)| *node == current)
+            .map(|(_, rect, _)| *rect)?;
+
+        candidates
+            .into_iter()
+            .filter(|(node, rect, _)| {
+                *node != current
+                    && focusable.contains(node)
+                    && rect.width > 0
+                    && rect.height > 0
+                    && !self.blocks_interaction(*node)
             })
-            .filter_map(|(paint_rank, entry)| {
-                let distance = directional_distance(current_layout, entry.layout, direction)?;
+            .filter_map(|(node, rect, paint_rank)| {
+                let distance = directional_distance(current_layout, rect, direction)?;
                 Some(FocusCandidate {
-                    node: entry.id,
+                    node,
                     distance,
                     paint_rank,
                 })
             })
             .min_by(|left, right| left.cmp_for_focus(right))
             .map(|candidate| candidate.node)
+    }
+
+    /// Where `node` sits on screen, by its layout and every ancestor's scroll offset, when it
+    /// is not painted only because a scroll container scrolled it out: its nearest painted
+    /// ancestor scrolls, and nothing between them hides it or clips without scrolling.
+    fn scrolled_out_rect(&self, node: NodeId, painted: &NodeSet) -> Option<LayoutRect> {
+        let rect = self.get_node(node)?.layout?.rect;
+        let (mut dx, mut dy) = (0i64, 0i64);
+        let mut below_painted = true;
+        let mut ancestor = self.get_parent(node);
+        while let Some(current) = ancestor {
+            ancestor = self.get_parent(current);
+            let offset = self.scroll_offset(current);
+            dx += i64::from(offset.x);
+            dy += i64::from(offset.y);
+            if !below_painted {
+                continue;
+            }
+            let resolved = self.resolved_style(current).ok()?;
+            if resolved.display == Display::None || resolved.opacity <= 0.0 {
+                return None;
+            }
+            let scrolls =
+                resolved.overflow_x == Overflow::Scroll || resolved.overflow_y == Overflow::Scroll;
+            if painted.contains(&current) {
+                if !scrolls {
+                    return None;
+                }
+                below_painted = false;
+            } else if !scrolls
+                && (resolved.overflow_x == Overflow::Clip || resolved.overflow_y == Overflow::Clip)
+            {
+                return None;
+            }
+        }
+        if below_painted {
+            return None;
+        }
+        let shift = |position: i32, by: i64| {
+            (i64::from(position) - by).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+        };
+        Some(LayoutRect {
+            x: shift(rect.x, dx),
+            y: shift(rect.y, dy),
+            ..rect
+        })
     }
 }
 

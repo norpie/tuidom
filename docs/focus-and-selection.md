@@ -56,6 +56,13 @@ takes focus from the pointer, the arrows and code, and Tab from it moves on from
 Composite controls use this so the whole control is one stop while each item inside is
 hoverable: only the item that should receive Tab is a stop.
 
+Spatial navigation also reaches a focusable node scrolled out of a scroll container, at the
+place its offset puts it, and scrolling it into view is part of focusing it, so arrowing
+through a long form walks off the bottom of its scroll area. Nearness decides as it does
+between visible nodes: the next row just out of view beats a visible node farther below the
+container. A node cut off by an `Overflow::Clip` box, which no scroll will bring back, is not a
+candidate.
+
 Spatial navigation does not wrap. If there is nothing in that direction, nothing happens;
 downstream can implement wrapping in a key handler if it wants it.
 

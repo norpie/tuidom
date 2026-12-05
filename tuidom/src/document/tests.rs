@@ -5778,6 +5778,64 @@ fn tab_and_shift_tab_scroll_the_node_they_focus_into_view() {
 }
 
 #[test]
+fn spatial_navigation_reaches_a_node_scrolled_out_and_scrolls_it_into_view() {
+    let doc = Document::new().unwrap();
+    let container = scroll_column(&doc, doc.root(), 4);
+    let rows = focusable_rows(&doc, container, 12);
+    doc.compute_layout(10, 10).unwrap();
+    doc.focus(rows[0]).unwrap();
+
+    for _ in 0..11 {
+        doc.dispatch_key_press(KeyEvent::new(KeyCode::Down));
+    }
+    assert_eq!(doc.focused(), Some(rows[11]));
+    assert_eq!(doc.scroll_offset(container).y, 8);
+
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Up));
+    assert_eq!(doc.focused(), Some(rows[10]));
+    assert_eq!(doc.scroll_offset(container).y, 8);
+}
+
+#[test]
+fn a_nearer_scrolled_out_node_wins_over_a_farther_painted_one() {
+    let doc = Document::new().unwrap();
+    let container = scroll_column(&doc, doc.root(), 4);
+    let rows = focusable_rows(&doc, container, 12);
+    let below = focusable_rows(&doc, doc.root(), 1)[0];
+    let mut style = Style::new();
+    style.width(Length::Cells(2));
+    style.height(Length::Cells(1));
+    style.position(Position::Absolute { x: 0, y: 5 });
+    doc.set_style(below, &style).unwrap();
+    doc.compute_layout(10, 10).unwrap();
+    doc.focus(rows[3]).unwrap();
+
+    // Row 4 is right below but scrolled out; the node below the container is shown but farther.
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Down));
+    assert_eq!(doc.focused(), Some(rows[4]));
+    assert_ne!(doc.focused(), Some(below));
+}
+
+#[test]
+fn spatial_navigation_skips_a_node_cut_off_by_a_clip() {
+    let doc = Document::new().unwrap();
+    let clip = doc.create_box().unwrap();
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_y(Overflow::Clip);
+    style.width(Length::Cells(10));
+    style.height(Length::Cells(4));
+    doc.set_style(clip, &style).unwrap();
+    doc.append_child(doc.root(), clip).unwrap();
+    let rows = focusable_rows(&doc, clip, 8);
+    doc.compute_layout(10, 10).unwrap();
+    doc.focus(rows[3]).unwrap();
+
+    doc.dispatch_key_press(KeyEvent::new(KeyCode::Down));
+    assert_eq!(doc.focused(), Some(rows[3]));
+}
+
+#[test]
 fn focusing_from_code_leaves_the_scroll_alone() {
     let doc = Document::new().unwrap();
     let container = scroll_column(&doc, doc.root(), 4);

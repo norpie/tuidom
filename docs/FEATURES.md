@@ -160,6 +160,7 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] Relayout re-clamps stored offsets when content shrinks
   - [x] `scroll_into_view` scrolls every container around a node the least that shows it; Tab,
         Shift-Tab and spatial navigation call it on the node they focus
+  - [x] Spatial navigation reaches focusable nodes scrolled out of a scroll container
   - [x] A `scroll_to` clamped short is asked for again by the next frame's layout, so it reaches
         content added since the last one
   - [x] `scroll_follow_end` keeps a container scrolled to the bottom at the bottom as its
