@@ -44,4 +44,36 @@ Never run the TUI or the examples; the user looks by eye.
 
 ## Steps
 
+What exists (checked 12-05): `KeyHint` and `KeyHelp` draw keys in bold `--primary`; `StatusBar` points
+`--foreground` at `--muted-foreground` for its subtree; the command palette already draws `MenuItem::hint`
+right-aligned in `--muted-foreground` (bright `--accent-foreground` on the highlighted row), a `--border` line
+under its input, and has no groups or `esc` hint. Breadcrumbs draw ` › ` in `--muted-foreground`.
+
+1. **Key hints.** `status_bar/mod.rs`, `key_help/mod.rs`, `breadcrumbs/mod.rs`, their `tests.rs`.
+   `KeyHint`: key bold `--foreground`, label `--muted-foreground`. `StatusBar` drops its `--foreground` remap
+   (lead asked; default taken meanwhile), fill unchanged. `KeyHelp`: keys bold `--foreground`, descriptions
+   muted as now. Breadcrumb separators `--faint-foreground`. Doc comments updated. Check: tests reading the
+   rendered fg of a hint's key and label cells against `shown(theme, ..)`, in the bar and in key help; plain
+   text in the bar bright; a breadcrumb separator faint. Components tests pass.
+2. **Headings in popup lists.** `menu/mod.rs` (`MenuItem.heading`, builder `.heading(..)`, `rows`),
+   `popup_list/mod.rs` (`PopupRow.heading`; `ListBody` draws a blank line then the heading in bold
+   `--popover-foreground` above the row, the blank line left out for the first line; `line_count`/`line_of`
+   count them), `filtered_list/mod.rs` (headings shown only while the query is empty, as separators),
+   `suggestions/tests.rs` literal if it breaks, tests in `popup_list/tests.rs` or `menu/tests.rs`. A heading
+   is not an entry and shifts no index. Check: a menu with two headed groups renders heading rows at the
+   rows' text column, bold, with a blank row between groups; scrolling with `max_rows` keeps the highlighted
+   row in view when headings take lines; filtering hides headings.
+3. **Palette search row and groups.** `filtered_list/mod.rs` (a `hint: String` prop drawn right-aligned in
+   `--muted-foreground` on the input row; unframed lists put a blank row under the input in place of the
+   line), `popup_list/mod.rs` (`detail_text`: a muted detail stays muted on the highlighted row under
+   `RowHighlight::Bar`), `command_palette/mod.rs` (passes `hint: "esc"`; doc: groups via `MenuItem::heading`),
+   `command_palette/tests.rs`. Check: from rendered cells, in a palette with grouped commands: `esc` muted and
+   ending in the same column as the shortcuts; that column is the panel's right edge minus its padding and the
+   row padding; heading bold foreground above its items; blank rows between groups and under the input; the
+   highlighted row's shortcut muted. Existing palette tests updated for the blank row.
+4. **Docs.** `docs/components.md` (key hints, status bar text level, headings, palette), `docs/GLOSSARY.md`
+   (only if a new term appears), `docs/FEATURES.md`. Check: lint and the workspace tests.
+
+Built by a `coder` (steps 1 to 3 write code; three steps go to a coder). Step 4 is mine.
+
 ## Findings
