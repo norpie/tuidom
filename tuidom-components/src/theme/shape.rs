@@ -23,9 +23,9 @@ impl Default for Shape {
     fn default() -> Self {
         Self {
             border: BorderCharset::rounded(),
-            button: Surface::HalfBlock,
+            button: Surface::Flat,
             field: Surface::Flat,
-            container: Surface::HalfBlock,
+            container: Surface::Flat,
             density: Density::Comfortable,
             focus: FocusMark::Ring,
         }

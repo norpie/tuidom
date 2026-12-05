@@ -64,9 +64,9 @@ fn button_background(h: &mut Harness, label: &str) -> Option<ResolvedColor> {
 #[test]
 fn it_draws_the_title_message_and_both_buttons() {
     let mut h = harness(state(true), "This cannot be undone.", false, state(vec![]));
-    assert_eq!(h.row(4).trim_end(), "                        Delete task");
+    assert_eq!(h.row(5).trim_end(), "                        Delete task");
     assert_eq!(
-        h.row(6).trim_end(),
+        h.row(7).trim_end(),
         "                        This cannot be undone."
     );
     assert_eq!(
@@ -137,14 +137,18 @@ fn destructive_draws_the_confirm_button_in_destructive() {
 #[test]
 fn a_long_message_wraps_within_fifty_cells() {
     let mut h = harness(state(true), LONG, false, state(vec![]));
-    assert_eq!(h.row(2).trim().chars().count(), 50);
+    let card = h.cell(12, 4).unwrap().bg;
+    let width = (0..70)
+        .filter(|&x| h.cell(x, 4).unwrap().bg == card)
+        .count();
+    assert_eq!(width, 50);
     assert_eq!(
-        h.row(5).trim_end(),
+        h.row(6).trim_end(),
         "            Deleting this task also removes its comments,"
     );
     assert_eq!(
-        h.row(6).trim_end(),
+        h.row(7).trim_end(),
         "            its attachments and its history from every"
     );
-    assert_eq!(h.row(7).trim_end(), "            project it belongs to.");
+    assert_eq!(h.row(8).trim_end(), "            project it belongs to.");
 }

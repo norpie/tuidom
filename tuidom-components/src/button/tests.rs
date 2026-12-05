@@ -61,7 +61,7 @@ fn a_bordered_button_frames_its_label() {
 #[test]
 fn a_stretched_button_centers_its_label() {
     let mut h = Harness::new(20, 5, || {
-        install_theme(Theme::dark());
+        install_theme(shaped(Surface::HalfBlock, FocusMark::Ring));
         view! { box { Button { label: "ok".to_string() } } }
     });
     assert_eq!(h.row(2).trim_end(), "  ok");
@@ -101,7 +101,7 @@ fn compact_density_pads_one_cell() {
         ..Theme::dark()
     };
     let mut h = harness(theme, || view! { Button { label: "ok".to_string() } });
-    assert_eq!(h.row(1).trim_end(), " ok");
+    assert_eq!(h.row(0).trim_end(), " ok");
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn an_outline_button_is_framed_in_the_input_color() {
 
 #[test]
 fn a_half_block_outline_draws_its_sides_as_whole_cells() {
-    let mut h = harness(Theme::dark(), || {
+    let mut h = harness(shaped(Surface::HalfBlock, FocusMark::Ring), || {
         view! { Button { label: "ok".to_string(), variant: ButtonVariant::Outline } }
     });
     assert_eq!(h.row(0).trim_end(), "▄▄▄▄▄▄");
@@ -179,7 +179,8 @@ fn a_half_block_outline_draws_its_sides_as_whole_cells() {
 #[test]
 fn unfilled_buttons_fill_with_the_accent_while_focused() {
     for variant in [ButtonVariant::Outline, ButtonVariant::Ghost] {
-        let mut h = harness(Theme::dark(), move || {
+        let theme = shaped(Surface::HalfBlock, FocusMark::Ring);
+        let mut h = harness(theme, move || {
             view! { Button { label: "ok".to_string(), variant: variant } }
         });
         let (button, label) = nodes(&mut h);
@@ -266,7 +267,7 @@ fn a_ring_shifts_a_half_block_buttons_fill_toward_the_foreground_edges_and_all()
     ];
     for (variant, fill) in cases {
         let mut h = Harness::new(20, 6, move || {
-            install_theme(Theme::dark());
+            install_theme(shaped(Surface::HalfBlock, FocusMark::Ring));
             let mut host = Style::new();
             host.align_items(AlignItems::FlexStart);
             let mut shifted = Style::new();
@@ -359,7 +360,7 @@ fn the_style_props_merge_over_its_own() {
         view! { Button { label: "ok".to_string(), style: wide.clone(), focus_style: red.clone() } }
     });
     let (button, _) = nodes(&mut h);
-    assert_eq!(h.row(1).trim_end(), "     ok");
+    assert_eq!(h.row(0).trim_end(), "     ok");
     h.focus(button);
     assert_eq!(resolved(&h, button).background, Some(ResolvedColor::red()));
 }

@@ -107,3 +107,27 @@ tests measure the same ratios from rendered cells (`theme/tests.rs`, `shown_cont
 - No component test asserted an old color by literal: all go through palette fields, so they passed as is.
 - Open, outside this brief's files: a destructive button draws `--foreground` on `--destructive`
   (`button/mod.rs`), 2.5:1 in dark (about the same under shadcn). The base color there would give 5.6.
+
+### Step 2: flat default shape, backdrop
+
+- `Shape::default()`: buttons, fields and containers all `Surface::Flat`; rounded charset (dividers),
+  comfortable density and the ring mark unchanged.
+- 12 tests failed on the switch, all from geometry, none from colors. Tests about half-block behavior now
+  set `Surface::HalfBlock` themselves (five button tests, the menu's list over the button's bottom edge);
+  tests about the component in general assert the flat result (compact button, button style props,
+  confirm dialog rows and its 50-cell width read from the card fill, modal centering read from the card
+  fill against the backdrop, modal and key help taller than the screen). New test: a flat button's menu
+  list opens directly below it. Workspace: 1758 passed, 0 failed, 14 ignored.
+- Backdrop, measured in `the_backdrop_dims_the_text_behind_it` (print removed afterwards): body text
+  #dedede on #0f0f0f becomes #626262 on #0f0f0f under the modal, 14.2:1 down to 3.2:1, the faint level.
+  Dataverse's 0.5 lightness scale gives about #555555 for the same text. 0.6 stays.
+- Seen in the flat layouts (outside this brief's files, for stages 2 to 5):
+  - A flat container has horizontal padding only (`panel/mod.rs`, `Surface::Flat`), so a panel's or
+    modal's title sits on the fill's top row and its last line on the bottom row; the half-block edges used
+    to give a half cell above and below. Dataverse pads panels `(1, 2)`. Comfortable density likely wants a
+    row of vertical padding on flat containers.
+  - A modal's card (#191820) over the dimmed screen (#0f0f0f) is a 1.09:1 step, so its edge reads mostly
+    from the dimmed content around it. `--popover` (1.23:1 over the base) would stand out more.
+  - A focused flat button reverses (`button/mod.rs`, `mark`): a ghost or outline button becomes a
+    `--accent-foreground` (#dedede) block, and a primary one turns to purple text on the near-black base.
+    A focused flat field tints `--input` 30% toward `--ring`. Both are what stage 2's bar replaces.

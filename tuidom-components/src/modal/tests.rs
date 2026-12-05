@@ -68,11 +68,14 @@ fn a_closed_modal_draws_nothing() {
 fn an_open_modal_centers_its_panel_over_a_dimmed_screen() {
     let mut h = harness(state(true), true, state(0));
     let backdrop = backdrop(&mut h).unwrap();
-    assert_eq!(h.row(1).trim_end(), "      ▄▄▄▄▄▄▄▄▄▄▄▄▄");
-    assert_eq!(h.row(2).trim_end(), "        Confirm");
-    assert_eq!(h.row(3).trim_end(), "        Sure?");
+    assert_eq!(h.row(3).trim_end(), "        Confirm");
+    assert_eq!(h.row(4).trim_end(), "        Sure?");
     assert_eq!(h.row(5).trim_end(), "          Close");
-    assert_eq!(h.row(7).trim_end(), "      ▀▀▀▀▀▀▀▀▀▀▀▀▀");
+    let card = h.cell(6, 3).unwrap().bg;
+    assert_eq!(h.cell(18, 5).unwrap().bg, card);
+    for (x, y) in [(5, 3), (19, 3), (6, 2), (6, 6)] {
+        assert_ne!(h.cell(x, y).unwrap().bg, card, "({x}, {y})");
+    }
     assert_ne!(
         h.document().resolved_style(backdrop).unwrap().background,
         None
@@ -232,9 +235,8 @@ fn a_modal_taller_than_the_screen_stays_on_it_with_its_content_scrolling() {
             }
         }
     });
-    assert!(h.row(0).contains('▄'));
-    assert!(h.row(7).contains('▀'));
-    assert!(h.find_text("line 0").is_some());
+    assert_eq!(h.find_text("line 0").map(|(_, y)| y), Some(0));
+    assert_eq!(h.find_text("line 7").map(|(_, y)| y), Some(7));
     assert!(h.find_text("line 19").is_none());
 }
 

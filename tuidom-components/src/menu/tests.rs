@@ -6,7 +6,7 @@ use tuidom_ui::{Signal, state, view};
 
 use super::*;
 use crate::test_support::literal;
-use crate::theme::{Palette, Theme, install_theme};
+use crate::theme::{Palette, Shape, Theme, install_theme};
 
 fn items() -> Vec<MenuItem> {
     vec![
@@ -19,8 +19,12 @@ fn items() -> Vec<MenuItem> {
 
 /// A file menu with a clickable label beside it, recording each pick.
 fn harness(picks: Signal<Vec<usize>>, clicks: Signal<u32>) -> Harness {
+    themed(Theme::dark(), picks, clicks)
+}
+
+fn themed(theme: Theme, picks: Signal<Vec<usize>>, clicks: Signal<u32>) -> Harness {
     Harness::new(24, 12, move || {
-        install_theme(Theme::dark());
+        install_theme(theme.clone());
         let mut host = Style::new();
         host.align_items(AlignItems::FlexStart);
         view! {
@@ -79,7 +83,14 @@ fn open(h: &mut Harness) {
 
 #[test]
 fn the_list_opens_over_the_buttons_bottom_edge_with_hints_and_separators() {
-    let mut h = harness(state(Vec::new()), state(0));
+    let theme = Theme {
+        shape: Shape {
+            button: Surface::HalfBlock,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    };
+    let mut h = themed(theme, state(Vec::new()), state(0));
     // As wide as the list, with the label centered.
     assert_eq!(h.row(1).trim_end(), "   File ▾");
     open(&mut h);
@@ -98,6 +109,18 @@ fn the_list_opens_over_the_buttons_bottom_edge_with_hints_and_separators() {
     ] {
         assert_eq!(h.row(y).trim_end(), expected, "row {y}");
     }
+}
+
+#[test]
+fn a_flat_buttons_list_opens_below_it() {
+    let mut h = harness(state(Vec::new()), state(0));
+    assert_eq!(h.row(0).trim_end(), "   File ▾  beside");
+    open(&mut h);
+    let list = list(&mut h).unwrap();
+    let button = trigger(&mut h);
+    let button = h.document().screen_rect(button).unwrap();
+    let list = h.document().screen_rect(list).unwrap();
+    assert_eq!(list.y, button.y + i32::from(button.height));
 }
 
 #[test]
