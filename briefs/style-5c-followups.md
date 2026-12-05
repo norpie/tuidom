@@ -27,6 +27,18 @@ At the end:
    empty-state hint wording, sidebar heading alignment, sidebar side, how a prompt sends, rows of groups on
    narrow screens, and any other item the two briefs list. Use what the examples chose unless it conflicts
    with the rest of the guide; record any change of mind.
+5. **The prompt's edge, from opencode (user, 21:59, through the lead).** Measured from the screenshots
+   (21 px rows): the prompt's fill has a full blank row on top, then the text row, a blank row, the status
+   row, then a bottom row that is fill on its top half and base below (`▀` in the fill color over the base).
+   The bar runs the full height including that half row, so its last cell is a top-half line (`╹` under
+   `┃`). opencode's bar is a centered `┃` (2 px of a 9 px cell) in its own column on the base, the fill
+   starting in the next column and the text two columns into the fill; ours is `▎` drawn on the fill. The
+   user's message in the transcript has the same bar and full rows top and bottom (no half row). Make the
+   prompt (a `TextArea` under `FocusMark::Bar`, as the prompt uses it) match: a half-block bottom edge
+   through the engine's half-block edge if it composes with the left border, the bar ending in `╹`. Decide,
+   with a test, whether `accent_bar()` moves to `┃` on a base column for everything (rows included) or only
+   for boxes, and record why. If half-block edges and the left-border bar don't compose in the engine,
+   message the lead before changing the engine.
 
 ## What a good answer looks like
 
@@ -88,3 +100,10 @@ Enter, `tuidom/src/document/input.rs:724`, and a listener's `prevent_default` sk
 Steps 1 to 4 write code, so they go to one `coder`, resumed per step; step 5 is prose and stays with me.
 
 ## Findings
+
+- 21:58 Steps written (b637a41). Step 1 to a coder. Step 5's docs drafted in my worktree ahead of the code,
+  against the API in the Steps; committed once steps 1 to 4 land and the names are checked against them.
+- 22:05 Step 1 landed on my branch (c34623e): `TextInput` `on_submit`, `TextArea` `submit_on_enter` and
+  `on_submit`, `Modal` `on_submit` through a private `Form` component providing `FormSubmit`. Callback props
+  arrive as plain `Callback` (Clone, not Copy), so `Submit` and `FormSubmit` hold `Signal<Callback<()>>`.
+  `cargo test -p tuidom-components`: 478 lib, showcase 3, tracker 10, 0 failed. Reviewed the diff.
