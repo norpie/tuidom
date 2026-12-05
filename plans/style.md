@@ -44,7 +44,8 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
 12. **Taffy 0.16.1 (user, 12-05).** The padding fault is taffy 0.11's (fixed upstream in 0.13.0); tuidom moves
     to 0.16.1 rather than 0.13.0, whose table header regression nobody explained.
 13. **Non-wrapping text keeps its natural width (user, 12-05)** when offered less room, and overflows as CSS
-    nowrap text does; wrapping text still wraps to the room offered.
+    nowrap text does; wrapping text still wraps to the room offered. Its height is never cut to the room
+    offered either: as tall as its lines, or its rows at the wrapped width (lead, from this decision, 12-05).
 
 ## Stages
 
