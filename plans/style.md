@@ -99,7 +99,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   Untested: headings in compact popups and in menus directly. Open for stage 4: a fill-less status bar default.
 - 2026-12-05 21:27 Stage 4 to a worker: `briefs/done/style-4-guide.md`. opencode's screenshots saved, untracked, in
   `.plans/style-refs/`.
-- 2026-12-05 21:43 Stage 4 landed (fbc01c9..cce7e84): `docs/look-and-feel.md` with seven layout sketches (not
+- 2026-12-05 21:32 Stage 4 landed (fbc01c9..cce7e84): `docs/look-and-feel.md` with seven layout sketches (not
   compiled: no doc tests); `StatusBar` fill-less by default (tracker's status test now counts `--success`
   cells, approved). Lint clean, 1781 passed, 0 failed, 14 ignored on `main`. Component gaps found for stage 5
   (public accent bar, a prompt `TextArea` with footer and growing rows, `LabelTone::Faint`, a status line
