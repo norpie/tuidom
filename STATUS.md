@@ -1,4 +1,4 @@
-# Status (2026-12-05 21:45)
+# Status (2026-12-05 21:52)
 
 <!-- Finished, Problems and Waiting on you are items in the review queue (RULES.md). Without the queue, add
 those three sections back: Finished and Problems above In progress, Waiting on you after Next. -->
@@ -6,11 +6,10 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 ## In progress
 
 - worker: `style` 5b, showcase remade (`briefs/style-5b-showcase.md`), since 21:45.
-- worker: `style` 5b, tracker remade (`briefs/style-5b-tracker.md`), since 21:45.
 
 ## Next
 
-- `style` closes once 5b lands and the user has looked.
+- `style` 5c, follow-ups from the examples (form submit, facts in parts, guide corrections), after the showcase lands.
 
 ## Milestones
 
