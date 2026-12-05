@@ -49,4 +49,76 @@ or the examples; the user looks by eye.
 
 ## Steps
 
+Design (decided here, from the brief and stage 1's notes; no engine change):
+- **The bar is a left-only border.** `BorderCharset`'s fields are public, so `theme/shape.rs` gets a
+  `pub(crate) const BAR: BorderCharset` whose `left` is `▎` (U+258E, a quarter block flush with the cell's left
+  edge, so the rest of the cell is the gap before the text); the other seven chars can be `▎` too, only `left`
+  is drawn with `Sides::new(false, false, false, true)`. A left-only border runs its `left` char the full height
+  (`tuidom/src/render/grid.rs` `write_border_cell`), over the node's fill.
+- **The column is always reserved.** Marked: that border plus the usual left padding. Unmarked: no border and
+  one more cell of left padding. Same content box either way, so nothing moves. One helper in `theme/shape.rs`,
+  `pub(crate) fn bar_edge(style: &mut Style, left_padding: u16, color: Option<Color>)`: `Some(color)` sets the
+  border, its color and `padding_left = left_padding`; `None` sets `padding_left = left_padding + 1`. Callers
+  set the other three paddings themselves (after or before, so the helper must only touch the left one; if
+  `Style` has no per-side padding setter, the helper takes the full `EdgeInsets` and adds to `.left`).
+- **`FocusMark::Bar`** (new variant): a focused field or button draws the bar in `--ring`. Only flat fields and
+  flat buttons have it; on a `Bordered` or `HalfBlock` surface, and in every other component with a focus mark
+  (checkbox/radio/switch via `choice.rs`, breadcrumbs, calendar, slider, menu_bar, markdown_view, tabs,
+  pagination, scrollable `bar_colors`, accordion, segmented_control), `Bar` acts as `Ring`.
+- **`Shape.row: RowHighlight`** (new field, new enum `RowHighlight { Fill, Bar }`, exported from `theme` and
+  `lib.rs`): how a collection's selected row is drawn. `Fill` is today's look. `Bar`: the bar in `--primary` plus
+  the fill, text staying `--foreground` (bright). For list/table/tree, focused: `--accent` fill, `--primary` bar;
+  unfocused: `--muted` fill, bar in `--muted-foreground`, text still `--foreground`. Popup rows (always the
+  focused surface): `--accent` fill, `--primary` bar, label `--accent-foreground` as today.
+- **`Shape::default()`**: `focus: FocusMark::Bar`, `row: RowHighlight::Bar`. The enums' own `#[default]`s are the
+  plain looks: `FocusMark::Ring` (unchanged) and `RowHighlight::Fill`.
+- **Fields under `Bar`**, focused: fill stays plain `--input` (no ring tint), tinted toward `--destructive` when
+  invalid as today, bar `--ring`. Layout: bar column + the field's usual padding (opencode's bar, gap, text).
+- **Buttons under `Bar`** (flat): bar column + the usual padding on the left (button is one cell wider than
+  under `Ring`). Focused colors as today without the reverse: ghost/outline take `--accent` fill as now; a filled
+  button keeps its fill. The bar is `--ring`, except on a filled variant (primary, secondary, destructive) where
+  it takes the label's color, since `--ring` is `--primary`'s purple and would vanish on a primary button; the
+  label color is chosen for contrast on that fill.
+
+1. **Shape, fields, buttons.** Files: `tuidom-components/src/theme/{shape.rs,mod.rs,tests.rs}`, `lib.rs`,
+   `field.rs`, `button/{mod.rs,tests.rs}`, the field components' `tests.rs` (text_input, text_area,
+   number_input, select, combobox, date_picker), and the other components named under `FocusMark::Bar` above
+   (only to add `Bar` to their `Ring` arms, plus their tests if any fail on the new default). Add `BAR`,
+   `bar_edge`, `FocusMark::Bar`, `RowHighlight` and `Shape.row` (row not yet used by components), new defaults.
+   Tests that are about the ring/reverse look set `focus: FocusMark::Ring` themselves (as stage 1 did with
+   `Surface::HalfBlock`). New tests, reading rendered cells: a focused flat text input shows `▎` in `--ring`'s
+   color down its left column then one padding cell, then the text (comfortable); unfocused, the bar cell is blank in the fill color and the text is at the same x; a text area
+   gets the bar the full height of its rows; a focused primary button's bar is in `--primary-foreground`, a
+   focused ghost button's in `--ring` on `--accent`. Check: lint and `nix develop -c cargo test -p
+   tuidom-components` pass.
+2. **Collection rows.** Files: `list/{mod.rs,tests.rs}`, `table/{mod.rs,tests.rs}`, `tree/{mod.rs,tests.rs}`,
+   `popup_list/{mod.rs,tests.rs}`, `filtered_list/`, `command_palette/`, `suggestions/`, `menu/`,
+   `context_menu/`, `menu_bar/`, `select/`, `combobox/` tests as needed. `list::row_style` and
+   `popup_list::row_style` take the shape (or its `row`) and, under `RowHighlight::Bar`, reserve the bar column
+   with `bar_edge`. Popup rows: left padding `row_padding` stays the bar's column when it is at least 1 (the
+   bar sits in the left padding column; text does not move from where `Fill` draws it); at compact density
+   (padding 0) the column is added, and `frame_width`/`list_width` count it so a select's trigger still matches.
+   The `empty` row and filtered_list's row use the same unhighlighted style so they line up. Table: the header
+   row gets the same one-cell lead under `Bar` so headings stay over their columns. Tree: the bar goes before
+   the indent. New tests: in a list, the selected row's first cell is `▎` in `--primary` on `--accent`, the row's
+   other cells on `--accent`; moving the selection moves the bar and leaves every row's text at the same x;
+   unfocused list shows the bar in `--muted-foreground` on `--muted`; the command palette's selected row has
+   the bar in its left padding column and text at the same x as unselected rows; a table's heading x equals its
+   cell's x. Check: lint and the components' tests pass.
+3. **Stage 1 leftovers.** Files: `panel/{mod.rs,tests.rs}`, `modal/{mod.rs,tests.rs}`, `drawer/` and
+   `confirm_dialog/` tests if they change, `button/{mod.rs,tests.rs}`. Flat containers at comfortable density
+   get one row of vertical padding (`EdgeInsets::symmetric(2, 1)`; compact stays `(1, 0)`). The modal's card
+   is `--popover` with `--popover-foreground` for plain text (merged in `modal/mod.rs` over the panel; the drawer
+   too if it shares `overlay`, say which in Findings). The destructive button's label is `--primary-foreground`
+   (5.6:1 on `--destructive` in dark; #fafafa on #d4212d in light). Tests: panel content starts a row below
+   the fill's top at comfortable; modal card cell bg equals `--popover`; destructive label fg is
+   `--primary-foreground`. Check: lint and the whole workspace's tests pass.
+4. **Docs** (mine, not the coder's). `docs/components.md` theme section (the bar, `FocusMark::Bar`,
+   `RowHighlight`, the new defaults, padded flat containers, modal on `--popover`), list/table/popup prose that
+   names the selected-row fill, `docs/GLOSSARY.md` (FocusMark gets `Bar`; new **RowHighlight**; Shape),
+   `docs/FEATURES.md:662` (native palettes) and the shape line. Doc comments in code changed in steps 1 to 3
+   are the coder's. Check: read through; no code, so no lint.
+
+Who builds: steps 1 to 3 write code, so a `coder` builds them one at a time; I review each diff and run step 4.
+
 ## Findings
