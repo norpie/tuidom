@@ -7,8 +7,8 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, text, view};
 
 use super::*;
-use crate::test_support::literal;
-use crate::theme::{Palette, Theme, install_theme};
+use crate::test_support::{literal, shown};
+use crate::theme::{FocusMark, Palette, RowHighlight, Shape, Theme, install_theme};
 
 fn sized(height: u16) -> Style {
     let mut style = Style::new();
@@ -20,7 +20,7 @@ fn sized(height: u16) -> Style {
 /// A focusable box above a five-row list of `count` items, recording activations.
 fn harness(count: usize, selected: Signal<usize>, activated: Signal<Vec<usize>>) -> Harness {
     Harness::new(12, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         view! {
             box {
                 style: column(),
@@ -181,7 +181,7 @@ fn a_right_press_selects_and_focuses_without_activating() {
 fn taller_rows_page_by_how_many_fit() {
     let selected = state(0);
     let mut h = Harness::new(12, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         view! {
             box {
                 test_id: "host",
@@ -207,7 +207,7 @@ fn taller_rows_page_by_how_many_fit() {
 fn growing_in_a_bounded_column_stays_inside_it() {
     let selected = state(0);
     let mut h = Harness::new(12, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut host = column();
         host.width(Length::Percent(100.0));
         host.height(Length::Cells(4));
@@ -232,7 +232,7 @@ fn growing_in_a_bounded_column_stays_inside_it() {
 #[test]
 fn a_list_nothing_bounds_mounts_only_the_rows_on_screen() {
     let mut h = Harness::new(12, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut screen = column();
         screen.height(Length::Percent(100.0));
         let mut section = column();
@@ -284,7 +284,7 @@ fn marking(
     escapes: Signal<u32>,
 ) -> Harness {
     Harness::new(12, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         view! {
             box {
                 style: column(),
@@ -398,7 +398,7 @@ fn vim() -> ListKeys {
 /// prop.
 fn keyed(selected: Signal<usize>, provided: Option<ListKeys>, keys: Option<ListKeys>) -> Harness {
     Harness::new(12, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         if let Some(provided) = provided.clone() {
             tuidom_ui::provide_context(provided);
         }
@@ -466,7 +466,7 @@ fn a_keys_prop_wins_over_provided_keys() {
 /// A list of `count` rows under a box above it, the count read from the signal.
 fn growing(count: Signal<usize>, selected: Signal<usize>) -> Harness {
     Harness::new(12, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         view! {
             box {
                 style: column(),
@@ -512,4 +512,68 @@ fn rows_arriving_later_leave_a_scrolled_view_alone() {
     assert_eq!(text_at(&mut h, 1), "item 4");
     count.set(30);
     assert_eq!(text_at(&mut h, 1), "item 4");
+}
+
+/// The dark theme with the plain row fill and ring focus these tests were written against.
+fn filled() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
+}
+
+/// The list under the default shape, which marks the selected row with the bar.
+fn barred(selected: Signal<usize>) -> Harness {
+    Harness::new(12, 6, move || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                style: column(),
+                box { test_id: "above", focusable: true, text("above") },
+                List {
+                    count: 20,
+                    selected: selected,
+                    render: move |i| text(format!("item {i}")).into(),
+                    style: sized(5),
+                },
+            }
+        }
+    })
+}
+
+#[test]
+fn the_selected_row_draws_the_bar_and_the_fill_and_the_text_does_not_move() {
+    let theme = Theme::dark();
+    let selected = state(1);
+    let mut h = barred(selected);
+    focus_list(&mut h);
+    let (x, y) = h.find_text("item 1").unwrap();
+    assert_eq!(x, 1);
+    let bar = h.cell(0, y).unwrap();
+    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.fg, Some(shown(&theme, "--primary")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--accent")));
+    assert_eq!(h.cell(5, y).unwrap().bg, Some(shown(&theme, "--accent")));
+    assert_eq!(h.cell(0, y - 1).unwrap().text.trim(), "");
+
+    selected.set(3);
+    assert_eq!(h.find_text("item 1"), Some((1, y)));
+    assert_eq!(h.find_text("item 3"), Some((1, y + 2)));
+    assert_eq!(h.cell(0, y).unwrap().text.trim(), "");
+    assert_eq!(h.cell(0, y + 2).unwrap().text, "\u{258E}");
+}
+
+#[test]
+fn an_unfocused_list_draws_the_bar_muted_on_the_muted_fill() {
+    let theme = Theme::dark();
+    let mut h = barred(state(1));
+    let (_, y) = h.find_text("item 1").unwrap();
+    let bar = h.cell(0, y).unwrap();
+    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.fg, Some(shown(&theme, "--muted-foreground")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--muted")));
 }

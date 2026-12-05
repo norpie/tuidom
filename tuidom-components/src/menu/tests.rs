@@ -6,7 +6,7 @@ use tuidom_ui::{Signal, state, view};
 
 use super::*;
 use crate::test_support::literal;
-use crate::theme::{Palette, Shape, Theme, install_theme};
+use crate::theme::{FocusMark, Palette, RowHighlight, Shape, Theme, install_theme};
 
 fn items() -> Vec<MenuItem> {
     vec![
@@ -19,7 +19,7 @@ fn items() -> Vec<MenuItem> {
 
 /// A file menu with a clickable label beside it, recording each pick.
 fn harness(picks: Signal<Vec<usize>>, clicks: Signal<u32>) -> Harness {
-    themed(Theme::dark(), picks, clicks)
+    themed(filled(), picks, clicks)
 }
 
 fn themed(theme: Theme, picks: Signal<Vec<usize>>, clicks: Signal<u32>) -> Harness {
@@ -86,9 +86,11 @@ fn the_list_opens_over_the_buttons_bottom_edge_with_hints_and_separators() {
     let theme = Theme {
         shape: Shape {
             button: Surface::HalfBlock,
+            focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
             ..Shape::default()
         },
-        ..Theme::dark()
+        ..filled()
     };
     let mut h = themed(theme, state(Vec::new()), state(0));
     // As wide as the list, with the label centered.
@@ -152,7 +154,7 @@ fn the_highlight_skips_disabled_items_and_enter_reports_the_index() {
 fn the_highlight_starts_on_the_first_enabled_item() {
     let picks = state(Vec::new());
     let mut h = Harness::new(24, 12, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         view! {
             box {
                 test_id: "host",
@@ -217,7 +219,7 @@ fn hints_are_muted_off_the_highlight_and_disabled_items_are_muted() {
 #[test]
 fn a_disabled_menu_stays_closed() {
     let mut h = Harness::new(24, 12, || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         view! {
             box {
                 test_id: "host",
@@ -254,7 +256,7 @@ fn hovering_a_row_focuses_and_highlights_it_and_skips_a_disabled_one() {
 #[test]
 fn the_style_prop_merges_over_the_buttons_own() {
     let mut h = Harness::new(24, 12, || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut filled = Style::new();
         filled.background(Color::var("--destructive"));
         view! {
@@ -274,7 +276,7 @@ fn the_style_prop_merges_over_the_buttons_own() {
 #[test]
 fn the_list_is_at_least_as_wide_as_the_button() {
     let mut h = Harness::new(30, 12, || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut host = Style::new();
         host.align_items(AlignItems::FlexStart);
         let mut wide = Style::new();
@@ -297,7 +299,7 @@ fn the_list_is_at_least_as_wide_as_the_button() {
 #[test]
 fn a_width_narrower_than_the_list_leaves_the_button_as_wide_as_it() {
     let mut h = Harness::new(30, 12, || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut host = Style::new();
         host.align_items(AlignItems::FlexStart);
         let mut narrow = Style::new();
@@ -316,4 +318,16 @@ fn a_width_narrower_than_the_list_leaves_the_button_as_wide_as_it() {
     let list = list(&mut h).unwrap();
     assert_eq!(width, h.document().screen_rect(list).unwrap().width);
     assert!(width > 4);
+}
+
+/// The dark theme with the plain row fill and ring focus these tests were written against.
+fn filled() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
 }

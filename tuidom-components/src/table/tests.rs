@@ -7,7 +7,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::theme::{Theme, install_theme};
+use crate::theme::{FocusMark, RowHighlight, Shape, Theme, install_theme};
 
 fn columns() -> Vec<Column> {
     vec![Column::new("Name", 8), Column::new("Size", 4)]
@@ -21,7 +21,7 @@ fn harness(
     activated: Signal<Vec<usize>>,
 ) -> Harness {
     Harness::new(width, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(width));
         style.height(Length::Cells(6));
@@ -148,7 +148,7 @@ fn the_header_follows_the_rows_sideways_and_back() {
 #[test]
 fn growing_in_a_bounded_column_stays_inside_it() {
     let mut h = Harness::new(24, 10, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut host = Style::new();
         host.flex_direction(tuidom::style::FlexDirection::Column);
         host.width(Length::Percent(100.0));
@@ -176,7 +176,7 @@ fn growing_in_a_bounded_column_stays_inside_it() {
 /// each cell reading `row.column`. Key presses the table leaves alone reach `keys`.
 fn many(n: usize, keys: Signal<Vec<KeyCode>>) -> Harness {
     Harness::new(24, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(24));
         style.height(Length::Cells(6));
@@ -305,7 +305,7 @@ fn left_and_right_pass_on_when_the_rows_cannot_move() {
 /// A 50-row table `width` cells wide and six tall, its rows marked into `marked`.
 fn marking(width: u16, marked: Signal<HashSet<usize>>) -> Harness {
     Harness::new(width, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(width));
         style.height(Length::Cells(6));
@@ -386,7 +386,7 @@ fn sortable_columns() -> Vec<Column> {
 /// reach it.
 fn sorting(width: u16, sort: Signal<Option<Sort>>, keys: Signal<Vec<KeyCode>>) -> Harness {
     Harness::new(width, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(width));
         style.height(Length::Cells(6));
@@ -527,7 +527,7 @@ fn the_arrow_scrolls_sideways_in_line_with_the_rows() {
 /// A 50-row table 30 cells wide with its widths kept in `widths`.
 fn resizing(widths: Signal<Vec<u16>>, sort: Signal<Option<Sort>>) -> Harness {
     Harness::new(30, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(30));
         style.height(Length::Cells(6));
@@ -630,7 +630,7 @@ fn rebound_keys_scroll_sideways_and_sort() {
         ..ListKeys::default()
     };
     let mut h = Harness::new(24, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(24));
         style.height(Length::Cells(6));
@@ -674,7 +674,7 @@ fn rebound_keys_scroll_sideways_and_sort() {
 fn selecting_a_row_appended_in_the_same_batch_scrolls_to_it() {
     let (count, selected) = (state(20), state(0));
     let mut h = Harness::new(24, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(24));
         style.height(Length::Cells(6));
@@ -719,7 +719,7 @@ fn text_color_at(h: &mut Harness, needle: &str) -> tuidom::style::ResolvedColor 
 fn a_row_takes_its_tone_until_it_is_selected() {
     let selected = state(0);
     let mut h = Harness::new(24, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(24));
         style.height(Length::Cells(6));
@@ -759,4 +759,54 @@ fn a_row_takes_its_tone_until_it_is_selected() {
         literal(&dark.muted_foreground)
     );
     assert_eq!(text_color_at(&mut h, "r0c0"), literal(&dark.foreground));
+}
+
+/// The dark theme with the plain row fill and ring focus these tests were written against.
+fn filled() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
+}
+
+#[test]
+fn headings_stay_over_their_columns_under_the_bar() {
+    let theme = Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    };
+    let mut h = Harness::new(24, 6, move || {
+        install_theme(theme.clone());
+        let mut style = Style::new();
+        style.width(Length::Cells(24));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Table {
+                    columns: columns(),
+                    count: 50,
+                    cell: move |(row, column): (usize, usize)| match column {
+                        0 => format!("file_{row}"),
+                        _ => format!("{}", row * 10),
+                    },
+                    selected: state(0),
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    assert_eq!(
+        h.find_text("Name").unwrap().0,
+        h.find_text("file_1").unwrap().0
+    );
+    assert_eq!(h.find_text("Size").unwrap().0, h.find_text("30").unwrap().0);
+    assert_eq!(h.cell(0, 2).unwrap().text, "\u{258E}");
 }

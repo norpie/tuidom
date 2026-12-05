@@ -14,6 +14,7 @@ use crate::keys::{ListKeys, matches, resolve};
 use crate::label::LabelTone;
 use crate::list::{list_style, row_style};
 use crate::marking::{Marking, gutter, gutter_style};
+use crate::theme::use_shape;
 
 /// One node of a [`Tree`]: an `id` unique within the tree, the `label` shown, and its
 /// `children`.
@@ -101,6 +102,7 @@ pub fn Tree(
     let keys = resolve(keys);
     let focused = state(false);
     let marking = Marking::new(marked);
+    let shape = use_shape();
     let frame_ref = node_ref();
     let list = virtual_list_ref();
     let frame = derived(move || {
@@ -168,7 +170,7 @@ pub fn Tree(
                 let row = move || rows.get().get(i).cloned().unwrap_or_default();
                 view! {
                     box {
-                        style: row_style(selected.get() == Some(row().id), focused.get(), 1, row().tone),
+                        style: row_style(selected.get() == Some(row().id), focused.get(), 1, row().tone, shape.get().row),
                         on_click: move |ev| {
                             marking.clicked(current().unwrap_or(0), i, ev.modifiers, id_at);
                             select(i);

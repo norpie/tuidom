@@ -14,7 +14,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::theme::{Theme, install_theme};
+use crate::theme::{FocusMark, RowHighlight, Shape, Theme, install_theme};
 
 /// A folder of its own under the system's temporary folder, removed when dropped.
 struct Scratch(PathBuf);
@@ -59,7 +59,7 @@ fn fixture(root: &Path, mode: PickMode) -> Fixture {
     let picked = state(Vec::new());
     let root = root.to_path_buf();
     let mut h = Harness::new(30, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(30));
         style.height(Length::Cells(8));
@@ -258,7 +258,7 @@ fn remote() -> (Harness, Arc<AtomicBool>, Arc<AtomicBool>) {
         dropped: dropped.clone(),
     });
     let mut h = Harness::new(30, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(30));
         style.height(Length::Cells(8));
@@ -313,4 +313,16 @@ async fn unmounting_the_picker_drops_a_listing_still_waiting() {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
     assert!(dropped.load(Ordering::SeqCst));
+}
+
+/// The dark theme with the plain row fill and ring focus these tests were written against.
+fn filled() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
 }

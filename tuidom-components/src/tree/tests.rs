@@ -7,7 +7,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::theme::{Theme, install_theme};
+use crate::theme::{FocusMark, RowHighlight, Shape, Theme, install_theme};
 
 fn nodes() -> Vec<TreeNode> {
     vec![
@@ -37,7 +37,7 @@ fn keyed(keys: Option<ListKeys>) -> Fixture {
     let selected = state(Some("src".to_string()));
     let activated = state(Vec::new());
     let mut h = Harness::new(16, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(16));
         style.height(Length::Cells(6));
@@ -175,7 +175,7 @@ fn a_right_press_selects_without_toggling_or_activating() {
 #[test]
 fn growing_in_a_bounded_column_stays_inside_it() {
     let mut h = Harness::new(16, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut host = Style::new();
         host.flex_direction(tuidom::style::FlexDirection::Column);
         host.width(Length::Percent(100.0));
@@ -206,7 +206,7 @@ fn marking(at: &str, marked: Signal<HashSet<String>>) -> Fixture {
     let expanded = state(HashSet::from(["src".to_string()]));
     let selected = state(Some(at.to_string()));
     let mut h = Harness::new(16, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(16));
         style.height(Length::Cells(6));
@@ -301,7 +301,7 @@ fn lazy(load: bool) -> Lazy {
     let selected = state(Some("dir".to_string()));
     let expands = state(Vec::new());
     let mut h = Harness::new(20, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(20));
         style.height(Length::Cells(6));
@@ -386,7 +386,7 @@ fn rebound_keys_expand_and_collapse() {
 fn a_selection_the_app_writes_scrolls_into_view() {
     let selected = state(Some("n0".to_string()));
     let mut h = Harness::new(16, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(16));
         style.height(Length::Cells(6));
@@ -420,7 +420,7 @@ fn selecting_a_node_added_in_the_same_batch_scrolls_to_it() {
     };
     let (nodes, selected) = (state(flat(20)), state(Some("n0".to_string())));
     let mut h = Harness::new(16, 6, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(16));
         style.height(Length::Cells(6));
@@ -448,7 +448,7 @@ fn selecting_a_node_added_in_the_same_batch_scrolls_to_it() {
 fn a_node_takes_its_tone_until_it_is_selected() {
     let selected = state(Some("a".to_string()));
     let mut h = Harness::new(16, 4, move || {
-        install_theme(Theme::dark());
+        install_theme(filled());
         let mut style = Style::new();
         style.width(Length::Cells(16));
         style.height(Length::Cells(4));
@@ -479,4 +479,16 @@ fn a_node_takes_its_tone_until_it_is_selected() {
     selected.set(Some("b".to_string()));
     assert_eq!(color(&mut h, "waiting"), literal(&dark.muted_foreground));
     assert_eq!(color(&mut h, "plain"), literal(&dark.foreground));
+}
+
+/// The dark theme with the plain row fill and ring focus these tests were written against.
+fn filled() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
 }

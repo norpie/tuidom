@@ -17,7 +17,7 @@ use crate::label::LabelTone;
 use crate::list::{list_style, row_style};
 use crate::marking::{GUTTER, Marking, gutter, gutter_style};
 use crate::popup_list::padded;
-use crate::theme::{Shape, use_shape};
+use crate::theme::{RowHighlight, Shape, use_shape};
 
 /// One column of a [`Table`]: the `title` in its header, its `width` in cells, and whether the
 /// table can be sorted by it.
@@ -199,9 +199,11 @@ pub fn Table(
     let spans = derived(move || grid_widths(&laid_out.get(), marking.enabled()));
     let width = derived(move || {
         let handle = u16::from(widths.get().is_some());
+        let lead = u16::from(shape.get().row == RowHighlight::Bar);
         spans
             .with(|spans| total_width(spans))
             .saturating_add(handle)
+            .saturating_add(lead)
     });
     let frame = derived(move || {
         let mut frame = Style::new();
@@ -286,7 +288,7 @@ pub fn Table(
         .row(move |i, cells| {
             view! {
                 box {
-                    style: row_style(selected.get() == i, focused.get(), 1, tone_at(i)),
+                    style: row_style(selected.get() == i, focused.get(), 1, tone_at(i), shape.get().row),
                     on_click: move |ev| {
                         marking.clicked(selected.get(), i, ev.modifiers, Some);
                         select(i);
@@ -381,6 +383,9 @@ pub fn Table(
                         row.width(Length::Cells(width.get()));
                         row.flex_shrink(0.0);
                         row
+                    },
+                    if shape.get().row == RowHighlight::Bar {
+                        text(" ")
                     },
                     box { style: header_lead(grid.column_window()) },
                     each _, c in grid.column_window().map_or(0..0, |window| window.items) key = c {

@@ -4,7 +4,7 @@ mod tests;
 use std::collections::HashSet;
 
 use tuidom::event::MouseButton;
-use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
+use tuidom::style::{Color, EdgeInsets, FlexDirection, Length, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, effect, node_ref, on_mount, state, view,
     virtual_list, virtual_list_ref,
@@ -13,6 +13,7 @@ use tuidom_ui::{
 use crate::keys::{ListKeys, matches, resolve};
 use crate::label::LabelTone;
 use crate::marking::{Marking, gutter, gutter_style};
+use crate::theme::{RowHighlight, bar_edge, use_shape};
 
 /// A scrolling list of `count` rows, each built by `render` from its index, with one row
 /// selected: `selected` is that index, read and written.
@@ -54,6 +55,7 @@ pub fn List(
     let keys = resolve(keys);
     let focused = state(false);
     let marking = Marking::new(marked);
+    let shape = use_shape();
     let frame_ref = node_ref();
     let list = virtual_list_ref();
     let frame = derived(move || {
@@ -97,7 +99,7 @@ pub fn List(
                 });
                 view! {
                     box {
-                        style: row_style(selected.get() == i, focused.get(), row_height.get(), LabelTone::Default),
+                        style: row_style(selected.get() == i, focused.get(), row_height.get(), LabelTone::Default, shape.get().row),
                         on_click: move |ev| {
                             marking.clicked(selected.get(), i, ev.modifiers, Some);
                             select(i);
@@ -167,15 +169,34 @@ pub(crate) fn list_style() -> Style {
 
 /// A row `height` cells tall. Selected, it is filled and its plain text takes the fill's
 /// foreground; otherwise its plain text takes `tone`, so a status cannot make a selection
-/// unreadable.
-pub(crate) fn row_style(selected: bool, focused: bool, height: u16, tone: LabelTone) -> Style {
+/// unreadable. Under [`RowHighlight::Bar`] the row has a column at its start for the bar, drawn
+/// on the selected row only, and its text stays `--foreground`.
+pub(crate) fn row_style(
+    selected: bool,
+    focused: bool,
+    height: u16,
+    tone: LabelTone,
+    highlight: RowHighlight,
+) -> Style {
     let mut style = Style::new();
     style.height(Length::Cells(height.max(1)));
     style.flex_shrink(0.0);
     if !selected && tone != LabelTone::Default {
         style.color_var("--foreground", Color::var(tone.variable()));
     }
-    if selected {
+    if highlight == RowHighlight::Bar {
+        let bar = selected.then(|| {
+            Color::var(if focused {
+                "--primary"
+            } else {
+                "--muted-foreground"
+            })
+        });
+        bar_edge(&mut style, EdgeInsets::default(), bar);
+        if selected {
+            style.background(Color::var(if focused { "--accent" } else { "--muted" }));
+        }
+    } else if selected {
         let (fill, text) = if focused {
             ("--accent", "--accent-foreground")
         } else {

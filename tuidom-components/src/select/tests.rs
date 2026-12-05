@@ -7,7 +7,8 @@ use tuidom_ui::{Signal, state, view};
 use super::*;
 use crate::test_support::{field_of, literal};
 use crate::theme::{
-    FocusMark, Palette, Shape, Surface, Theme, ThemeScope, ThemeScopeProps, install_theme,
+    FocusMark, Palette, RowHighlight, Shape, Surface, Theme, ThemeScope, ThemeScopeProps,
+    install_theme,
 };
 
 fn sizes() -> Vec<String> {
@@ -85,6 +86,7 @@ fn a_bordered_select_frames_the_field_and_the_list() {
         shape: Shape {
             field: Surface::Bordered,
             focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
             ..Shape::default()
         },
         ..ringed()
@@ -343,6 +345,7 @@ fn ringed() -> Theme {
     Theme {
         shape: Shape {
             focus: FocusMark::Ring,
+            row: RowHighlight::Fill,
             ..Shape::default()
         },
         ..Theme::dark()

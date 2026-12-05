@@ -11,7 +11,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::popover::{Popover, PopoverDismiss, PopoverPlacement, PopoverProps};
 use crate::roving::focus_item;
-use crate::theme::{Density, Shape, Surface, use_shape};
+use crate::theme::{Density, RowHighlight, Shape, Surface, bar_edge, use_shape};
 
 /// One row of a [`PopupList`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -187,7 +187,7 @@ pub(crate) fn ListBody(
         let frame = if framed.get() {
             frame_width(&shape)
         } else {
-            2 * row_padding(&shape)
+            row_lead(&shape) + row_padding(&shape)
         };
         let around = usize::from(frame) + usize::from(overflows.get());
         let fill =
@@ -392,9 +392,19 @@ fn scroll_style(cap: Option<u16>) -> Style {
 }
 
 /// A row, padded like a field so a select's options line up with it.
+///
+/// Under [`RowHighlight::Bar`] the bar sits in the left padding column, or in a column added
+/// where there is no padding, so text stays where the fill look puts it.
 pub(crate) fn row_style(highlighted: bool, shape: &Shape) -> Style {
     let mut style = Style::new();
-    style.padding(EdgeInsets::symmetric(row_padding(shape), 0));
+    let padding = row_padding(shape);
+    if shape.row == RowHighlight::Bar {
+        let bar = highlighted.then(|| Color::var("--primary"));
+        let insets = EdgeInsets::new(0, padding, 0, padding.saturating_sub(1));
+        bar_edge(&mut style, insets, bar);
+    } else {
+        style.padding(EdgeInsets::symmetric(padding, 0));
+    }
     if highlighted {
         style.background(Color::var("--accent"));
     }
@@ -417,7 +427,15 @@ fn frame_width(shape: &Shape) -> u16 {
     } else {
         0
     };
-    2 * row_padding(shape) + border
+    row_lead(shape) + row_padding(shape) + border
+}
+
+/// The columns before a row's text: its left padding, which holds the bar when there is one.
+fn row_lead(shape: &Shape) -> u16 {
+    match shape.row {
+        RowHighlight::Bar => row_padding(shape).max(1),
+        RowHighlight::Fill => row_padding(shape),
+    }
 }
 
 fn row_padding(shape: &Shape) -> u16 {
