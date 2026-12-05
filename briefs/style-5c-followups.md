@@ -162,3 +162,15 @@ Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is 
   and half-block edges inside it; the frame-clear hoist is refused for a `PaddingBox` node with a border (its
   fill no longer covers the grid). `cargo test -p tuidom`: 931, 0 failed. Guide corrections committed
   (0d6969f) ahead of the bar steps.
+- 23:20 Step 6 landed (b9f60c3, docs 18fe937): a border side meeting a half-block edge draws the corner glyph.
+  Workspace 0 failed (tuidom 932).
+- 23:40 Step 7 landed (34041bb): `BAR` `┃` with `bottom_left: '╹'`; `bar_edge` always a left-only border under
+  `PaddingBox`, blank charset when unmarked (no padding cell any more); flat comfortable fields padded two
+  columns each side; a flat comfortable `TextArea` gets a bottom padding row drawn as a half-block edge, so its
+  bar ends in `╹`. Popup rows show `--popover` in the bar column; unmarked bar cells show the parent's
+  background. Moved tests: `▎`→`┃` in nine files, six bar-cell background asserts, one text input inset, nine
+  text area tests (half row, two-column inset). Workspace 0 failed.
+- 23:45 Open in step 7: opencode's full blank row on top. Fields had no vertical padding
+  (`EdgeInsets::symmetric` is horizontal, vertical), so the coder added `padding.top = 1` too, and the area
+  strip grew to top+bottom padding: rows 1, padding (1,1) gives a strip of 2 and a frame of 4; (3,1) and (1,3)
+  give 4 and 8; either alone gives 1 and 2. Being probed in a plain-box `tuidom` layout test, no engine change.
