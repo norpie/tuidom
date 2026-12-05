@@ -94,7 +94,7 @@ struct SegmentLook {
 
 impl SegmentLook {
     fn mark(&self) -> Option<FocusMark> {
-        self.focused.then_some(self.shape.focus)
+        self.focused.then_some(self.shape.focus.without_bar())
     }
 
     fn fill(&self) -> &'static str {

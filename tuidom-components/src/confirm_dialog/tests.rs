@@ -5,7 +5,7 @@ use tuidom_ui::{Signal, state, view};
 
 use super::*;
 use crate::test_support::literal;
-use crate::theme::{Palette, Theme, install_theme};
+use crate::theme::{FocusMark, Palette, Shape, Theme, install_theme};
 
 const LONG: &str = "Deleting this task also removes its comments, its attachments and its history \
                     from every project it belongs to.";
@@ -17,7 +17,7 @@ fn harness(
     results: Signal<Vec<bool>>,
 ) -> Harness {
     Harness::new(70, 14, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! {
             box {
                 style: Style::new(),
@@ -151,4 +151,15 @@ fn a_long_message_wraps_within_fifty_cells() {
         "            its attachments and its history from every"
     );
     assert_eq!(h.row(8).trim_end(), "            project it belongs to.");
+}
+
+/// The dark theme with the ring as its focus mark, which these tests were written against.
+fn ringed() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
 }

@@ -1,6 +1,10 @@
 use tuidom::NodeId;
-use tuidom::style::{Color, Position, ResolvedColor};
+use tuidom::headless::ScreenColor;
+use tuidom::style::{Color, Position, ResolvedColor, Style};
 use tuidom_ui::testing::Harness;
+use tuidom_ui::view;
+
+use crate::theme::{Theme, install_theme};
 
 /// The concrete color behind a palette entry, for comparing against resolved styles.
 pub(crate) fn literal(color: &Color) -> ResolvedColor {
@@ -33,4 +37,16 @@ pub(crate) fn field_of(h: &mut Harness, host: NodeId) -> NodeId {
         })
         .unwrap_or_else(|| panic!("no label marker in {column:?}"));
     children[marker + 1]
+}
+
+/// How `theme` shows its palette color `var` on screen, read off a cell filled with it.
+pub(crate) fn shown(theme: &Theme, var: &'static str) -> ScreenColor {
+    let theme = theme.clone();
+    let mut h = Harness::new(1, 1, move || {
+        install_theme(theme.clone());
+        let mut fill = Style::new();
+        fill.background(Color::var(var));
+        view! { box { style: fill.clone(), text(" ") } }
+    });
+    h.cell(0, 0).unwrap().bg.unwrap()
 }

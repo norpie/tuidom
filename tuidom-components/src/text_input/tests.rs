@@ -5,8 +5,8 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::test_support::{field_of, literal};
-use crate::theme::{Palette, Shape, Surface, Theme, install_theme};
+use crate::test_support::{field_of, literal, shown};
+use crate::theme::{FocusMark, Palette, Shape, Surface, Theme, install_theme};
 
 /// A full-width host that does not stretch the field vertically.
 fn harness(theme: Theme, field: impl Fn() -> View + Send + Sync + 'static) -> Harness {
@@ -23,9 +23,10 @@ fn surfaced(surface: Surface) -> Theme {
     Theme {
         shape: Shape {
             field: surface,
+            focus: FocusMark::Ring,
             ..Shape::default()
         },
-        ..Theme::dark()
+        ..ringed()
     }
 }
 
@@ -79,7 +80,7 @@ fn a_bordered_field_fills_its_container_and_shows_the_placeholder_while_empty() 
 #[test]
 fn typing_writes_the_callers_signal_and_hides_the_placeholder() {
     let value = state(String::new());
-    let mut h = harness(Theme::dark(), named(value));
+    let mut h = harness(ringed(), named(value));
     let (_, input) = nodes(&mut h);
     h.focus(input);
     h.type_text("Ada");
@@ -95,7 +96,7 @@ fn typing_writes_the_callers_signal_and_hides_the_placeholder() {
 #[test]
 fn a_masked_field_hides_its_value() {
     let value = state("pw".to_string());
-    let mut h = harness(Theme::dark(), move || {
+    let mut h = harness(ringed(), move || {
         view! { TextInput { value: value, mask: Some('•') } }
     });
     assert_eq!(h.row(0).trim_end(), " ••");
@@ -104,7 +105,7 @@ fn a_masked_field_hides_its_value() {
 #[test]
 fn a_long_value_scrolls_instead_of_widening_the_field() {
     let value = state(String::new());
-    let mut h = harness(Theme::dark(), named(value));
+    let mut h = harness(ringed(), named(value));
     let (_, input) = nodes(&mut h);
     h.focus(input);
     h.type_text("abcdefghijkl");
@@ -115,7 +116,7 @@ fn a_long_value_scrolls_instead_of_widening_the_field() {
 
 #[test]
 fn clicking_the_frame_focuses_the_input() {
-    let mut h = harness(Theme::dark(), named(state(String::new())));
+    let mut h = harness(ringed(), named(state(String::new())));
     let (_, input) = nodes(&mut h);
     h.click(0, 0);
     assert_eq!(h.document().focused(), Some(input));
@@ -197,7 +198,7 @@ fn the_style_prop_merges_over_the_frame() {
 #[test]
 fn a_stretched_field_keeps_its_text_on_the_middle_row() {
     let mut h = Harness::new(12, 5, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! { box { TextInput { value: state("hi".to_string()) } } }
     });
     assert_eq!(h.row(1).trim_end(), "");
@@ -227,10 +228,7 @@ fn focused_input(h: &mut Harness) -> Option<NodeId> {
 
 #[test]
 fn a_label_sits_bold_above_the_field_and_a_click_on_it_focuses_the_input() {
-    let mut h = harness(
-        Theme::dark(),
-        labeled_field(state("Name".to_string()), false),
-    );
+    let mut h = harness(ringed(), labeled_field(state("Name".to_string()), false));
     assert_eq!(h.row(0).trim_end(), "Name");
     assert_eq!(h.row(1).trim_end(), " Ada");
     let label = text_node(&mut h, "Name");
@@ -248,10 +246,7 @@ fn a_label_sits_bold_above_the_field_and_a_click_on_it_focuses_the_input() {
 
 #[test]
 fn a_disabled_fields_label_is_muted_and_does_not_focus_it() {
-    let mut h = harness(
-        Theme::dark(),
-        labeled_field(state("Name".to_string()), true),
-    );
+    let mut h = harness(ringed(), labeled_field(state("Name".to_string()), true));
     let label = text_node(&mut h, "Name");
     assert_eq!(
         resolved(&h, label).color,
@@ -265,7 +260,7 @@ fn a_disabled_fields_label_is_muted_and_does_not_focus_it() {
 fn renaming_the_label_keeps_the_field_and_its_focus() {
     let label = state("Name".to_string());
     let mut h = Harness::new(12, 4, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! { TextInput { value: state(String::new()), label: label.get() } }
     });
     h.click_text("Name");
@@ -330,7 +325,7 @@ fn a_field_with_no_text_around_it_has_no_message_row() {
 #[test]
 fn an_error_coming_and_going_while_typing_keeps_the_input_and_its_focus() {
     let value = state(String::new());
-    let mut h = harness(Theme::dark(), move || {
+    let mut h = harness(ringed(), move || {
         view! {
             TextInput {
                 value: value,
@@ -398,4 +393,45 @@ fn an_error_tints_a_flat_fields_fill_unless_it_is_focused() {
     let invalid = fill("Required", false);
     assert!(invalid.r > plain.r, "{invalid:?} invalid, {plain:?} not");
     assert_eq!(fill("Required", true), fill("", true));
+}
+
+/// The dark theme with the ring as its focus mark, which these tests were written against.
+fn ringed() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
+}
+
+fn barred() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Bar,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
+}
+
+#[test]
+fn a_focused_flat_field_draws_the_bar_in_the_ring_then_a_gap_then_the_text() {
+    let theme = barred();
+    let value = state("hi".to_string());
+    let mut h = harness(theme.clone(), named(value));
+    let (_, input) = nodes(&mut h);
+    let fill = h.cell(0, 0).unwrap().bg.unwrap();
+    assert_eq!(fill, shown(&theme, "--input"));
+    assert_eq!(h.cell(0, 0).unwrap().text.trim(), "");
+    assert_eq!(h.find_text("hi"), Some((2, 0)));
+    h.focus(input);
+    let bar = h.cell(0, 0).unwrap();
+    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.fg, Some(shown(&theme, "--ring")));
+    assert_eq!(bar.bg, Some(fill));
+    assert_eq!(h.cell(1, 0).unwrap().text.trim(), "");
+    assert_eq!(h.cell(1, 0).unwrap().bg, Some(fill));
+    assert_eq!(h.find_text("hi"), Some((2, 0)));
 }

@@ -5,7 +5,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::test_support::literal;
+use crate::test_support::{literal, shown};
 use crate::theme::{Palette, Theme, install_theme};
 
 fn shaped(surface: Surface, focus: FocusMark) -> Theme {
@@ -15,7 +15,7 @@ fn shaped(surface: Surface, focus: FocusMark) -> Theme {
             focus,
             ..Shape::default()
         },
-        ..Theme::dark()
+        ..ringed()
     }
 }
 
@@ -96,9 +96,10 @@ fn compact_density_pads_one_cell() {
     let theme = Theme {
         shape: Shape {
             density: Density::Compact,
+            focus: FocusMark::Ring,
             ..Shape::default()
         },
-        ..Theme::dark()
+        ..ringed()
     };
     let mut h = harness(theme, || view! { Button { label: "ok".to_string() } });
     assert_eq!(h.row(0).trim_end(), " ok");
@@ -127,7 +128,7 @@ fn each_variant_takes_its_colors() {
         (ButtonVariant::Ghost, None, &dark.foreground),
     ];
     for (variant, fill, text) in cases {
-        let mut h = harness(Theme::dark(), move || {
+        let mut h = harness(ringed(), move || {
             view! { Button { label: "ok".to_string(), variant: variant } }
         });
         let (button, label) = nodes(&mut h);
@@ -218,7 +219,7 @@ fn counting(presses: Signal<u32>, disabled: bool) -> impl Fn() -> View + Send + 
 #[test]
 fn a_click_enter_or_space_presses_it() {
     let presses = state(0);
-    let mut h = harness(Theme::dark(), counting(presses, false));
+    let mut h = harness(ringed(), counting(presses, false));
     h.click_text("ok");
     assert_eq!(presses.get(), 1);
 
@@ -233,7 +234,7 @@ fn a_click_enter_or_space_presses_it() {
 #[test]
 fn a_disabled_button_cannot_be_pressed_or_focused() {
     let presses = state(0);
-    let mut h = harness(Theme::dark(), counting(presses, true));
+    let mut h = harness(ringed(), counting(presses, true));
     h.click_text("ok");
     let (button, label) = nodes(&mut h);
     assert!(h.document().focus(button).is_err() || h.document().focused() != Some(button));
@@ -331,7 +332,7 @@ fn an_underline_mark_underlines_the_label_while_focused() {
 #[test]
 fn pressing_darkens_the_fill() {
     let mut h = Harness::new(20, 4, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut darker = Style::new();
         darker.background(Color::var("--primary").darken(0.1));
         view! {
@@ -352,7 +353,7 @@ fn pressing_darkens_the_fill() {
 
 #[test]
 fn the_style_props_merge_over_its_own() {
-    let mut h = harness(Theme::dark(), || {
+    let mut h = harness(ringed(), || {
         let mut wide = Style::new();
         wide.width(Length::Cells(12));
         let mut red = Style::new();
@@ -368,8 +369,53 @@ fn the_style_props_merge_over_its_own() {
 #[test]
 fn a_click_that_wobbles_still_presses_and_selects_nothing() {
     let presses = state(0);
-    let mut h = harness(Theme::dark(), counting(presses, false));
+    let mut h = harness(ringed(), counting(presses, false));
     crate::test_support::wobble(&mut h, "ok");
     assert_eq!(presses.get(), 1);
     assert_eq!(h.document().selection(), None);
+}
+
+/// The dark theme with the ring as its focus mark, which these tests were written against.
+fn ringed() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
+}
+
+fn barred(variant: ButtonVariant) -> (Theme, Harness) {
+    let theme = shaped(Surface::Flat, FocusMark::Bar);
+    let h = harness(theme.clone(), move || {
+        view! { Button { label: "ok".to_string(), variant: variant } }
+    });
+    (theme, h)
+}
+
+#[test]
+fn a_focused_filled_button_draws_its_bar_in_the_label_color() {
+    let (theme, mut h) = barred(ButtonVariant::Primary);
+    let (button, _) = nodes(&mut h);
+    assert_eq!(h.find_text("ok"), Some((3, 0)));
+    h.focus(button);
+    let bar = h.cell(0, 0).unwrap();
+    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.fg, Some(shown(&theme, "--primary-foreground")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--primary")));
+    assert_eq!(h.find_text("ok"), Some((3, 0)));
+}
+
+#[test]
+fn a_focused_ghost_button_draws_its_bar_in_the_ring_on_the_accent() {
+    let (theme, mut h) = barred(ButtonVariant::Ghost);
+    let (button, _) = nodes(&mut h);
+    assert_eq!(h.cell(0, 0).unwrap().text.trim(), "");
+    h.focus(button);
+    let bar = h.cell(0, 0).unwrap();
+    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.fg, Some(shown(&theme, "--ring")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--accent")));
+    assert_eq!(h.find_text("ok"), Some((3, 0)));
 }

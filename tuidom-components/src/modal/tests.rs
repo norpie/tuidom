@@ -7,7 +7,7 @@ use tuidom_ui::{Signal, state, view};
 use super::*;
 use crate::button::{Button, ButtonProps};
 use crate::scrollable::{Scrollable, ScrollableProps};
-use crate::theme::{Palette, ThemeScope, ThemeScopeProps, install_theme};
+use crate::theme::{FocusMark, Palette, Shape, Theme, ThemeScope, ThemeScopeProps, install_theme};
 
 /// An opener button with a modal holding a close button, on a 24×8 screen.
 fn harness(open: Signal<bool>, dismissible: bool, opened: Signal<u32>) -> Harness {
@@ -21,7 +21,7 @@ fn counting_dismissals(
     dismissed: Signal<u32>,
 ) -> Harness {
     Harness::new(24, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut column = Style::new();
         column.flex_direction(FlexDirection::Column);
         view! {
@@ -100,7 +100,7 @@ fn the_backdrop_dims_the_text_behind_it() {
 #[test]
 fn the_backdrop_is_the_background_at_partial_alpha() {
     let mut h = Harness::new(24, 8, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut dimmed = Style::new();
         dimmed.background(Color::var("--background").with_alpha(0.6));
         view! {
@@ -198,7 +198,7 @@ fn the_modal_takes_the_theme_it_is_declared_in() {
         ..Theme::light()
     };
     let mut h = Harness::new(24, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! {
             box {
                 ThemeScope {
@@ -221,7 +221,7 @@ fn the_modal_takes_the_theme_it_is_declared_in() {
 #[test]
 fn a_modal_taller_than_the_screen_stays_on_it_with_its_content_scrolling() {
     let mut h = Harness::new(24, 8, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! {
             Modal {
                 open: state(true),
@@ -244,4 +244,15 @@ fn shrinking() -> Style {
     let mut style = Style::new();
     style.min_height(tuidom::style::Length::Cells(0));
     style
+}
+
+/// The dark theme with the ring as its focus mark, which these tests were written against.
+fn ringed() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
 }

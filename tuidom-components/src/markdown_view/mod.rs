@@ -236,7 +236,7 @@ fn marked(spans: &[Span], range: Option<Range<usize>>, mark: FocusMark) -> Vec<S
 
 fn focused_link(style: SpanStyle, mark: FocusMark) -> SpanStyle {
     let (fill, text) = match mark {
-        FocusMark::Ring => ("--ring", "--background"),
+        FocusMark::Ring | FocusMark::Bar => ("--ring", "--background"),
         FocusMark::Reverse => ("--foreground", "--background"),
         _ => ("--primary", "--primary-foreground"),
     };

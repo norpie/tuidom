@@ -40,7 +40,7 @@ pub fn Pagination(pages: usize, page: Signal<usize>, #[prop(default)] style: Sty
         }
         let mark = focused.get().then_some(shape.get().focus);
         let (fill, text) = match mark {
-            Some(FocusMark::Ring) => ("--ring", "--background"),
+            Some(FocusMark::Ring | FocusMark::Bar) => ("--ring", "--background"),
             Some(FocusMark::Reverse) => ("--foreground", "--background"),
             _ => ("--primary", "--primary-foreground"),
         };

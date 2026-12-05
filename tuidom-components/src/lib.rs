@@ -112,7 +112,7 @@ pub use tabs::{Tabs, TabsProps};
 pub use text_area::{TextArea, TextAreaProps};
 pub use text_input::{TextInput, TextInputProps};
 pub use theme::{
-    Density, FocusMark, Palette, RootBackground, Shape, Surface, Theme, ThemeScope,
+    Density, FocusMark, Palette, RootBackground, RowHighlight, Shape, Surface, Theme, ThemeScope,
     ThemeScopeProps, install_theme, use_palette, use_shape,
 };
 pub use toast::{Placement, Toast, Toaster, ToasterHandle, ToasterProps, use_toaster};

@@ -57,7 +57,7 @@ pub fn Slider(
         thumb.color(Color::var(color));
         if focused.get() {
             match shape.get().focus {
-                FocusMark::Ring => thumb.background(Color::var("--ring")),
+                FocusMark::Ring | FocusMark::Bar => thumb.background(Color::var("--ring")),
                 FocusMark::Underline => thumb.underline(true),
                 FocusMark::Reverse => {
                     thumb.background(Color::var(color));

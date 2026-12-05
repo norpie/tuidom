@@ -1,4 +1,4 @@
-use tuidom::style::BorderCharset;
+use tuidom::style::{Border, BorderCharset, Color, EdgeInsets, Sides, Style};
 
 /// The non-color half of a theme: how components frame, space, and mark themselves.
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +17,8 @@ pub struct Shape {
     pub density: Density,
     /// How a focused component shows it.
     pub focus: FocusMark,
+    /// How a collection draws its selected row.
+    pub row: RowHighlight,
 }
 
 impl Default for Shape {
@@ -27,7 +29,8 @@ impl Default for Shape {
             field: Surface::Flat,
             container: Surface::Flat,
             density: Density::Comfortable,
-            focus: FocusMark::Ring,
+            focus: FocusMark::Bar,
+            row: RowHighlight::Bar,
         }
     }
 }
@@ -64,4 +67,54 @@ pub enum FocusMark {
     Underline,
     /// Its colors swap.
     Reverse,
+    /// A thin bar in `--ring` down the left edge of a flat field or button. Everything else with
+    /// a focus mark treats it as `Ring`.
+    Bar,
+}
+
+/// How a collection draws its selected row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RowHighlight {
+    /// The row's colors change.
+    #[default]
+    Fill,
+    /// A thin bar down the row's left edge, over a fill, with the text staying bright.
+    Bar,
+}
+
+/// A quarter block flush with the cell's left edge; only `left` is drawn, as a left-only border.
+pub(crate) const BAR: BorderCharset = BorderCharset {
+    top: '\u{258E}',
+    right: '\u{258E}',
+    bottom: '\u{258E}',
+    left: '\u{258E}',
+    top_left: '\u{258E}',
+    top_right: '\u{258E}',
+    bottom_left: '\u{258E}',
+    bottom_right: '\u{258E}',
+};
+
+/// Sets `style`'s left edge to the bar's column. `Some(color)` draws the bar there as a border,
+/// with `padding` as given; `None` leaves the column blank by adding a cell of left padding, so
+/// the content box is the same either way. `padding` is the whole inset because a style has no
+/// per-side padding setter.
+pub(crate) fn bar_edge(style: &mut Style, mut padding: EdgeInsets, color: Option<Color>) {
+    match color {
+        Some(color) => {
+            style.border(Border::new(BAR).with_sides(Sides::new(false, false, false, true)));
+            style.border_color(color);
+        }
+        None => padding.left += 1,
+    }
+    style.padding(padding);
+}
+
+impl FocusMark {
+    /// The mark components that have no bar draw: `Bar` rings.
+    pub(crate) fn without_bar(self) -> Self {
+        match self {
+            Self::Bar => Self::Ring,
+            mark => mark,
+        }
+    }
 }

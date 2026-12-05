@@ -5,8 +5,8 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::test_support::literal;
-use crate::theme::{Palette, Shape, Surface, Theme, install_theme};
+use crate::test_support::{literal, shown};
+use crate::theme::{FocusMark, Palette, Shape, Surface, Theme, install_theme};
 
 fn bordered() -> Theme {
     Theme {
@@ -266,4 +266,37 @@ fn without_wrap_long_lines_scroll_sideways() {
         rows(&mut h, 1..4),
         ["│ e four   │", "│          │", "│          │"]
     );
+}
+
+#[test]
+fn a_focused_flat_area_draws_the_bar_the_full_height_of_its_rows() {
+    let theme = Theme {
+        shape: Shape {
+            focus: FocusMark::Bar,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    };
+    let value = state(String::new());
+    let mut h = Harness::new(12, 6, {
+        let theme = theme.clone();
+        move || {
+            install_theme(theme.clone());
+            let mut host = Style::new();
+            host.flex_direction(FlexDirection::Column);
+            host.align_items(AlignItems::FlexStart);
+            host.width(Length::Percent(100.0));
+            view! { box { style: host.clone(), TextArea { value: value, rows: 3 } } }
+        }
+    });
+    let input = input(&mut h);
+    assert_eq!(h.cell(0, 1).unwrap().text.trim(), "");
+    h.focus(input);
+    let ring = Some(shown(&theme, "--ring"));
+    for y in 0..3 {
+        let cell = h.cell(0, y).unwrap();
+        assert_eq!(cell.text, "\u{258E}", "row {y}");
+        assert_eq!(cell.fg, ring, "row {y}");
+    }
+    assert_eq!(h.cell(0, 3).unwrap().text.trim(), "");
 }

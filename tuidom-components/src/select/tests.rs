@@ -6,14 +6,16 @@ use tuidom_ui::{Signal, state, view};
 
 use super::*;
 use crate::test_support::{field_of, literal};
-use crate::theme::{Palette, Shape, Surface, Theme, ThemeScope, ThemeScopeProps, install_theme};
+use crate::theme::{
+    FocusMark, Palette, Shape, Surface, Theme, ThemeScope, ThemeScopeProps, install_theme,
+};
 
 fn sizes() -> Vec<String> {
     ["Small", "Medium", "Large"].map(String::from).to_vec()
 }
 
 fn harness(selected: Signal<usize>, clicks: Signal<u32>) -> Harness {
-    harness_in(Theme::dark(), selected, clicks)
+    harness_in(ringed(), selected, clicks)
 }
 
 /// The select at its own width, with a clickable label beside it.
@@ -82,9 +84,10 @@ fn a_bordered_select_frames_the_field_and_the_list() {
     let theme = Theme {
         shape: Shape {
             field: Surface::Bordered,
+            focus: FocusMark::Ring,
             ..Shape::default()
         },
-        ..Theme::dark()
+        ..ringed()
     };
     let mut h = harness_in(theme, state(1), state(0));
     assert_eq!(h.row(0).trim_end(), "╭──────────╮beside");
@@ -190,7 +193,7 @@ fn a_press_outside_closes_it_and_reaches_nothing_else() {
 #[test]
 fn a_disabled_select_stays_closed() {
     let mut h = Harness::new(16, 6, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! { box { Select { options: sizes(), selected: state(0), disabled: true } } }
     });
     h.click_text("Small");
@@ -206,7 +209,7 @@ fn the_list_takes_the_theme_the_field_is_in() {
         ..Theme::light()
     };
     let mut h = Harness::new(16, 8, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! {
             box {
                 ThemeScope {
@@ -227,7 +230,7 @@ fn the_list_takes_the_theme_the_field_is_in() {
 #[test]
 fn the_list_covers_content_that_comes_after_the_field() {
     let mut h = Harness::new(16, 8, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut column = Style::new();
         column.flex_direction(tuidom::style::FlexDirection::Column);
         column.align_items(AlignItems::FlexStart);
@@ -269,7 +272,7 @@ fn hovering_an_option_highlights_it_for_enter() {
 #[test]
 fn a_label_sits_above_the_field_and_the_list_opens_below_the_field() {
     let mut h = Harness::new(20, 8, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut host = Style::new();
         host.align_items(AlignItems::FlexStart);
         view! {
@@ -294,7 +297,7 @@ fn a_label_sits_above_the_field_and_the_list_opens_below_the_field() {
 fn a_long_list_shows_eight_options_and_scrolls_to_the_selection() {
     let options: Vec<String> = (0..20).map(|i| format!("Option {i:02}")).collect();
     let mut h = Harness::new(24, 16, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut host = Style::new();
         host.align_items(AlignItems::FlexStart);
         view! {
@@ -316,7 +319,7 @@ fn a_long_list_shows_eight_options_and_scrolls_to_the_selection() {
 #[test]
 fn a_long_error_is_cut_at_the_fields_width_instead_of_widening_it() {
     let mut h = Harness::new(30, 4, || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut host = Style::new();
         host.align_items(AlignItems::FlexStart);
         view! {
@@ -333,4 +336,15 @@ fn a_long_error_is_cut_at_the_fields_width_instead_of_widening_it() {
     });
     assert_eq!(h.row(0).trim_end(), " Small  ▾ beside");
     assert_eq!(h.row(1).trim_end(), "Pick a siz");
+}
+
+/// The dark theme with the ring as its focus mark, which these tests were written against.
+fn ringed() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
 }

@@ -6,7 +6,7 @@ use tuidom_ui::{Signal, state, view};
 
 use super::*;
 use crate::test_support::field_of;
-use crate::theme::{Theme, install_theme};
+use crate::theme::{FocusMark, Shape, Theme, install_theme};
 
 fn fruits() -> Vec<String> {
     ["Apple", "Banana", "Cherry", "Grape"]
@@ -16,7 +16,7 @@ fn fruits() -> Vec<String> {
 
 fn harness(options: Vec<String>, selected: Signal<Option<usize>>, disabled: bool) -> Harness {
     Harness::new(30, 16, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         let mut host = Style::new();
         host.align_items(AlignItems::FlexStart);
         view! {
@@ -151,7 +151,7 @@ fn the_list_is_at_least_as_wide_as_the_field() {
     let mut style = Style::new();
     style.width(Length::Cells(24));
     let mut h = Harness::new(30, 16, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! {
             box {
                 test_id: "host",
@@ -173,7 +173,7 @@ fn the_list_is_at_least_as_wide_as_the_field() {
 fn a_description_and_an_error_show_below_the_field() {
     let error = state(String::new());
     let mut h = Harness::new(30, 4, move || {
-        install_theme(Theme::dark());
+        install_theme(ringed());
         view! {
             box {
                 test_id: "host",
@@ -193,4 +193,15 @@ fn a_description_and_an_error_show_below_the_field() {
     error.set("Required".to_string());
     assert_eq!(h.find_text("Required"), Some((0, below)));
     assert!(h.find_text("Any fruit").is_none());
+}
+
+/// The dark theme with the ring as its focus mark, which these tests were written against.
+fn ringed() -> Theme {
+    Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    }
 }

@@ -29,7 +29,7 @@ pub fn Switch(
     let look = derived(move || ChoiceLook {
         disabled: disabled.get(),
         focused: focused.get(),
-        focus: shape.get().focus,
+        focus: shape.get().focus.without_bar(),
     });
     let row = derived(move || {
         let mut row = look.get().row();

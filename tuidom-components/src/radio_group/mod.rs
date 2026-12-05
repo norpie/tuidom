@@ -32,7 +32,7 @@ pub fn RadioGroup(
     let look = move |index: usize| ChoiceLook {
         disabled: disabled.get(),
         focused: focused.get() == Some(index),
-        focus: shape.get().focus,
+        focus: shape.get().focus.without_bar(),
     };
     let column = derived(move || {
         let mut column = Style::new();

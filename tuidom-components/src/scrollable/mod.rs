@@ -93,7 +93,7 @@ pub fn Scrollable(
 pub(crate) fn bar_colors(style: &mut Style, focused: bool, mark: FocusMark) {
     style.scrollbar_track_color(Color::var("--muted"));
     let thumb = match (focused, mark) {
-        (true, FocusMark::Ring) => "--ring",
+        (true, FocusMark::Ring | FocusMark::Bar) => "--ring",
         (true, _) => "--foreground",
         (false, _) => "--muted-foreground",
     };

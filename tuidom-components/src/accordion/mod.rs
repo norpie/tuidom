@@ -63,7 +63,7 @@ pub fn Accordion(
                 style.background(Color::var("--foreground"));
                 style.color(Color::var("--background"));
             }
-            Some(FocusMark::Ring) => style.color(Color::var("--ring")),
+            Some(FocusMark::Ring | FocusMark::Bar) => style.color(Color::var("--ring")),
             Some(FocusMark::Underline) => style.underline(true),
             None => {}
         }

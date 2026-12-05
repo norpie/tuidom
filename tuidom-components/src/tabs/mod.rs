@@ -106,7 +106,7 @@ struct TabLook {
 
 impl TabLook {
     fn mark(&self) -> Option<FocusMark> {
-        self.focused.then_some(self.shape.focus)
+        self.focused.then_some(self.shape.focus.without_bar())
     }
 
     fn frame(&self) -> Style {

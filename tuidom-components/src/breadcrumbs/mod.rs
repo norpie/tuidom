@@ -49,7 +49,7 @@ pub fn Breadcrumbs(
         }
         let mark = (focused.get() == Some(index)).then_some(shape.get().focus);
         style.color(Color::var(match mark {
-            Some(FocusMark::Ring) => "--ring",
+            Some(FocusMark::Ring | FocusMark::Bar) => "--ring",
             Some(FocusMark::Reverse) => "--background",
             _ => "--muted-foreground",
         }));

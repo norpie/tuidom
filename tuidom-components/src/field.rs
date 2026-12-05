@@ -6,7 +6,7 @@ use tuidom::style::{
 };
 use tuidom_ui::{Children, NodeRef, Signal, View, derived, effect, state, untracked, view};
 
-use crate::theme::{Density, FocusMark, Shape, Surface};
+use crate::theme::{Density, FocusMark, Shape, Surface, bar_edge};
 
 /// What decides a field's frame and text colors.
 #[derive(Clone, Default)]
@@ -21,8 +21,14 @@ pub(crate) struct FieldLook {
 const TINT: f64 = 0.3;
 
 impl FieldLook {
+    /// The focus mark drawn. The bar belongs to flat fields; elsewhere it rings.
     fn mark(&self) -> Option<FocusMark> {
-        self.focused.then_some(self.shape.focus)
+        let mark = match (self.shape.focus, self.shape.field) {
+            (FocusMark::Bar, Surface::Flat) => FocusMark::Bar,
+            (FocusMark::Bar, _) => FocusMark::Ring,
+            (mark, _) => mark,
+        };
+        self.focused.then_some(mark)
     }
 
     /// Background and foreground, after the focus mark changes them. A flat field has no edge to
@@ -79,7 +85,13 @@ impl FieldLook {
             Density::Compact => 0,
             Density::Comfortable => 1,
         };
-        style.padding(EdgeInsets::symmetric(padding, 0));
+        let padding = EdgeInsets::symmetric(padding, 0);
+        if self.shape.field == Surface::Flat && self.shape.focus == FocusMark::Bar {
+            let bar = (self.mark() == Some(FocusMark::Bar)).then(|| Color::var("--ring"));
+            bar_edge(&mut style, padding, bar);
+        } else {
+            style.padding(padding);
+        }
         style.align_items(AlignItems::Center);
         match self.shape.field {
             Surface::Bordered => {

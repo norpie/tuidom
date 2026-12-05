@@ -7,7 +7,7 @@ use tuidom::style::{
 };
 use tuidom_ui::{Callback, View, component, derived, state, view};
 
-use crate::theme::{Density, FocusMark, Shape, Surface, use_shape};
+use crate::theme::{Density, FocusMark, Shape, Surface, bar_edge, use_shape};
 
 /// What a [`Button`] is for, which decides its colors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -136,13 +136,16 @@ impl Appearance {
         }
     }
 
-    /// The focus mark actually drawn. A flat button has no edge to ring, so it reverses instead.
+    /// The focus mark actually drawn. A flat button has no edge to ring, so it reverses instead,
+    /// or draws the bar; the bar rings everywhere else.
     fn mark(&self) -> Option<FocusMark> {
         if !self.focused {
             return None;
         }
         match (self.shape.focus, self.shape.button) {
             (FocusMark::Ring, Surface::Flat) => Some(FocusMark::Reverse),
+            (FocusMark::Bar, Surface::Flat) => Some(FocusMark::Bar),
+            (FocusMark::Bar, _) => Some(FocusMark::Ring),
             (mark, _) => Some(mark),
         }
     }
@@ -186,6 +189,23 @@ impl Appearance {
         }
     }
 
+    /// The bar's color while focused: `--ring`, except on a filled variant, where that could
+    /// vanish into the fill, so it takes the label's color.
+    fn bar(&self) -> Option<Color> {
+        if self.mark() != Some(FocusMark::Bar) {
+            return None;
+        }
+        let filled = matches!(
+            self.variant,
+            ButtonVariant::Primary | ButtonVariant::Secondary | ButtonVariant::Destructive
+        );
+        Some(Color::var(if filled {
+            self.colors().text
+        } else {
+            "--ring"
+        }))
+    }
+
     fn frame(&self) -> Style {
         let mut style = Style::new();
         style.selectable(false);
@@ -205,7 +225,12 @@ impl Appearance {
             style.gap(FlexGap::new(0, padding.saturating_sub(1)));
             style.justify_content(JustifyContent::SpaceBetween);
         } else {
-            style.padding(EdgeInsets::symmetric(padding, rows));
+            let padding = EdgeInsets::symmetric(padding, rows);
+            if self.shape.button == Surface::Flat && self.shape.focus == FocusMark::Bar {
+                bar_edge(&mut style, padding, self.bar());
+            } else {
+                style.padding(padding);
+            }
             style.justify_content(JustifyContent::Center);
         }
         style.align_items(AlignItems::Center);
