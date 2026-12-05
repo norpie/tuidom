@@ -115,3 +115,9 @@ Who builds: steps 1 to 4 write code, so they go to a `coder`, one step at a time
 steps 1 to 4 built, so I write it myself.
 
 ## Findings
+- 21:55 Step 1 done (coder), taken as de9d6ec: `accent_bar()` public, `LabelTone::Faint` and `Accent`. The
+  list, table and tree only call `.variable()` on a tone, so the new variants needed nothing there. Step 5's
+  docs drafted in the working tree, to be committed after step 4.
+- Design calls: the status line is `FactLine` (tracker.rs has a local `StatusLine`); `LabelTone::Accent` added
+  for its first fact; the footer gap comes from the frame column's `gap`, so no footer means no gap row
+  (`Children` cannot say whether it is empty); the prompt's bar is the focus bar, shown only while focused.
