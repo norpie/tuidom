@@ -99,3 +99,18 @@ Built by a `coder` (steps 1 to 3 write code; three steps go to a coder). Step 4 
   `ListBody`. `line_count`/`line_of` go through `lines_above`. `FilteredList` and `Suggestions` drop headings
   while filtering. The blank line needed `flex_shrink(0.0)`, or a capped list squeezed it to nothing.
   4 new tests; components 454 + 9 passed.
+
+### Step 3 (816c957, coder; reviewed)
+
+- `FilteredList.hint` drawn muted after the input strip on the row-styled input row; `framed: false` puts a
+  blank row under the input in place of the line. `detail_text` keeps a muted detail muted on the
+  highlighted row under `RowHighlight::Bar` (menus and popups too), recolored under `Fill` as before.
+  `CommandPalette` passes `hint: "esc"`; its fixed height `VISIBLE_ROWS + 2` already held input, blank row and
+  ten rows. Measured: panel x 8, width 64 on an 80-column screen; panel padding 2, row padding 1; `esc` and
+  `Ctrl+O` both end at column 68 = 71 - 2 - 1. 4 new tests; components 458 + 9 passed.
+- Found: when the list overflows its cap, the scroll box's scrollbar column moves the shortcuts one column
+  left of `esc`. A palette with headings passes ten lines quickly, so this is the usual case. Fixed in step 3b.
+
+3b. **Hint column under a scrolling list.** `popup_list/mod.rs` (`ListBody` pads the header's right side one
+   column while the rows overflow, matching the scroll box), `command_palette/tests.rs`. Check: a palette with
+   more than ten lines has `esc` and the shortcuts ending in the same column. Coder.
