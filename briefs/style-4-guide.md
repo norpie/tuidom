@@ -45,4 +45,21 @@ it. If you change `StatusBar`, lint and workspace tests pass (`CLAUDE.md`). Neve
 
 ## Steps
 
+1. **Fill-less `StatusBar`.** `tuidom-components/src/status_bar/{mod.rs,tests.rs}`: no `background` of its
+   own, so it sits on whatever is behind it; doc comment says so. The fill test becomes "the bar has no
+   fill: its cells show the background behind it". `tracker.rs`'s status line test counts the progress bar's
+   `--success` cells rather than cells off the bar's fill (lead asked 12-05; default taken meanwhile). Check:
+   lint and workspace tests.
+2. **The guide**, `docs/look-and-feel.md`: palette roles, surfaces without borders, the accent bar (with a
+   hand-built bar), spacing, layout patterns with `view!` sketches checked against the current props
+   (app shell, prompt box, welcome, palette, modals, transcript, toasts), key hints and status lines, what
+   not to do. Check: every component, prop and style key in a sketch found in the source.
+3. **Links.** `docs/README.md` index, `docs/components.md` (link, status bar now fill-less),
+   `docs/GLOSSARY.md` (entries that name the guide: Accent Bar, Palette, and any new term), `docs/FEATURES.md`
+   (the guide, the fill-less bar), `docs/code.md` if it lists docs. Check: read through.
+4. **Per-example findings** for stage 5 (showcase, tracker): patterns each would use, and what the
+   components lack. Check: written below.
+
+Builder: me. One step writes code and it is small; the rest is writing.
+
 ## Findings
