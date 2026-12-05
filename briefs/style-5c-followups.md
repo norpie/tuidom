@@ -174,3 +174,13 @@ Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is 
   (`EdgeInsets::symmetric` is horizontal, vertical), so the coder added `padding.top = 1` too, and the area
   strip grew to top+bottom padding: rows 1, padding (1,1) gives a strip of 2 and a frame of 4; (3,1) and (1,3)
   give 4 and 8; either alone gives 1 and 2. Being probed in a plain-box `tuidom` layout test, no engine change.
+- 23:58 Probe (coder, plain boxes in `tuidom`, not committed): the extra height is a layout fault, not the
+  component's styles. Smallest case: root column, `compute_layout(12, 10)`; a column box with only
+  `padding(EdgeInsets::new(pt, 2, pb, 2))`; inside it a box with `min_height(1)` (or `height(1)`) and
+  `flex_grow(1.0)`. Heights (frame, child) by (pt, pb): (0,0) 1,1; (0,1) 2,1; (1,0) 2,1; (1,1) 4,2; (2,2)
+  8,4. The child gets `pt + pb` extra whenever both are non-zero, and the frame and ancestors inherit it.
+  Removing the child's `flex_grow` fixes it (frame 3); border, `PaddingBox`, half-block edge, gap, the
+  frame's own `flex_grow` and the field column parent make no difference. Not yet known whether it is taffy
+  0.11's or tuidom's layout code (`tuidom/src/document/layout.rs`). Sent to the lead: engine fix, a component
+  workaround (no `flex_grow` on the strip of a padded area, losing "stretched shows more rows" there), or the
+  top row left out for now.
