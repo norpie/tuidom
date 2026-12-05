@@ -7,7 +7,8 @@ Terms in **bold** are defined in the [glossary](GLOSSARY.md#components).
 Each component's rustdoc lists its props and keys. This guide covers what they share: how the
 theme reaches them, how to restyle them, and the conventions they follow. Two examples show
 them in use: `examples/showcase.rs` presents each component on its own, and
-`examples/tracker.rs` is a small app built from them.
+`examples/tracker.rs` is a small app built from them. How to lay out an app so that it reads in
+the theme's style, with opencode's screens as sketches, is in [look and feel](look-and-feel.md).
 
 ## Installing a theme
 
@@ -622,13 +623,13 @@ the pointer, opening a menu there if that is inside a context menu. This is `Pop
 act on it, and in a `List`, `Table` or `Tree` it selects the row first, so the actions can read
 the component's `selected`.
 
-`StatusBar` is a bar in `--muted` with a `left` and a `right` slot, and `KeyHint` draws a key
+`StatusBar` is a row across its container with a `left` and a `right` slot, and `KeyHint` draws a key
 and what it does: the key in bold `--foreground`, the action in `--muted-foreground`, as
 opencode's footer does (`ctrl+p commands`). Plain text in the bar stays `--foreground`, so an app
 mutes what is secondary itself, a path or a provider name, and draws any `·` between items in
 `--faint-foreground`. The bar does not pin itself, so make it the last child of a full-height
-column. Its fill is a `style` away from opencode's fill-less footer: a `background` there
-replaces it.
+column. It has no fill, so it sits on the background behind it as opencode's footer does; a
+`background` in its `style` makes it a bar.
 
 `KeyHelp` is a modal listing the keys an app takes, as titled groups of `(key, description)`
 pairs with each group's keys right-aligned, bold in `--foreground` over muted descriptions. The groups sit side by side while they fit, wrap
@@ -874,6 +875,7 @@ LogView {
 
 ## Where to go next
 
+- [Look and feel](look-and-feel.md) — laying an app out in the theme's style
 - [Reactive UI](reactive-ui.md) — signals, templates and the component model underneath
 - [Colors](colors.md#color-variables) — how variables resolve, which is how themes reach nodes
 - [Styling](styling.md#layering-one-style-over-another) — the merge every `style` prop uses

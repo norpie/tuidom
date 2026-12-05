@@ -668,6 +668,7 @@ What stays true here regardless of the macro:
   - [x] `ThemeScope` for re-theming a subtree
   - [x] Popups declare the palette themselves, so scoped themes reach them
   - [x] `--chart-1` to `--chart-5`, and `use_palette` for colors evaluated in code
+  - [x] A guide to laying an app out in the native style (`docs/look-and-feel.md`)
 - [x] Every component takes a `style` merged over its own
 - [x] Primitives: `Button` (five variants), `Label`, `Divider`
 - [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`, `SegmentedControl`, `Select`, `Combobox`, `Slider`, `NumberInput`, `DatePicker`
@@ -688,7 +689,7 @@ What stays true here regardless of the macro:
   - [x] `CommandPalette` groups under headings, with right-aligned muted shortcuts and an `esc` hint
 - [x] Feedback: `Spinner`, `ProgressBar`, `Badge`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items, separators and headings; `MenuBar`;
-      `ContextMenu`; `StatusBar` and `KeyHint` (bright key, muted action); `Breadcrumbs`; `Pagination`
+      `ContextMenu`; `StatusBar` (no fill of its own) and `KeyHint` (bright key, muted action); `Breadcrumbs`; `Pagination`
   - [x] A menu bar moving between menus from the keyboard and pointer
   - [x] `ContextMenu`, opened by a right press at the pointer or Shift-F10 below the focused
         node, and reopened where a later right press lands

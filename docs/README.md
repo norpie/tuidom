@@ -70,6 +70,9 @@ until a given guide exists.
   components, reaching nodes, virtual lists and grids, and testing with `Harness`
 - [**Components**](components.md) — `tuidom-components`: themes, the conventions the
   components share, and a tour of the catalogue
+- [**Look and feel**](look-and-feel.md) — the native style for an app built on the
+  components: colors by role, surfaces without borders, the accent bar, spacing, and opencode's
+  screens as layout sketches
 - [**Routing**](routing.md) — `tuidom-router`: the route enum, layout chains, what
   navigation keeps, retention, and back
 - [**Charts**](charts.md) — `tuidom-charts`: drawing charts into a canvas, scales and

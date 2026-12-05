@@ -328,7 +328,9 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 ## Components
 
-*Explained in [components](components.md). These belong to `tuidom-components`.*
+*Explained in [components](components.md), and the look they add up to in [look and feel](look-and-feel.md). These belong to `tuidom-components`.*
+
+**Native Style** — The look the default theme draws and an app keeps by laying itself out the same way, after opencode's: flat fills on a near-black base, colors chosen by role, one purple accent, three text levels, no box borders. See [look and feel](look-and-feel.md).
 
 **Popover** — A themed floating surface mounted while open, placed against a node or screen cell, with optional focus trapping and dismissal on Escape or an outside press. See [popups and the palette](components.md#popups-and-the-palette).
 
@@ -346,7 +348,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **RowHighlight** — How a collection draws its selected row: `Fill` changes the row's colors, `Bar` draws the accent bar over a lighter fill and keeps the text bright. See [what a theme holds](components.md#what-a-theme-holds).
 
-**Accent Bar** — A thin purple `▎` down the left edge of a focused field or button, or a selected row, drawn as a left-only border in a column kept blank when unmarked, so nothing moves. See [what a theme holds](components.md#what-a-theme-holds).
+**Accent Bar** — A thin purple `▎` down the left edge of a focused field or button, or a selected row, drawn as a left-only border in a column kept blank when unmarked, so nothing moves. An app can draw it down any box the same way. See [what a theme holds](components.md#what-a-theme-holds) and [the accent bar](look-and-feel.md#the-accent-bar).
 
 **RootBackground** — Whether the document root is filled with `--background` (`Paint`) or left to the terminal (`Transparent`). See [what a theme holds](components.md#what-a-theme-holds).
 
