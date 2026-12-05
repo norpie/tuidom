@@ -139,3 +139,14 @@ Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is 
   `on_submit`, `Modal` `on_submit` through a private `Form` component providing `FormSubmit`. Callback props
   arrive as plain `Callback` (Clone, not Copy), so `Submit` and `FormSubmit` hold `Signal<Callback<()>>`.
   `cargo test -p tuidom-components`: 478 lib, showcase 3, tracker 10, 0 failed. Reviewed the diff.
+- 22:12 Step 2 landed (63f5430): `Fact::part(text, tone)`, `pub parts`. 479 lib tests pass.
+- 22:14 Lead's go for engine option (B): `background_clip` and the half-block corner rule (steps 5, 6).
+  Option (A), every bar user split into a border node and a fill node, was the alternative: seven components
+  restructured and `accent_bar()` no longer usable as a plain `Border`.
+- 22:20 Step 3 as specified didn't hold (coder): `flex_shrink(0.0)` on the bar changes nothing in a column
+  parent, which stretches it across its cross axis. Reproduced only with a column group that has
+  `min_width(0)` in a 20-wide wrapping row (bar 20 against content 24); with the group's automatic minimum
+  width the control already kept its width, which is why the showcase's `flex_shrink: 0` on `Group` fixed it.
+  Changed to `align_self(FlexStart)` plus `flex_shrink(0.0)`: the bar takes its content width in a column and
+  doesn't shrink in a row. Side effect: in a column it no longer stretches its `--muted` fill to the column's
+  width.
