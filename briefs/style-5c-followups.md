@@ -150,3 +150,11 @@ Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is 
   Changed to `align_self(FlexStart)` plus `flex_shrink(0.0)`: the bar takes its content width in a column and
   doesn't shrink in a row. Side effect: in a column it no longer stretches its `--muted` fill to the column's
   width.
+- 22:35 Step 3 landed (0ea370b): `align_self(FlexStart)` and `flex_shrink(0.0)` on the bar; the column test
+  failed before (20 against 24). No row case fails without it (the engine's automatic minimum width already
+  holds a row item), so `flex_shrink` has no test of its own. No test moved.
+- 22:45 Step 4 landed (779f3ca): showcase prompt submits through `TextArea`; tracker modal `on_submit` (only
+  with a title), hints `enter create  tab next  esc cancel`, `path_fact` with a faint `›`. New tracker test
+  reads the summary's count: the "Created" toast doesn't show in it because toasts animate in and the harness
+  clock isn't advanced, and the new row is below the visible rows. Workspace: tuidom 929, charts 70,
+  components 480, showcase 3, tracker 11, 0 failed. Step 5 (engine) to the coder.
