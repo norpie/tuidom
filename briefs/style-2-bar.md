@@ -153,3 +153,32 @@ Who builds: steps 1 to 3 write code, so a `coder` builds them one at a time; I r
 - Open after review: the table's body rows carry the bar border, but `virtual_grid` sets its content width to
   the columns' total (`tuidom-ui/src/view/virtual_grid.rs` ~239), so the horizontal scroll range may be a cell
   short under `Bar`. Sent back with step 3 for a test (scroll a wide table to its end, read its last cell).
+- Settled (cd35f2b, test only): a 10-wide table under `Bar` scrolled fully right shows its last column whole,
+  identical to `Fill`; the bar column costs no scroll range. No fix.
+
+### Step 3 (72573b3, coder; reviewed)
+
+- Flat panels pad `(2, 1)` at comfortable, `(1, 0)` at compact. Modal, drawer and confirm dialog content
+  moves down a row with it.
+- `overlay()` (shared by `Modal` and `Drawer`) fills the panel with `--popover` and points `--foreground` at
+  `--popover-foreground`, before the caller's `style`, so a style background still wins. The drawer gets it too.
+- Destructive button label `--primary-foreground`; its focus bar follows the label color.
+- Six tests changed for the new rows and colors (button variant colors, panel title row, key_help, three
+  modal tests incl. the scoped-theme one now setting `popover`); new: modal card is `--popover`, flat panel
+  padding by density. 448 + 9 passed.
+
+### Step 4 (aa25768 and the next commit; mine)
+
+- `docs/components.md`: `FocusMark::Bar`, `RowHighlight`, the accent bar (glyph, column, colors, where it
+  rings instead), the default shape, padded flat containers, `--popover` for modals, the destructive label;
+  `docs/GLOSSARY.md`: Shape, FocusMark, new RowHighlight and Accent Bar; `docs/FEATURES.md`: native palettes,
+  row highlight, the bar.
+
+Branch check (after all steps): lint clean; workspace 1769 passed, 0 failed, 14 ignored.
+
+### Open
+
+- Not covered by a test: compact-density popup rows (the added column) and a select trigger matching
+  `list_width` under `Bar`.
+- The user's look by eye: the bar's glyph (`▎` chosen over `┃`), the unfocused list's `--muted-foreground` bar,
+  and the dark bar on a focused primary button.
