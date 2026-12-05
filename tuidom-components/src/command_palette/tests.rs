@@ -257,3 +257,23 @@ fn filtering_drops_the_headings() {
     assert!(h.find_text("Suggested").is_none());
     assert!(h.find_text("Session").is_none());
 }
+
+#[test]
+fn esc_and_the_shortcuts_still_end_together_when_the_list_scrolls() {
+    let mut h = Harness::new(80, 30, move || {
+        install_theme(Theme::dark());
+        let commands: Vec<MenuItem> = (0..14)
+            .map(|i| {
+                let item = MenuItem::new(format!("Command {i}")).hint(format!("Ctrl+{i}"));
+                if i == 0 { item.heading("All") } else { item }
+            })
+            .collect();
+        view! {
+            CommandPalette { open: state(true), commands: commands.clone() }
+        }
+    });
+    let _ = h.screen();
+    let (ex, _) = h.find_text("esc").unwrap();
+    let (sx, _) = h.find_text("Ctrl+0").unwrap();
+    assert_eq!(ex + 2, sx + 5);
+}

@@ -256,7 +256,10 @@ pub(crate) fn ListBody(
                 ev.prevent_default();
                 ev.stop_propagation();
             },
-            { header },
+            box {
+                style: header_style(overflows.get()),
+                { header },
+            },
             if rows.with(Vec::is_empty) && !empty.with(String::is_empty) {
                 box {
                     style: row_style(false, &shape.get()),
@@ -487,6 +490,17 @@ pub(crate) fn separator(shape: &Shape) -> Style {
     let mut style = Style::new();
     style.border(Border::new(shape.border).with_sides(Sides::new(true, false, false, false)));
     style.border_color(Color::var("--border"));
+    style
+}
+
+/// Pads the header's right side by the column the scrolling rows give their scrollbar, so the
+/// header's right edge is the rows' content edge.
+fn header_style(overflows: bool) -> Style {
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    if overflows {
+        style.padding(EdgeInsets::new(0, 1, 0, 0));
+    }
     style
 }
 
