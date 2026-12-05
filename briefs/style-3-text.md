@@ -114,3 +114,27 @@ Built by a `coder` (steps 1 to 3 write code; three steps go to a coder). Step 4 
 3b. **Hint column under a scrolling list.** `popup_list/mod.rs` (`ListBody` pads the header's right side one
    column while the rows overflow, matching the scroll box), `command_palette/tests.rs`. Check: a palette with
    more than ten lines has `esc` and the shortcuts ending in the same column. Coder.
+
+### Step 3b (76fbb06, coder; reviewed)
+
+- `ListBody` wraps its header in a column box padded one column right while the rows overflow. New test: a
+  14-command palette has `esc` and `Ctrl+0` ending together; I checked it fails with `popup_list/mod.rs` from
+  before the fix and passes after.
+
+### Step 4 (f2a6001, mine)
+
+- `docs/components.md`: StatusBar no longer remaps `--foreground`; KeyHint levels, faint `·` and the fill
+  being a `style` away from opencode's fill-less footer; KeyHelp key colors; breadcrumbs' faint `›`; headings
+  on `MenuItem` for every list drawn from them; the palette's `esc`, blank row, muted shortcuts and groups,
+  with the example grouped. `docs/FEATURES.md`: headings, KeyHint levels, the palette's groups. No new
+  glossary term (a heading is a `MenuItem` field, not a concept).
+
+Branch check: lint clean; workspace 1780 passed, 0 failed, 14 ignored.
+
+### Open
+
+- For the user's eye: the bold heading level, `esc` at the search row's end, and the shortcut staying muted on
+  the highlighted row.
+- Not covered by a test: headings in a compact-density popup, and in menus/context menus (they share
+  `ListBody`, tested through popup_list and the palette).
+- The status bar keeps its `--muted` fill; whether the native default should be fill-less is stage 4's call.
