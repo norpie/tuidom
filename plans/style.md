@@ -30,17 +30,20 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
 
 ## Stages
 
-1. **Palette and shape** (in progress). Native dark palette: background levels (base, surface, elevated), text levels
+1. **Palette and shape** (done). Native dark palette: background levels (base, surface, elevated), text levels
    (primary, secondary, faint), one accent, status colors; a light counterpart; `Shape` defaults to flat fills.
    Checked by the components' tests, updated where they assert the old colors.
-   - [ ] palette values and any new variables (a third text level, an elevated surface)
-   - [ ] light counterpart
-   - [ ] flat default shape; backdrop strength checked on the new background
-2. **Accent bar.** A left-edge bar as a shape option, used for focused inputs and for the selected row in
+   - [x] palette values and any new variables (a third text level, an elevated surface)
+   - [x] light counterpart
+   - [x] flat default shape; backdrop strength checked on the new background
+2. **Accent bar** (in progress). A left-edge bar as a shape option, used for focused inputs and for the selected row in
    lists, menus, tables, trees, the command palette and select/combobox popups (decision 2).
    - [ ] how the bar is drawn (a left-only border with a thin charset, or other) and the shape option
    - [ ] inputs and text areas
    - [ ] collection rows
+   - [ ] left over from stage 1: one row of vertical padding in flat panels and modals at comfortable
+     density; the modal card on `--popover` (1.09:1 over the dimmed screen now); `--primary-foreground`-style
+     dark text on the destructive button (2.5:1 now); `docs/FEATURES.md:662` still says shadcn
 3. **Text and hints.** Key hints as a bright key and a dim action (`key_help`, `status_bar`, palette
    shortcuts); section headings in the command palette; separators in the faint level.
    - [ ] key hints
@@ -62,4 +65,9 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
 
 - 2026-12-05 20:49 Dataverse read by a chore: `briefs/style-dataverse.md` (6093717). Milestone drafted.
 - 2026-12-05 20:51 Stage 5 added: showcase and tracker remade in the style, layout and patterns included (user).
-- 2026-12-05 20:54 Stage 1 to a worker: `briefs/style-1-palette.md`.
+- 2026-12-05 20:54 Stage 1 to a worker: `briefs/done/style-1-palette.md`.
+- 2026-12-05 21:01 Stage 1 landed (432a47a..e4b5bea): native dark and light palettes, `--faint-foreground`
+  added, shadcn palettes dropped, flat default shape, backdrop kept at 0.6 (body text behind a modal measures
+  #626262). Values and contrast in `briefs/done/style-1-palette.md`. Lint clean, 1758 passed, 0 failed, 14
+  ignored on `main`. The colors still want the user's look by eye.
+- 2026-12-05 21:03 Stage 2 to a worker, with stage 1's leftovers: `briefs/style-2-bar.md`.
