@@ -48,11 +48,11 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    shortcuts); section headings in the command palette; separators in the faint level.
    - [x] key hints
    - [x] command palette sections and right-aligned shortcuts
-4. **Guide** (in progress). The guide in `docs/`: the colors and text levels, and the layout patterns taken from opencode and
+4. **Guide** (done). The guide in `docs/`: the colors and text levels, and the layout patterns taken from opencode and
    dataverse (spacing and padding, a footer of key hints, a sidebar on its own fill, the prompt box, the welcome
    screen, the command palette, overlays). Glossary entries for new terms.
-   - [ ] guide
-   - [ ] glossary, FEATURES, code map
+   - [x] guide
+   - [x] glossary, FEATURES, code map
 5. **Examples remade.** `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.
@@ -82,5 +82,10 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   separators; `MenuItem::heading` for groups in every `MenuItem` list; the palette's `esc` hint and shortcuts
   aligned to it, including while the list scrolls. Lint clean, 1780 passed, 0 failed, 14 ignored on `main`.
   Untested: headings in compact popups and in menus directly. Open for stage 4: a fill-less status bar default.
-- 2026-12-05 21:27 Stage 4 to a worker: `briefs/style-4-guide.md`. opencode's screenshots saved, untracked, in
+- 2026-12-05 21:27 Stage 4 to a worker: `briefs/done/style-4-guide.md`. opencode's screenshots saved, untracked, in
   `.plans/style-refs/`.
+- 2026-12-05 21:43 Stage 4 landed (fbc01c9..cce7e84): `docs/look-and-feel.md` with seven layout sketches (not
+  compiled: no doc tests); `StatusBar` fill-less by default (tracker's status test now counts `--success`
+  cells, approved). Lint clean, 1781 passed, 0 failed, 14 ignored on `main`. Component gaps found for stage 5
+  (public accent bar, a prompt `TextArea` with footer and growing rows, `LabelTone::Faint`, a status line
+  helper, tabs' look, an empty state) and per-example patterns: end of `briefs/done/style-4-guide.md`.
