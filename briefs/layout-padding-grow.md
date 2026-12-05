@@ -140,3 +140,29 @@ What I would do next, once the lead picks a version and allows `tuidom/Cargo.tom
    absolute-text test), fix the text input test's host width, add the engine test above.
 2. 0.13.0: bump only, fix the text input test, add the engine test, and diagnose the table header first,
    since it is a regression on that version that a later one undoes.
+
+**22:33, done on taffy 0.16.1.** The user's decisions (through the lead): take 0.16.1; text that does not
+wrap keeps its natural width when offered less room and overflows, as CSS `nowrap` does, while wrapping text
+still wraps to the room offered. With only the width rule, the absolute-text test still failed on 0.16.1:
+the badge measured 1 wide but 0 tall, since 0.16 offers it the parent's height less its top inset (1 - 2,
+floored at 0) and the measure cut height to that too. The lead agreed (decision 13) that text never cuts its
+height to the room offered either: unwrapped text is as tall as its lines, wrapped text as tall as its rows.
+Canvas and Image keep their rule.
+
+Commits. The lint and the workspace tests were run at `ba9ea89` (which includes `bd67020`) and at `4c1c9b9`:
+
+- `bd67020` test(components): give the stretched field's host a width. Passes on 0.11 and 0.16.1.
+- `ba9ea89` fix(engine): stop text measurement cutting text to the room offered. On 0.11: the measure for
+  Text and Frames (`measure_unwrapped`, `wrapped_text_size` in `tuidom/src/layout/mod.rs`), its unit tests
+  through `measure_fn` (`text_offered_too_little_room_overflows_it`), the two column tests now expecting an
+  unwrapped 19-cell line at its full width in a 10-cell column, and a paragraph in `docs/layout.md` under
+  "Text that wraps".
+- `4c1c9b9` fix(engine): upgrade taffy to 0.16.1 so padding no longer grows a flex child. The port (measure
+  closure through `taffy::compute_leaf_layout`, `min_size`/`max_size` as `LengthPercentageAuto`, alignments
+  no longer `Option`) and `a_padded_column_sized_by_a_growing_child_adds_only_its_padding` for (1, 1),
+  (2, 2) and (0, 2). The lockfile drops `grid` and `arrayvec` and adds `rustc-hash` and `smallvec` under
+  taffy.
+
+Final run at `4c1c9b9`: `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -D warnings`
+clean; `cargo test --workspace` 1811 passed, 0 failed, 14 ignored (`/tmp/tuidom-a542-final-tests.log`).
+The prompt's top padding row in `tuidom-components/src/field.rs` is left to the lead.
