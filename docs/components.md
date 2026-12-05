@@ -38,15 +38,33 @@ one.
 
 A **Theme** is a palette, a shape, and whether the root is painted.
 
-The **Palette** holds twenty-five colors, one per variable components reference: `--background`
+The **Palette** holds twenty-six colors, one per variable components reference: `--background`
 and `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`,
 `--destructive`, `--success`, `--warning`, `--border`, `--input` and `--ring`, with a
-`*-foreground` partner for those that text sits on, and `--chart-1` to `--chart-5` for chart
-series. The names follow shadcn's theme variables,
-and the dark and light palettes are shadcn's neutral ones. The light one has an off-white
-background, so white cards and popovers stand apart from it without a border. Its secondary,
-muted and accent colors are darker than shadcn's, since theirs barely differ from that
-background.
+`*-foreground` partner for those that text sits on, `--faint-foreground`, and `--chart-1` to
+`--chart-5` for chart series. The names follow shadcn's theme variables; `--faint-foreground`,
+`--success` and `--warning` are additions.
+
+The dark and light palettes are the library's own style, after opencode's and dataverse's:
+
+- Three surface levels, each a step off the one below it: `--background` the base, `--card` for
+  panels and modal bodies, `--popover` for what floats (menus, dropdowns, toasts). In the dark
+  palette the base is near-black and each level is lighter; in the light one the base is
+  off-white and each level is darker. The surfaces carry a faint violet tint over a neutral base.
+  With flat fills nothing else sets a popup apart from what it covers, so the steps are wide
+  enough to see.
+- Three text levels: `--foreground` for body text, `--muted-foreground` for hints, labels and
+  descriptions, and `--faint-foreground` for separators and anything meant to recede. Muted text
+  stays at 4.5:1 or more against every surface, so it is readable where body text is; faint text
+  is not meant for anything that has to be read.
+- One strong color, a purple `--primary`, which `--ring` and `--chart-1` share: the main action,
+  the selection and focus. Text on it, `--primary-foreground`, is the base color. `--accent` is
+  not a second strong color but the highlighted row's fill, a step above `--card`.
+- `--destructive`, `--success` and `--warning` are tuned to sit with the purple and to read as
+  text on the base.
+
+shadcn's neutral palettes, which these replaced, are not kept: nothing used them by name, and
+every variable added for the native style would have needed values in them too.
 
 The **Shape** is the rest of the look:
 
@@ -63,12 +81,13 @@ The **Shape** is the rest of the look:
   part of its fill, so a ring shifts the whole button 20% toward `--foreground` instead. Where
   there is no edge at all, a ring tints a field's fill toward `--ring`, swaps a button's
   colors, puts a slider's thumb on a `--ring` cell, gives a menu bar trigger an `--accent`
-  fill, and tints a tab toward `--foreground`. It never recolors text, since a mid-gray ring
-  would dim it.
+  fill, and tints a tab toward `--foreground`. It never recolors text: the ring is chosen to
+  stand out as an edge, not to be read.
 
-The default shape gives buttons and containers half-block edges and leaves fields unframed, so
-the rounded charset shows only in lines such as dividers. Density is comfortable and the focus
-mark is a ring.
+The default shape is flat: buttons, fields and containers are fills with no border or edges,
+so structure comes from the surface levels, and the rounded charset shows only in lines such as
+dividers. Density is comfortable and the focus mark is a ring, which on flat surfaces tints a
+field and swaps a button's colors.
 
 Both are plain structs, so a variant of the default is a struct update:
 

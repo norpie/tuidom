@@ -131,3 +131,29 @@ tests measure the same ratios from rendered cells (`theme/tests.rs`, `shown_cont
   - A focused flat button reverses (`button/mod.rs`, `mark`): a ghost or outline button becomes a
     `--accent-foreground` (#dedede) block, and a primary one turns to purple text on the near-black base.
     A focused flat field tints `--input` 30% toward `--ring`. Both are what stage 2's bar replaces.
+
+### Step 3: docs
+
+- `docs/components.md`, "What a theme holds": twenty-six variables, the three surface and three text
+  levels, the one purple `--primary`, why the shadcn palettes are gone, the flat default; the focus mark's
+  "mid-gray ring" reason rewritten, since the ring is purple now.
+- `docs/GLOSSARY.md`: Palette (twenty-six, the levels), Shape (flat by default), Surface (`Flat` is the
+  default).
+- Not touched, outside this brief's files: `docs/FEATURES.md:662` still says "shadcn's dark and light
+  neutral palettes" (stage 4's FEATURES item).
+
+### What stage 2's accent bar will need from `Shape`
+
+- A focus mark that draws the bar: a `FocusMark` variant (say `Bar`) for fields and buttons, read where
+  `Ring` is now (`field.rs` `fill_and_text`/`frame`, `button/mod.rs` `mark`).
+- A separate setting for selected collection rows, since decision 2 is about selection, not focus: rows in
+  lists, tables, trees, menus, the command palette and select popups get the bar plus `--accent` fill,
+  whether or not the collection has focus. Today rows pick their fill in each component (`list/mod.rs`
+  `--accent`/`--muted`, `popup_list/mod.rs` `--accent`); a shape field (fill only, or bar and fill) keeps
+  that switchable per theme.
+- The bar's glyph. `BorderCharset` has the box-drawing set only, and a left-only `Border` (`Sides::new(false,
+  false, false, true)`) takes a whole column; a thin glyph such as `▎` or `┃` there needs either a charset
+  with that vertical or a field on `Shape` for it. The column has to be reserved when the row or field is
+  not marked too (blank, same fill), or text shifts by one cell as the mark moves.
+- Its color: `--ring` for focus and `--primary` for selection are the same purple in both palettes, so one
+  variable would do; keeping the two lets a theme split them.
