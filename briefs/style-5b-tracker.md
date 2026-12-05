@@ -31,4 +31,23 @@ you chose, so the guide can be corrected.
 
 ## Steps
 
+Both steps touch only `tuidom-components/examples/tracker.rs`.
+
+1. **Shell.** Drop the `MenuBar` (its File/Task/Help items are all in the palette) and the `Split`: the screen
+   is a row of a fixed-width sidebar (28 columns, `--card`, padded `1 2`, a bold "Projects" heading over the
+   `Tree`) and the main column on the base (padded `1 2 0 2`, `gap: 1 0`) holding the `Tabs` and a fill-less
+   footer: the progress bar and `n/m done` at the left, three hints at the right (`n new`, `? keys`,
+   `ctrl+p commands`). Styles written with `style!`. Check: the example builds; the status line test is
+   rewritten for the new footer text and still checks that the fill follows the progress.
+2. **Panes and overlays.** The summary line as a `FactLine` (scope in primary, counts muted); task rows
+   `Done` muted and blocked in warning through `row_tone` (the word `(blocked)` stays); Details straight on
+   the base: a bold `T-n` heading with the project muted beside it, the form, Save/Delete with their
+   tooltips; with no task open, the guide's empty state (one muted line centered, a hint under it). The
+   new-task modal ends in a row of hints (`tab next`, `esc cancel`) and the buttons at the right. The keys
+   modal becomes `KeyHelp` in groups (Move, Tasks, App), carrying every key the old modal and footer named.
+   The palette grouped with `MenuItem::heading` ("Tasks", "Show", "App"), shortcuts as typed. Check: lint,
+   `cargo test -p tuidom-components --example tracker`, then the workspace tests.
+
+Built by me: two code steps in one file, under the three that go to a coder.
+
 ## Findings
