@@ -381,3 +381,65 @@ fn rebound_keys_expand_and_collapse() {
     f.h.press(KeyCode::Char('l'));
     assert_eq!(selected(&f).as_deref(), Some("main"));
 }
+
+#[test]
+fn a_selection_the_app_writes_scrolls_into_view() {
+    let selected = state(Some("n0".to_string()));
+    let mut h = Harness::new(16, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(16));
+        style.height(Length::Cells(6));
+        let nodes: Vec<TreeNode> = (0..30)
+            .map(|i| TreeNode::new(format!("n{i}"), format!("node {i}")))
+            .collect();
+        view! {
+            box {
+                test_id: "host",
+                Tree {
+                    nodes: nodes.clone(),
+                    expanded: state(HashSet::new()),
+                    selected: selected,
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    selected.set(Some("n20".to_string()));
+    assert_eq!(rows(&mut h)[5], "  node 20");
+    selected.set(Some("n2".to_string()));
+    assert_eq!(rows(&mut h)[0], "  node 2");
+}
+
+#[test]
+fn selecting_a_node_added_in_the_same_batch_scrolls_to_it() {
+    let flat = |n: usize| -> Vec<TreeNode> {
+        (0..n)
+            .map(|i| TreeNode::new(format!("n{i}"), format!("node {i}")))
+            .collect()
+    };
+    let (nodes, selected) = (state(flat(20)), state(Some("n0".to_string())));
+    let mut h = Harness::new(16, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(16));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Tree {
+                    nodes: nodes.get(),
+                    expanded: state(HashSet::new()),
+                    selected: selected,
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    assert_eq!(rows(&mut h)[0], "  node 0");
+    tuidom_ui::batch(|| {
+        nodes.set(flat(21));
+        selected.set(Some("n20".to_string()));
+    });
+    assert_eq!(rows(&mut h)[5], "  node 20");
+}

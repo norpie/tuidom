@@ -547,7 +547,9 @@ opens it, `?` in the showcase, is up to the app.
 `List`, `Tree` and `Table` show large collections through a
 [virtual list](reactive-ui.md#large-collections): only the rows in view exist. They share their
 keys: Up and Down move the selection, PageUp and PageDown a screenful, Home and End to either
-end, and the view scrolls as little as needed to keep the selection visible. Enter calls
+end, and the view scrolls as little as needed to keep the selection visible. It does so however
+the selection moves: an app writing `selected`, for a search or to pick a row that just arrived,
+scrolls it into view too, even when the row arrives in the same batch. Enter calls
 `on_activate`. To scroll, their `style` must bound their height: a fixed height, or flex grow
 with `min_height(0)` on every flexible column between them and a definite height (see
 [minimum and maximum sizes](layout.md#minimum-and-maximum-sizes)). One left unbounded grows to

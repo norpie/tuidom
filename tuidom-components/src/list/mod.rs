@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use tuidom::event::MouseButton;
 use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
 use tuidom_ui::{
-    Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
-    virtual_list_ref,
+    Callback, Children, Signal, View, component, derived, effect, node_ref, on_mount, state, view,
+    virtual_list, virtual_list_ref,
 };
 
 use crate::keys::{ListKeys, matches, resolve};
@@ -19,9 +19,10 @@ use crate::marking::{Marking, gutter, gutter_style};
 /// Only the rows in view exist, so `count` can be large. Each row is `row_height` cells tall,
 /// one unless given, and `render` runs when a row scrolls into view. While the list is focused,
 /// Up and Down move the selection a row, PageUp and PageDown a screenful, and Home and End to
-/// either end, scrolling as little as needed to keep it in view; at the first or last row, Up
-/// or Down moves focus on as usual. Enter calls `on_activate` with the selected index, and a
-/// click selects a row, as does a right press, so a surrounding
+/// either end; at the first or last row, Up or Down moves focus on as usual. However `selected`
+/// changes, by these keys or a write from the app, the list scrolls as little as needed to show
+/// the selected row, once it has been laid out. Enter calls `on_activate` with the selected
+/// index, and a click selects a row, as does a right press, so a surrounding
 /// [`ContextMenu`](crate::ContextMenu) acts on the row it opened over. The selected row is filled
 /// with `--accent` while the list is focused and `--muted` otherwise; plain text in it takes the
 /// matching foreground.
@@ -73,6 +74,13 @@ pub fn List(
             .map_or(1, |layout| layout.scrollport.height);
         usize::from((height / row_height.get().max(1)).max(1))
     };
+    // A row appended with its selection reaches the list after this runs; the ref keeps the
+    // index for the list's next count. Created once the list is bound to the ref.
+    on_mount(move || {
+        effect(move || {
+            list.scroll_into_view(selected.get());
+        })
+    });
 
     let rows = Children::new(move || {
         let render = render.clone();

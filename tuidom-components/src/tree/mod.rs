@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use tuidom::event::MouseButton;
 use tuidom::style::{Color, FlexDirection, Overflow, Style};
 use tuidom_ui::{
-    Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
-    virtual_list_ref,
+    Callback, Children, Signal, View, component, derived, effect, node_ref, on_mount, state,
+    untracked, view, virtual_list, virtual_list_ref,
 };
 
 use crate::keys::{ListKeys, matches, resolve};
@@ -59,9 +59,9 @@ impl TreeNode {
 /// Only the rows in view exist, so the tree can be large. A node with children is marked `▸`,
 /// or `▾` while expanded, and each level is indented two cells. While the tree is focused, Up,
 /// Down, PageUp, PageDown, Home and End move the selection over the rows shown, as in a
-/// [`List`](crate::List). Right expands the selected node, or moves to its first child once
-/// expanded; Left collapses it, or moves to its parent. Enter calls `on_activate` with the
-/// selected id. A click or a right press selects a row, and a click on its marker also expands or
+/// [`List`](crate::List), and a write of `selected` from the app scrolls to its row once the row
+/// is shown. Right expands the selected node, or moves to its first child once expanded; Left
+/// collapses it, or moves to its parent. Enter calls `on_activate` with the selected id. A click or a right press selects a row, and a click on its marker also expands or
 /// collapses it. The selected row is drawn like a list's.
 ///
 /// A node can be given its children when it is first expanded instead of up front: one marked
@@ -131,6 +131,22 @@ pub fn Tree(
         }
     };
     let page = move || usize::from(frame_ref.layout().map_or(1, |l| l.scrollport.height).max(1));
+    // Follows the rows only while the selected node is not among them, so expanding a node or
+    // new `nodes` leaves a scrolled view alone once the selection has been shown.
+    on_mount(move || {
+        effect(move || {
+            let id = selected.get();
+            let index = untracked(|| {
+                rows.with(|rows| rows.iter().position(|row| Some(&row.id) == id.as_ref()))
+            });
+            match index {
+                Some(index) => {
+                    list.scroll_into_view(index);
+                }
+                None => rows.with(|_| ()),
+            }
+        })
+    });
 
     let content = Children::new(move || {
         virtual_list(

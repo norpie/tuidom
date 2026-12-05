@@ -669,3 +669,41 @@ fn rebound_keys_scroll_sideways_and_sort() {
     h.press(KeyCode::Char('s'));
     assert_eq!(passed.get(), vec![KeyCode::Right, KeyCode::Char('s')]);
 }
+
+#[test]
+fn selecting_a_row_appended_in_the_same_batch_scrolls_to_it() {
+    let (count, selected) = (state(20), state(0));
+    let mut h = Harness::new(24, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(24));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Table {
+                    columns: columns(),
+                    count: count.get(),
+                    cell: move |(row, column): (usize, usize)| format!("{row}.{column}"),
+                    selected: selected,
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    selected.set(15);
+    assert!(
+        body_row(&mut h, 5).starts_with("15.0"),
+        "{:?}",
+        body_row(&mut h, 5)
+    );
+    tuidom_ui::batch(|| {
+        count.set(21);
+        selected.set(20);
+    });
+    assert!(
+        body_row(&mut h, 5).starts_with("20.0"),
+        "{:?}",
+        body_row(&mut h, 5)
+    );
+}

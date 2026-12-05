@@ -7,8 +7,8 @@ use tuidom::event::{DragEvent, DragPhase, MouseButton};
 use tuidom::style::{Border, Color, FlexDirection, Length, Overflow, ScrollbarShow, Sides, Style};
 use tuidom::virtualize::Window;
 use tuidom_ui::{
-    Callback, Children, Signal, View, component, derived, dyn_text, fragment, node_ref, on_cleanup,
-    on_mount, state, use_document, view, virtual_grid, virtual_grid_ref,
+    Callback, Children, Signal, View, component, derived, dyn_text, effect, fragment, node_ref,
+    on_cleanup, on_mount, state, use_document, view, virtual_grid, virtual_grid_ref,
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -64,7 +64,8 @@ pub struct Sort {
 /// again when a signal it read changes. Columns are separated by a line in `--border`, and a line
 /// under the bold header divides it from the rows. The header stays put while the rows scroll,
 /// and follows them sideways when the columns are wider than the table. Selecting, scrolling and
-/// activating work as in a [`List`](crate::List), and Left and Right scroll a column at a time.
+/// activating work as in a [`List`](crate::List), including scrolling to a selection the app
+/// writes, and Left and Right scroll a column at a time.
 /// Given `marked`, rows are marked as a list's are, the marks drawn in a column before the first,
 /// which scrolls sideways with the rest.
 ///
@@ -236,6 +237,12 @@ pub fn Table(
             }),
             Err(err) => tracing::warn!(?body, "table header cannot follow its rows: {err}"),
         }
+    });
+    // As in a list, the ref keeps a row appended with its selection for the grid's next count.
+    on_mount(move || {
+        effect(move || {
+            grid.scroll_row_into_view(selected.get());
+        })
     });
 
     let body = Children::new(move || {

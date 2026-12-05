@@ -462,3 +462,54 @@ fn a_keys_prop_wins_over_provided_keys() {
     h.press(KeyCode::Char('n'));
     assert_eq!(selected.get(), 1);
 }
+
+/// A list of `count` rows under a box above it, the count read from the signal.
+fn growing(count: Signal<usize>, selected: Signal<usize>) -> Harness {
+    Harness::new(12, 6, move || {
+        install_theme(Theme::dark());
+        view! {
+            box {
+                style: column(),
+                box { test_id: "above", focusable: true, text("above") },
+                List {
+                    count: count.get(),
+                    selected: selected,
+                    render: move |i| text(format!("item {i}")).into(),
+                    style: sized(5),
+                },
+            }
+        }
+    })
+}
+
+#[test]
+fn a_selection_the_app_writes_scrolls_into_view() {
+    let selected = state(0);
+    let mut h = harness(50, selected, state(Vec::new()));
+    selected.set(30);
+    assert_eq!(text_at(&mut h, 5), "item 30");
+    selected.set(3);
+    assert_eq!(text_at(&mut h, 1), "item 3");
+}
+
+#[test]
+fn selecting_a_row_appended_in_the_same_batch_scrolls_to_it() {
+    let (count, selected) = (state(20), state(0));
+    let mut h = growing(count, selected);
+    assert_eq!(text_at(&mut h, 1), "item 0");
+    tuidom_ui::batch(|| {
+        count.set(21);
+        selected.set(20);
+    });
+    assert_eq!(text_at(&mut h, 5), "item 20");
+}
+
+#[test]
+fn rows_arriving_later_leave_a_scrolled_view_alone() {
+    let (count, selected) = (state(20), state(0));
+    let mut h = growing(count, selected);
+    h.scroll(2, 3, -4);
+    assert_eq!(text_at(&mut h, 1), "item 4");
+    count.set(30);
+    assert_eq!(text_at(&mut h, 1), "item 4");
+}
