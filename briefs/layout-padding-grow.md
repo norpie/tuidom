@@ -87,3 +87,56 @@ asserting frame 3 and area 1 at padding (1, 1), and the workspace tests passing.
   translation that avoids the floor without changing what the styles mean (for instance moving a column's
   vertical padding onto an extra wrapper or into margins changes painting and hit-testing). Not worth doing
   with the upstream fix available.
+
+**22:23, what upgrading taffy costs (probes, not committed).** Both touch `tuidom/Cargo.toml` and
+`Cargo.lock`, outside this brief's files, so they wait on the lead.
+
+- **0.16.1** (latest). The API changed: the measure closure now takes a `LayoutInput` and returns a
+  `LayoutOutput` (wrap the existing `measure_fn` in `taffy::compute_leaf_layout`), `min_size` and
+  `max_size` are `LengthPercentageAuto`, and `align_items`, `align_content` and `justify_content` are no longer
+  `Option`. About 20 lines in `tuidom/src/layout/mod.rs`; the probe's diff was saved to
+  `/tmp/tuidom-a542-taffy16-port.diff`. With it the smallest case comes out right: (1, 1) frame 3, area 1;
+  (2, 2) frame 5, area 1. The workspace tests (`/tmp/tuidom-a542-taffy16-tests.log`): 2 failures.
+  - `tuidom` `document::tests::absolute_node_paints_and_hit_tests_outside_its_parent`: a text node absolute
+    at (3, 2) in a 2x1 parent is no longer painted. 0.16 lays absolute children out in a new
+    `compute/oof.rs`, which hands the measure a definite available width of the containing block minus the
+    inset (2 - 3, floored at 0), and tuidom's `measure_natural` clips the text to a definite available
+    width, so it measures 0 wide.
+  - `tuidom-components` `text_input::tests::a_stretched_field_keeps_its_text_on_the_middle_row`: a text
+    input in a plain box on a 12x5 screen loses its text (row 2 empty). Same cause as under 0.13.0, below.
+- **0.13.0** (the first release with the fix). Same API as 0.11, so a version bump only. The workspace tests
+  (`/tmp/tuidom-a542-taffy13-tests.log`): every `tuidom` test passes, 2 `tuidom-components` failures. Both
+  pass again on 0.12.2 (`=0.12.2`, run 22:24), so both come from 0.12.2..0.13.0.
+  - `text_input::tests::a_stretched_field_keeps_its_text_on_the_middle_row` passed on 0.11 by the bug
+    itself. The single-line input is out of flow (`overlay()`, absolute), so nothing in flow gives the
+    field a width in that test's auto-width row host; under 0.11 the strip's contribution was floored at
+    the frame's left and right padding, 1 + 1 = 2, which happened to fit "hi". Checked on 0.12.2 with
+    "hello": the field is 4 wide and shows " he". With the fix the field is 2 wide, its padding only,
+    which is what `overlay()`'s doc comment asks for. The test, not the layout, needs changing: give the
+    host a width, as the file's `harness` does.
+  - `table::tests::scrolled_fully_right_under_the_bar_the_last_column_shows_whole`: scrolled fully right,
+    the header row reads `"     │ Siz"`, one cell short of the body. Not diagnosed. It passes on 0.16.1, so
+    upstream changed it again after 0.13.0. The header has only a bottom border, so #1007 (scroll range
+    symmetric in border) is not an obvious fit.
+- Under 0.16.1 the absolute-text failure is a decision for tuidom: `resolve_measured_axis` in
+  `tuidom/src/layout/mod.rs` returns `natural.min(limit)` for a definite available width (pinned by the test
+  `text_measurement_clips_to_definite_available_space`). 0.11 gave an absolute child the whole containing
+  block as its available width; 0.16 gives it the containing block less its inset, as CSS does, so a text
+  node placed past its parent's right edge measures 0 wide. A browser would still give it its min-content
+  width.
+
+**22:26, where this stops.** All probes are reverted; the branch is at 0.11.0 with only this brief changed.
+The engine test the brief asks for fails on 0.11.0, so it goes in with the upgrade rather than before it.
+Built on the smallest case: root column, `frame` column with `padding(EdgeInsets::new(1, 2, 1, 2))`, `area`
+with `min_height(Length::Cells(1))` and `flex_grow(1.0)`, `compute_layout(12, 10)`; assert frame height 3
+and area height 1 (and, from the probes, padding (0, 2) gives frame 3, area 1; (2, 2) gives frame 5,
+area 1).
+
+What I would do next, once the lead picks a version and allows `tuidom/Cargo.toml` and `Cargo.lock`
+(and, for the text input test, `tuidom-components/src/text_input/tests.rs`):
+
+1. 0.16.1, preferred: it is current and the table test passes on it. Port `tuidom/src/layout/mod.rs` (the
+   saved diff), decide how text measures under a definite available width smaller than its content (the
+   absolute-text test), fix the text input test's host width, add the engine test above.
+2. 0.13.0: bump only, fix the text input test, add the engine test, and diagnose the table header first,
+   since it is a regression on that version that a later one undoes.
