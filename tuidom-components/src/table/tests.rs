@@ -810,3 +810,32 @@ fn headings_stay_over_their_columns_under_the_bar() {
     assert_eq!(h.find_text("Size").unwrap().0, h.find_text("30").unwrap().0);
     assert_eq!(h.cell(0, 2).unwrap().text, "\u{258E}");
 }
+
+#[test]
+fn scrolled_fully_right_under_the_bar_the_last_column_shows_whole() {
+    let mut h = Harness::new(10, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(10));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Table {
+                    columns: columns(),
+                    count: 50,
+                    cell: move |(row, column): (usize, usize)| match column {
+                        0 => format!("file_{row}"),
+                        _ => format!("{}", row * 10),
+                    },
+                    selected: state(0),
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    let (_, body) = parts(&mut h);
+    h.document().scroll_to(body, u16::MAX, 0).unwrap();
+    assert!(h.row(4).contains("│ 20"), "{:?}", h.row(4));
+    assert!(h.row(0).contains("│ Size"), "{:?}", h.row(0));
+}
