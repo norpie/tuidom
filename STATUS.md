@@ -5,7 +5,7 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- investigator: taffy 0.16.1 upgrade for the padding fault (`briefs/layout-padding-grow.md`), since 22:18.
+- investigator: taffy 0.16.1 upgrade for the padding fault (`briefs/done/layout-padding-grow.md`), since 22:18.
 
 ## Next
 

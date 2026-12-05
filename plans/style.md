@@ -88,7 +88,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] segmented control keeps its width when shrunk
    - [x] guide corrections
    - [x] the bar as decision 11, and the prompt's half-block bottom row
-   - [ ] the prompt's full blank row on top: waits on `briefs/layout-padding-grow.md` (user, 12-05)
+   - [ ] the prompt's full blank row on top: waits on `briefs/done/layout-padding-grow.md` (user, 12-05)
 5. **Examples remade** (done). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.
@@ -147,7 +147,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   glyphs where a border meets a half-block edge (user chose engine over splitting components); the bar is `┃`
   beside the fill everywhere, `╹` over the prompt's `▀` row (decision 11, user); guide gaps filled. Lint clean,
   1810 passed, 0 failed, 14 ignored on `main`. Open: the prompt's top row, blocked by a layout fault (padding
-  top and bottom grow a `flex_grow` child by both), `briefs/layout-padding-grow.md`, to an investigator; Enter
+  top and bottom grow a `flex_grow` child by both), `briefs/done/layout-padding-grow.md`, to an investigator; Enter
   in a `NumberInput` doesn't submit a modal; `Drawer` has no `on_submit`.
 - 2026-12-05 22:27 The padding fault is in taffy 0.11 (`determine_container_main_size` floors a growing item by the
   container's padding; upstream #1018, 0.13.0). Decisions 12 and 13; the investigator upgrades to 0.16.1.
