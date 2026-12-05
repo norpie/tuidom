@@ -123,3 +123,36 @@ fn drawn_width(h: &mut Harness) -> u16 {
     let frame = frame(h);
     h.document().screen_rect(frame).unwrap().width
 }
+
+#[test]
+fn with_keep_focus_the_pointer_highlights_a_row_and_focus_stays_put() {
+    let (highlight, chosen) = (state(Some(0)), state(Vec::new()));
+    let mut h = Harness::new(20, 8, move || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        view! {
+            box {
+                style: host.clone(),
+                box { test_id: "field", focusable: true, text("field") },
+                ListBody {
+                    rows: items(3),
+                    highlight: highlight,
+                    max_rows: None,
+                    keep_focus: true,
+                    on_choose: move |i| chosen.update(|c| c.push(i)),
+                },
+            }
+        }
+    });
+    let field = h.find_attr("test_id", "field").unwrap();
+    h.focus(field);
+    let (x, y) = h.find_text("Item 2").unwrap();
+    h.hover(x, y);
+    assert_eq!(highlight.get(), Some(2));
+    assert_eq!(h.document().focused(), Some(field));
+
+    h.click_text("Item 1");
+    assert_eq!(chosen.get(), vec![1]);
+    assert_eq!(h.document().focused(), Some(field));
+}

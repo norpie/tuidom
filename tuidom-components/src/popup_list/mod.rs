@@ -135,6 +135,10 @@ pub(crate) fn PopupList(
 /// `empty`, when set, is drawn in `--muted-foreground` in place of the rows while there are none.
 /// A `filtered` list is typed into: Space is not a pick key, and no row is a tab stop. Without
 /// `framed`, the list draws no frame or fill of its own, for a surface that already has one.
+///
+/// With `keep_focus`, no row takes focus, so focus stays wherever it was, such as an input the
+/// list suggests completions for. The pointer moving over an enabled row highlights it instead,
+/// a click still picks it, and the keys are the caller's to handle, with [`step_highlight`].
 #[component]
 pub(crate) fn ListBody(
     rows: Vec<PopupRow>,
@@ -143,6 +147,7 @@ pub(crate) fn ListBody(
     max_rows: Option<u16>,
     #[prop(default)] filtered: bool,
     #[prop(default = true)] framed: bool,
+    #[prop(default)] keep_focus: bool,
     #[prop(default)] empty: String,
     on_choose: Callback<usize>,
     #[prop(default)] on_sideways: Callback<Sideways>,
@@ -266,10 +271,15 @@ pub(crate) fn ListBody(
                     },
                     box {
                         item: i,
-                        focusable: !row.disabled,
+                        focusable: !row.disabled && !keep_focus.get(),
                         tab_stop: !filtered.get() && highlight.get() == Some(i),
                         style: row_style(highlight.get() == Some(i), &shape.get()),
                         on_focus: move |_| highlight.set(Some(i)),
+                        on_pointer_move: move |_| {
+                            if keep_focus.get() && !row.disabled {
+                                highlight.set(Some(i));
+                            }
+                        },
                         on_click: move |_| {
                             if !row.disabled {
                                 choose(i);
