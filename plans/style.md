@@ -80,7 +80,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] `LabelTone::Faint` and the status line
    - [x] tabs
    - [x] guide updated to use them, empty state included
-5c. **Follow-ups from the examples** (done but the top row). `briefs/done/style-5c-followups.md`. Submit on Enter for a form (`TextInput`/`Modal`), or the guide
+5c. **Follow-ups from the examples** (done). `briefs/done/style-5c-followups.md`. Submit on Enter for a form (`TextInput`/`Modal`), or the guide
    drops `enter save`; a `Fact` in parts with their own tones (a path's `›` faint); the guide corrected where
    the remakes found it silent (`briefs/done/style-5b-*.md` Findings).
    - [x] form submit
@@ -88,7 +88,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] segmented control keeps its width when shrunk
    - [x] guide corrections
    - [x] the bar as decision 11, and the prompt's half-block bottom row
-   - [ ] the prompt's full blank row on top: waits on `briefs/done/layout-padding-grow.md` (user, 12-05)
+   - [x] the prompt's full blank row on top, after `briefs/done/layout-padding-grow.md` (user, 12-05)
 5. **Examples remade** (done). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.
@@ -151,3 +151,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   in a `NumberInput` doesn't submit a modal; `Drawer` has no `on_submit`.
 - 2026-12-05 22:27 The padding fault is in taffy 0.11 (`determine_container_main_size` floors a growing item by the
   container's padding; upstream #1018, 0.13.0). Decisions 12 and 13; the investigator upgrades to 0.16.1.
+- 2026-12-05 22:35 Taffy 0.16.1 landed after a rebase (bd67020..719f7bb): padding no longer grows a flex child,
+  text keeps its natural size when offered less room (decision 13). Then the prompt's blank top row (lead,
+  `field.rs`, 8 text area tests shifted a row). Lint clean, 1811 passed, 0 failed, 14 ignored on `main`. All
+  stages done; the milestone waits on the user's look at the examples.
