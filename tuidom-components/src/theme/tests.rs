@@ -340,3 +340,22 @@ fn both_palettes_have_five_distinct_chart_colors() {
         }
     }
 }
+
+#[test]
+fn the_accent_bar_marks_the_left_column_of_every_row() {
+    let mut h = Harness::new(8, 3, || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.flex_direction(FlexDirection::Column);
+        style.border(accent_bar());
+        style.border_color(Color::var("--primary"));
+        view! { box { style: style.clone(), text("a"), text("b"), text("c") } }
+    });
+    let primary = crate::test_support::shown(&Theme::dark(), "--primary");
+    for (y, ch) in [(0, "a"), (1, "b"), (2, "c")] {
+        let bar = h.cell(0, y).unwrap();
+        assert_eq!(bar.text, "\u{258E}", "row {y}");
+        assert_eq!(bar.fg, Some(primary), "row {y}");
+        assert_eq!(h.cell(1, y).unwrap().text, ch, "row {y}");
+    }
+}

@@ -12,6 +12,10 @@ pub enum LabelTone {
     Default,
     /// Hints and secondary text, in `--muted-foreground`.
     Muted,
+    /// Separators and what only separates, in `--faint-foreground`; nothing that has to be read.
+    Faint,
+    /// One or two words a screen, such as a status line's first fact, in `--primary`.
+    Accent,
     /// Something that went well, in `--success`.
     Success,
     /// Something that needs attention, in `--warning`.
@@ -25,6 +29,8 @@ impl LabelTone {
         match self {
             LabelTone::Default => "--foreground",
             LabelTone::Muted => "--muted-foreground",
+            LabelTone::Faint => "--faint-foreground",
+            LabelTone::Accent => "--primary",
             LabelTone::Success => "--success",
             LabelTone::Warning => "--warning",
             LabelTone::Destructive => "--destructive",

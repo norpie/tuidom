@@ -18,7 +18,7 @@ use tuidom_ui::{
 
 pub use palette::Palette;
 pub(crate) use shape::bar_edge;
-pub use shape::{Density, FocusMark, RowHighlight, Shape, Surface};
+pub use shape::{Density, FocusMark, RowHighlight, Shape, Surface, accent_bar};
 
 /// A palette and a shape, plus whether the root paints the palette's background.
 #[derive(Debug, Clone, PartialEq, Default)]

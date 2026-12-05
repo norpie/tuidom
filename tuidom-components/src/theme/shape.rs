@@ -94,6 +94,14 @@ pub(crate) const BAR: BorderCharset = BorderCharset {
     bottom_right: '\u{258E}',
 };
 
+/// The theme's accent bar: a left-only border drawn with a quarter block flush to the cell's left
+/// edge. Put it on any box with `border_color` set to `--primary` (or `--ring`) to mark it the way
+/// the theme's own components do, such as a message in a transcript. The charset needs no theme, so
+/// this is a free function.
+pub fn accent_bar() -> Border {
+    Border::new(BAR).with_sides(Sides::new(false, false, false, true))
+}
+
 /// Sets `style`'s left edge to the bar's column. `Some(color)` draws the bar there as a border,
 /// with `padding` as given; `None` leaves the column blank by adding a cell of left padding, so
 /// the content box is the same either way. `padding` is the whole inset because a style has no
@@ -101,7 +109,7 @@ pub(crate) const BAR: BorderCharset = BorderCharset {
 pub(crate) fn bar_edge(style: &mut Style, mut padding: EdgeInsets, color: Option<Color>) {
     match color {
         Some(color) => {
-            style.border(Border::new(BAR).with_sides(Sides::new(false, false, false, true)));
+            style.border(accent_bar());
             style.border_color(color);
         }
         None => padding.left += 1,
