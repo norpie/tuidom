@@ -65,6 +65,7 @@ Written 21:40. Paths are under `tuidom-components/src/` unless given in full. Ev
      cell in `--faint-foreground`, `Big Pickle` in `--foreground` when given `Default`, `2.3s` in
      `--muted-foreground`; one fact draws no separator.
 3. **Prompt-capable `TextArea`.** Files: `text_area/mod.rs`, `text_area/tests.rs`, `text_input/mod.rs`,
+   `number_input/mod.rs` (it builds a `TextField` too; added 22:05),
    `field.rs` (only if the frame needs it).
    - `#[prop(default)] max_rows: u16`: above `rows`, the area starts `rows` tall and grows with its lines
      (wrapped lines counted, as the engine measures a multiline input) up to `max_rows`, then scrolls as now.
@@ -121,3 +122,21 @@ steps 1 to 4 built, so I write it myself.
 - Design calls: the status line is `FactLine` (tracker.rs has a local `StatusLine`); `LabelTone::Accent` added
   for its first fact; the footer gap comes from the frame column's `gap`, so no footer means no gap row
   (`Children` cannot say whether it is empty); the prompt's bar is the focus bar, shown only while focused.
+- Step 2 (coder), b442d4b: `Fact` and `FactLine`, one text node of spans; empty facts dropped.
+- Step 3 (coder), 43f0da7: `TextArea` `max_rows` and `footer`. `number_input/mod.rs` added to the step's
+  files, since it builds a `TextField` too. Verified by test: with no footer there is no gap row, so an unused
+  slot adds no in-flow node.
+- Found in step 3: a bare Enter did not grow a growing area. The engine measured an Input's height with
+  `text::lines`, which drops the empty line after a trailing newline, so the area scrolled to that line
+  instead (the typed text went out of view) until a character was typed. With the lead's go-ahead, fixed in
+  `tuidom/src/layout/mod.rs` by counting an Input's lines as `text::input_lines` does (84cabb6, with an
+  engine test), plus a component test (0fba165). This also makes an empty Input measure one row instead of
+  none; no existing test moved (workspace: all pass).
+- Step 4 (coder), 208f0d7: tabs. Under `Bar` the focused tab's label is `--foreground` (the brief left it
+  open; muted on `--muted` reads poorly). `Ring` tints from `--accent`/`--muted`.
+- Step 5 (me), docs commit: guide (accent bar via `accent_bar()`, prompt as one `TextArea`, transcript and
+  status lines through `FactLine`, `LabelTone::Faint` for separators, an empty-pane and a tabs section),
+  components.md, glossary (`Fact Line`, accent bar, focus mark), FEATURES.
+- Checks at the end: lint clean; `cargo test --workspace` all pass (components 473, engine lib 929).
+- Open: `docs/code.md` (the code map, the lead's) needs `fact_line/`; the guide's sketches are not compiled
+  by anything, only checked by hand against the exports.
