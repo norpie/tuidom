@@ -27,6 +27,13 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    `Theme::light()` doesn't stay shadcn's while dark changes.
 6. **Examples (user, 12-05).** At the end, the showcase and tracker examples are remade in the new style:
    layout and patterns, not only colors.
+7. **Components before examples (user, 12-05).** Stage 4's component gaps are filled first (stage 5a), and
+   the examples use them rather than hand-building.
+8. **Tabs (user, 12-05).** The active tab on a lighter fill, the others muted on the base, as opencode's
+   session tabs.
+9. **Tracker's menu bar (user, 12-05).** Dropped; the grouped command palette replaces it.
+10. **Showcase prompt section (user, 12-05).** A new section with a short transcript, a user message with the
+    bar, and the prompt box with a status line.
 
 ## Stages
 
@@ -53,6 +60,14 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    screen, the command palette, overlays). Glossary entries for new terms.
    - [x] guide
    - [x] glossary, FEATURES, code map
+5a. **Components for the examples** (in progress). Stage 4's gaps: a public accent bar, a `TextArea` that
+   holds a footer inside its fill and grows to a maximum number of rows, `LabelTone::Faint`, a status line
+   component, `Tabs` per decision 8, and an empty-state pattern in the guide. `briefs/style-5a-parts.md`.
+   - [ ] public accent bar
+   - [ ] prompt-capable `TextArea`
+   - [ ] `LabelTone::Faint` and the status line
+   - [ ] tabs
+   - [ ] guide updated to use them, empty state included
 5. **Examples remade.** `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.
@@ -89,3 +104,4 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   cells, approved). Lint clean, 1781 passed, 0 failed, 14 ignored on `main`. Component gaps found for stage 5
   (public accent bar, a prompt `TextArea` with footer and growing rows, `LabelTone::Faint`, a status line
   helper, tabs' look, an empty state) and per-example patterns: end of `briefs/done/style-4-guide.md`.
+- 2026-12-05 21:33 Decisions 7 to 10 (user). Stage 5a to a worker: `briefs/style-5a-parts.md`.
