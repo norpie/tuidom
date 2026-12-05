@@ -25,6 +25,8 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    and `components.md`.
 5. **Light theme (default until the user says otherwise).** A native light counterpart with the same roles, so
    `Theme::light()` doesn't stay shadcn's while dark changes.
+6. **Examples (user, 12-05).** At the end, the showcase and tracker examples are remade in the new style:
+   layout and patterns, not only colors.
 
 ## Stages
 
@@ -43,13 +45,20 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    shortcuts); section headings in the command palette; separators in the faint level.
    - [ ] key hints
    - [ ] command palette sections and right-aligned shortcuts
-4. **Guide and demo.** The guide in `docs/`, glossary entries for new terms, the demo showing the style.
+4. **Guide.** The guide in `docs/`: the colors and text levels, and the layout patterns taken from opencode and
+   dataverse (spacing and padding, a footer of key hints, a sidebar on its own fill, the prompt box, the welcome
+   screen, the command palette, overlays). Glossary entries for new terms.
    - [ ] guide
    - [ ] glossary, FEATURES, code map
-   - [ ] demo
+5. **Examples remade.** `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
+   layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
+   shows components.
+   - [ ] showcase
+   - [ ] tracker
 
 ## Left open
 
 ## Log
 
 - 2026-12-05 20:49 Dataverse read by a chore: `briefs/style-dataverse.md` (6093717). Milestone drafted.
+- 2026-12-05 20:51 Stage 5 added: showcase and tracker remade in the style, layout and patterns included (user).
