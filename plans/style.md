@@ -60,15 +60,15 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    screen, the command palette, overlays). Glossary entries for new terms.
    - [x] guide
    - [x] glossary, FEATURES, code map
-5a. **Components for the examples** (in progress). Stage 4's gaps: a public accent bar, a `TextArea` that
+5a. **Components for the examples** (done). Stage 4's gaps: a public accent bar, a `TextArea` that
    holds a footer inside its fill and grows to a maximum number of rows, `LabelTone::Faint`, a status line
-   component, `Tabs` per decision 8, and an empty-state pattern in the guide. `briefs/style-5a-parts.md`.
-   - [ ] public accent bar
-   - [ ] prompt-capable `TextArea`
-   - [ ] `LabelTone::Faint` and the status line
-   - [ ] tabs
-   - [ ] guide updated to use them, empty state included
-5. **Examples remade.** `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
+   component, `Tabs` per decision 8, and an empty-state pattern in the guide. `briefs/done/style-5a-parts.md`.
+   - [x] public accent bar
+   - [x] prompt-capable `TextArea`
+   - [x] `LabelTone::Faint` and the status line
+   - [x] tabs
+   - [x] guide updated to use them, empty state included
+5. **Examples remade** (in progress; 5b). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.
    - [ ] showcase
@@ -104,4 +104,9 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   cells, approved). Lint clean, 1781 passed, 0 failed, 14 ignored on `main`. Component gaps found for stage 5
   (public accent bar, a prompt `TextArea` with footer and growing rows, `LabelTone::Faint`, a status line
   helper, tabs' look, an empty state) and per-example patterns: end of `briefs/done/style-4-guide.md`.
-- 2026-12-05 21:33 Decisions 7 to 10 (user). Stage 5a to a worker: `briefs/style-5a-parts.md`.
+- 2026-12-05 21:33 Decisions 7 to 10 (user). Stage 5a to a worker: `briefs/done/style-5a-parts.md`.
+- 2026-12-05 21:45 Stage 5a landed (bb47a1d..9e4b11e): public `accent_bar()`, `LabelTone::{Faint, Accent}`,
+  `FactLine`, `TextArea` `max_rows` and `footer`, `Tabs` with a filled active tab; engine fix 84cabb6 (an
+  Input measures the empty line after a trailing newline; an empty Input is now one row, no test moved).
+  Guide updated, empty state and tabs sections added. Lint clean, 1795 passed, 0 failed, 14 ignored on `main`.
+- 2026-12-05 21:45 Stage 5b to two workers: `briefs/style-5b-showcase.md`, `briefs/style-5b-tracker.md`.
