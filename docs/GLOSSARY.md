@@ -344,11 +344,11 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Density** — How much padding sits inside controls: `Compact` or `Comfortable`. See [what a theme holds](components.md#what-a-theme-holds).
 
-**FocusMark** — How a focused component shows it: `Bar` draws the accent bar on a flat field or button, `Ring` recolors its edge to `--ring`, `Underline` underlines its label, `Reverse` swaps its colors. Components with no bar take `Bar` as `Ring`. See [what a theme holds](components.md#what-a-theme-holds).
+**FocusMark** — How a focused component shows it: `Bar` draws the accent bar on a flat field or button or a tab, `Ring` recolors its edge to `--ring`, `Underline` underlines its label, `Reverse` swaps its colors. Components with no bar take `Bar` as `Ring`. See [what a theme holds](components.md#what-a-theme-holds).
 
 **RowHighlight** — How a collection draws its selected row: `Fill` changes the row's colors, `Bar` draws the accent bar over a lighter fill and keeps the text bright. See [what a theme holds](components.md#what-a-theme-holds).
 
-**Accent Bar** — A thin purple `▎` down the left edge of a focused field or button, or a selected row, drawn as a left-only border in a column kept blank when unmarked, so nothing moves. An app can draw it down any box the same way. See [what a theme holds](components.md#what-a-theme-holds) and [the accent bar](look-and-feel.md#the-accent-bar).
+**Accent Bar** — A thin purple `▎` down the left edge of a focused field, button or tab, or a selected row, drawn as a left-only border in a column kept blank when unmarked, so nothing moves. An app draws it down a box of its own with `accent_bar()`. See [what a theme holds](components.md#what-a-theme-holds) and [the accent bar](look-and-feel.md#the-accent-bar).
 
 **RootBackground** — Whether the document root is filled with `--background` (`Paint`) or left to the terminal (`Transparent`). See [what a theme holds](components.md#what-a-theme-holds).
 
@@ -365,6 +365,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 **Suggestions** — A list of items ranked against a query the app passes, floating under an input the app owns. The input keeps focus; while the list is open, its Up, Down, Enter and Escape are the list's. See [containers](components.md#containers).
 
 **Markdown Line** — One row of Markdown laid out at a width by `markdown_lines`: its spans, and the links on it with their number in the document. For drawing Markdown through a viewport the app keeps. See [data](components.md#data).
+
+**Fact Line** — A status line, `Build · Big Pickle · 2.3s`: facts in a row with a faint `·` between them, each in a `LabelTone`, muted unless given one. Drawn by `FactLine`; named apart from `StatusBar`, which is a footer with two slots. See [primitives](components.md#primitives).
 
 **Toaster** — The wrapper that shows the toasts components send through `use_toaster`, towered from a corner or edge of the screen, the top-right unless placed. See [feedback](components.md#feedback).
 

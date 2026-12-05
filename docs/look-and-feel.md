@@ -116,23 +116,19 @@ content.
 ## The accent bar
 
 The bar is `▎` in the accent down the left edge of what is marked. The components draw it
-themselves: a focused text input, text area, select, combobox or button, and the selected row of
+themselves: a focused text input, text area, select, combobox, button or tab, and the selected row of
 a list, table, tree, menu, select list or the command palette. It sits in a column those keep
 whether or not it shows, so nothing moves as focus or the selection does. In a list that has lost
 focus the bar turns `--muted-foreground` over a `--muted` fill, so the selection stays visible
 without claiming focus.
 
-opencode also puts it where nothing is focused: down the user's messages in the transcript and
-down the whole prompt box, status line included. A box gets it by hand as a left-only border:
+opencode also puts it where nothing is focused, such as down the user's messages in the
+transcript. A box gets it as a left-only border, which `accent_bar()` returns:
 
 ```rust
 use tuidom::style;
-use tuidom::style::{Border, BorderCharset, Color, Sides, Style};
-
-fn accent_bar() -> Border {
-    Border::new(BorderCharset { left: '▎', ..BorderCharset::single() })
-        .with_sides(Sides::new(false, false, false, true))
-}
+use tuidom::style::{Color, Style};
+use tuidom_components::accent_bar;
 
 fn marked(fill: &str) -> Style {
     let mut style = style! {
@@ -257,53 +253,36 @@ of an `if` on a signal, not a `Split`.
 
 opencode's prompt is a field on `--input` with the bar down its left, a blank row, and a status
 line inside the same fill: the agent in the accent, `·` faint, the model in primary, the provider
-muted. A `TextArea` draws its own fill and, when focused, its own bar, so here the box around it
-carries both and the area's frame is stripped:
+muted. It grows with what is typed, up to a few rows, then scrolls. A `TextArea` is all of that:
+`max_rows` lets it grow from `rows`, and its `footer` is drawn in its fill a blank row under the
+text, so the bar runs down both:
 
 ```rust
-use tuidom::spans::{Span, SpanStyle};
-use tuidom_ui::spans;
-
-fn bare() -> Style {
-    style! { border: none, padding: 0 }
-}
-
-fn prompt_box() -> Style {
-    let mut style = marked("--input");
-    style.gap(FlexGap::new(1, 0));
-    style
-}
-
-fn tinted(text: &str, var: &str) -> Span {
-    Span::new(text, SpanStyle::default().color(Color::var(var)))
+fn agent() -> Vec<Fact> {
+    vec![
+        Fact::new("Build").tone(LabelTone::Accent),
+        Fact::new("Big Pickle").tone(LabelTone::Default),
+        Fact::new("OpenCode"),
+    ]
 }
 
 #[component]
 fn Prompt(value: Signal<String>) -> View {
     view! {
-        box {
-            style: prompt_box(),
-            TextArea {
-                value: value,
-                rows: 1,
-                placeholder: "Ask anything…".to_string(),
-                style: bare(),
-            },
-            {
-                spans([
-                    tinted("Build", "--primary"),
-                    tinted(" · ", "--faint-foreground"),
-                    Span::plain("Big Pickle"),
-                    tinted(" OpenCode", "--muted-foreground"),
-                ])
-            },
+        TextArea {
+            value: value,
+            rows: 1,
+            max_rows: 6,
+            placeholder: "Ask anything…".to_string(),
+            footer: view! { FactLine { facts: agent() } },
         }
     }
 }
 ```
 
-A status line under a field works the same outside a box: a row of spans, one level per kind of
-information, never more than one of them in the accent.
+The bar is the field's focus mark, so it shows while the prompt has focus, which in a screen
+built around one is nearly always. A status line under a field works the same outside it: a
+`FactLine`, one level per kind of information, never more than one fact in the accent.
 
 ### A centered welcome screen
 
@@ -341,6 +320,50 @@ fn Welcome(value: Signal<String>) -> View {
 The hints line up with the prompt's right edge because they share its fixed-width column. A
 logo drawn in block characters is text like any other; draw its strokes in `--foreground` and
 its shadow in `--muted-foreground`, or as opencode does, half the word in each.
+
+### An empty pane
+
+A pane with nothing in it yet, no task picked or no results, says so in one muted line centered in
+the pane, as dataverse does. Centered, the line reads as the pane's state; at the top-left it reads
+as content that failed to load:
+
+```rust
+fn empty(message: &str) -> View {
+    view! {
+        box {
+            style: style! { flex_grow: 1, justify_content: center, align_items: center },
+            Label { text: message.to_string(), tone: LabelTone::Muted },
+        }
+    }
+}
+```
+
+Say what would fill it, "No task selected", and, when a key does it, add the hint under it:
+`n new task`. Leave out icons and borders.
+
+### Tabs
+
+`Tabs` draws its strip on whatever is behind it: the active tab on an `--accent` fill in primary
+bold, the others in muted with no fill, as opencode's session tabs are. Put the strip at the top of
+the region it switches, with the region's own padding, and keep tab names to a word or two:
+
+```rust
+view! {
+    Tabs {
+        tabs: vec!["Tasks".to_string(), "Details".to_string()],
+        selected: tab,
+        style: style! { flex_grow: 1, gap: 1 0 },
+        match tab.get() {
+            0 => { tasks_pane() },
+            _ => { details_pane() },
+        }
+    }
+}
+```
+
+Focus shows as the bar at the focused tab's left edge, in a column the tab keeps for it. A
+sidebar list does the same job with more room per name, so prefer one once there are more than
+five or six sections.
 
 ### The command palette
 
@@ -437,12 +460,8 @@ fn message(message: Message) -> View {
                 style: style! { flex_direction: column, padding: 0 3, gap: 1 0 },
                 text(format!("+ {thoughts} thought")) { style: muted() },
                 text(body.clone()) { style: style! { text_wrap: wrap } },
-                {
-                    spans([
-                        tinted("Build", "--primary"),
-                        tinted(" · ", "--faint-foreground"),
-                        tinted(&meta, "--muted-foreground"),
-                    ])
+                FactLine {
+                    facts: vec![Fact::new("Build").tone(LabelTone::Accent), Fact::new(meta.clone())],
                 },
             }
         },
@@ -500,9 +519,11 @@ Hints sit two columns apart, with no separator; the gap is the separator.
   or a title, at the left in muted, as opencode does with `~`.
 
 A status line, `Build · Big Pickle · 2.3s · 80.1 tok/s`, is several facts in a row separated by a
-faint `·` with a space each side. Each fact takes the level its importance calls for: usually
-the first in primary or, at most once, the accent, and the rest muted. Numbers that change
-belong at the end, so the start of the line does not move.
+faint `·` with a space each side, which `FactLine` draws. Each fact takes the level its importance
+calls for: usually the first in primary or, at most once, the accent, and the rest muted, which is
+a `Fact`'s tone unless given one. Numbers that change belong at the end, so the start of the line
+does not move. A separator anywhere else, such as `›` in a path, is a `Label` with
+`LabelTone::Faint`.
 
 ## What not to do
 

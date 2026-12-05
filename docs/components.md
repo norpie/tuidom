@@ -99,11 +99,14 @@ except on a filled variant, where it takes the label's color, since the purple w
 a primary button. On a selected row it is `--primary`, or `--muted-foreground` while the list,
 table or tree is not focused. Popup rows put it in their left padding column, so their text sits
 where the fill look draws it; a list, table or tree has no padding there and gains a column.
+`accent_bar()` returns the bar as a `Border`, for an app to draw down a box of its own with a
+`border_color`, such as a user's message in a transcript.
 
-`FocusMark::Bar` belongs to flat fields and flat buttons. A bordered or half-block one rings
-instead, and so does everything else with a focus mark (tabs, checkboxes, sliders, the menu
-bar, and the rest), since a bar beside a one-cell control or a tab reads as a separator rather
-than a mark.
+`FocusMark::Bar` belongs to flat fields, flat buttons and tabs. A bordered or half-block field or
+button rings instead, and so does everything else with a focus mark (checkboxes, sliders, the
+menu bar, and the rest), since a bar beside a one-cell control reads as a separator rather than a
+mark. A tab draws it in its left padding column, over the `--accent` fill when it is the active
+tab and over `--muted` when it is not, so the bar always sits at the edge of a fill.
 
 The default shape is flat: buttons, fields and containers are fills with no border or edges,
 so structure comes from the surface levels, and the rounded charset shows only in lines such as
@@ -267,8 +270,24 @@ events bubble. The examples skip their shortcuts when the key's target is an inp
 
 `Button` calls `on_press` on a click, Enter or Space. Its `variant` sets the colors:
 `Primary`, `Secondary`, `Destructive`, `Outline`, or `Ghost`. `Label` is a line of text in a
-`tone`: default, muted, or `--success`, `--warning` or `--destructive` for a status, and `Divider` is a line in `--border` across its container, in either
-orientation.
+`tone`: default, muted, faint for what only separates, the accent for a word or two that marks
+where the user is, or `--success`, `--warning` or `--destructive` for a status. `Divider` is a
+line in `--border` across its container, in either orientation.
+
+`FactLine` is a status line, `Build · Big Pickle · 2.3s`: a row of `Fact`s with a faint `·`
+between them, each in its own tone, muted unless given one:
+
+```rust
+view! {
+    FactLine {
+        facts: vec![
+            Fact::new("Build").tone(LabelTone::Accent),
+            Fact::new("Big Pickle").tone(LabelTone::Default),
+            Fact::new("2.3s"),
+        ],
+    }
+}
+```
 
 ```rust
 view! {
@@ -375,6 +394,12 @@ are more lines than rows a bar shows in its last column, which is kept free for 
 no text. With `wrap: false` lines run on, and the content also scrolls sideways to follow the
 cursor.
 
+Given a `max_rows` above `rows`, a `TextArea` starts `rows` tall and grows a row at a time as its
+lines do, wrapped lines counted, up to `max_rows`, then scrolls; deleting shrinks it again. Its
+`footer` slot is drawn inside the field's fill under the text, a blank row below it at
+comfortable density, so a status line or hints share the field's surface and its focus bar. With
+both, it is opencode's prompt box, as [the guide](look-and-feel.md#the-prompt-box) shows.
+
 `TextInput`, `TextArea`, `Select` and `Combobox` take an optional `label`, drawn in bold on the
 row above the field and muted while it is disabled. A click on the label focuses the field.
 Below the field they take a `description` in `--muted-foreground` and an `error` in
@@ -394,7 +419,8 @@ the field grows to fill the box when its container stretches it.
 
 `Panel` is a titled surface in `--card`. `Split` divides its space between `first` and `second`
 at a `ratio` the user can drag or move from the keyboard. `Tabs` draws a strip of tab names
-over its children; it does not swap the children itself, so pick the pane with a `match`:
+over its children, with no fill of its own: the active tab on `--accent` in bold `--foreground`,
+the others muted. It does not swap the children itself, so pick the pane with a `match`:
 
 ```rust
 view! {

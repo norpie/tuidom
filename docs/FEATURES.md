@@ -663,14 +663,17 @@ What stays true here regardless of the macro:
       dataverse's
   - [x] Shape: border charset, a surface each for buttons, fields and containers, density,
         focus mark, row highlight
-  - [x] The accent bar on focused flat fields and buttons and on selected collection rows
+  - [x] The accent bar on focused flat fields, buttons and tabs and on selected collection rows
+  - [x] `accent_bar()` for an app's own boxes
   - [x] `install_theme`, switched in place through its signal
   - [x] `ThemeScope` for re-theming a subtree
   - [x] Popups declare the palette themselves, so scoped themes reach them
   - [x] `--chart-1` to `--chart-5`, and `use_palette` for colors evaluated in code
   - [x] A guide to laying an app out in the native style (`docs/look-and-feel.md`)
 - [x] Every component takes a `style` merged over its own
-- [x] Primitives: `Button` (five variants), `Label`, `Divider`
+- [x] Primitives: `Button` (five variants), `Label`, `Divider`, `FactLine`
+  - [x] `Label` tones for the three text levels, the accent and the statuses
+  - [x] `FactLine`: a status line of facts, each in a tone, a faint `·` between them
 - [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`, `SegmentedControl`, `Select`, `Combobox`, `Slider`, `NumberInput`, `DatePicker`
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] The ranking public as `fuzzy::rank` and `fuzzy::matches`, for an app's own lists
@@ -680,12 +683,15 @@ What stays true here regardless of the macro:
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`
   - [x] `TextArea` wraps its lines unless `wrap: false`
   - [x] `TextArea` scrolls with the wheel and shows a bar in a column kept for it
+  - [x] `TextArea` grows with its lines up to `max_rows`
+  - [x] `TextArea` `footer` drawn inside its fill under the text
 - [x] `Calendar`, a month of days moved through by key, with `min`, `max`, `today` and a chosen
       first day of the week
 - [x] `Date`, with conversions to and from `time::Date` and `chrono::NaiveDate` behind the
       `time` and `chrono` features
 - [x] Containers: `Panel`, `Split`, `Tabs`, `Accordion`, `Modal`, `Drawer`, `ConfirmDialog`, `CommandPalette`, `KeyHelp`, `Scrollable`
   - [x] A modal never grows past the screen, so content that can shrink scrolls inside it
+  - [x] `Tabs` with the active tab on a lighter fill and the others muted, on no fill of their own
   - [x] `CommandPalette` groups under headings, with right-aligned muted shortcuts and an `esc` hint
 - [x] Feedback: `Spinner`, `ProgressBar`, `Badge`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items, separators and headings; `MenuBar`;
