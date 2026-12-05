@@ -1,12 +1,20 @@
-# tuidom
+# tuidom: working notes for agents
 
-A DOM-based terminal UI library for Rust — the browser engine layer for TUIs.
+@~/.claude/workflow/RULES.md
 
-## External Files
+tuidom is a DOM-based terminal UI library for Rust, built as a Cargo workspace of layers: the engine
+(`tuidom`: node tree, layout, styling, events, focus, scrolling, animation, rendering, headless testing), a
+reactive framework on it (`tuidom-ui`, with `view!` and `#[component]` from `tuidom-ui-macros`), and on that a
+themed component library, a router and charts. `tuidom-macros` provides `style!`. Each layer uses only the
+public API of the one below.
 
-Read these at the start of every session:
+Read first, in this order: `STATUS.md` (where things stand), the active milestones' files in `plans/` (their
+stages and log), and `docs/code.md` (where things are in the code; the code map). `README.md` is the design.
+Briefs and the findings written into them are in `briefs/`: open ones there, finished ones in `briefs/done/`.
+Older plans and roadmaps are in `.plans/` (gitignored); an open one moves into `plans/` when it is picked up.
 
-- **General information**: @README.md
+Also read at the start of every session:
+
 - **Glossary of terms**: @docs/GLOSSARY.md
 - **Code style conventions**: @docs/STYLE.md
 
@@ -23,47 +31,24 @@ Read on demand, not auto-loaded:
 The glossary defines terms and links to the guide that explains each one. Follow the link
 when you need the reasoning; the definition alone is usually enough to work from.
 
-## Repository Layout
+## Commands
 
-```
-tuidom/src/
-  document/     public API surface — one `impl Document` block per file, split by concern
-  event/        event types, key codes, dispatch metadata
-  style/        Style, StyleValue, ResolvedStyle, color, border, scrollbar
-  layout/       taffy bridge, measurement, rounding
-  render/       grid, paint, diff, terminal backend
-  animation/    driver, keyframes, interpolable values
-  virtualize/   window math, measurement cache, Virtualizer
-  inner.rs      DocumentInner — all runtime state, keyed by NodeId
-  headless.rs   headless runtime + simulated input (the verification path)
-  paint_order.rs, geometry.rs, performance.rs, panic.rs, lock.rs, error.rs, id.rs
-tuidom/
-  examples/demo.rs    human-facing smoke test
-  benches/frame.rs    criterion frame benchmark
-  tests/              empty on purpose — tests live in-crate
-tuidom-macros/  proc macros usable against the engine alone — today, `style!`
-  src/style/          property table, value sugar, expansion
-  tests/ui/           trybuild compile-fail cases for the macro's own diagnostics
-tuidom-ui/      reactive layer on the engine — signal runtime + view layer
-  src/runtime/        arena, Signal/Derived/effect, push-dirty flush, scopes; DOM-free
-  src/view/           View/mount, reactive bindings, dynamic blocks, Children; binds the runtime to the DOM
-  src/app/            App and AppSession: owns the document, wires off-task writes to the event task
-  src/testing/        Harness, behind the `testing` feature
-tuidom-ui-macros/  `view!` and `#[component]`
-tuidom-components/ themed component library on tuidom-ui
-  src/theme/          palette, shape, install_theme, ThemeScope
-  src/<component>/    one module per component, its tests beside it
-  examples/           showcase.rs (each component alone) and tracker.rs (an app built from them)
-tuidom-router/  layout chains on tuidom-ui's public API alone; examples/mail.rs is a routed app
-tuidom-charts/  charts drawn into canvas buffers, on the engine alone
-  src/                scale, dots, fill, axes, plot, bars, sparkline: the draw functions
-  src/components/     chart components on tuidom-components, behind the default `components` feature
-  examples/           dashboard.rs, charts over live data
-docs/           guides, glossary, features, style
-.plans/         plans + roadmaps (gitignored)
-```
+| What | Command |
+| --- | --- |
+| Lint (before every commit) | `nix develop -c sh -c 'cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings'` |
+| Tests | `nix develop -c cargo test --workspace` |
+| Build | `nix develop -c cargo build --workspace` |
+| Run (the user only; see Verification) | `nix develop -c cargo run -p <crate> --example <name>` |
 
-## Repo Patterns
+The lint and tests are for changes to the crates (`tuidom*/`: sources, examples, benches, trybuild cases and
+their `Cargo.toml`), the workspace `Cargo.toml`, `Cargo.lock`, `flake.nix` and `flake.lock`.
+
+The tests pass with no failures; any failure is real. The 14 ignored are doc examples fenced as `ignore`, since
+the style guide has no doc tests.
+
+Builds go to each checkout's own `target/`; a worktree's first build is a full one.
+
+## Project rules
 
 Invariants that reading any single file will not teach:
 
@@ -92,39 +77,14 @@ Invariants that reading any single file will not teach:
   `unwrap`; `src/` may not.
 - One `Terminal` per process, enforced. Headless is how you test.
 
-## Workflow 
+### Snags
 
-- User is the final authority on all decisions, including design, planning and implementation.
-- There will always be a final approval step from the user before any implementation is done. (a "go ahead" or similar, not enough to "we'll be working on this" or "we'll implement this")
+When hitting snags or blockers, discuss them with the user instead of working around them or taking
+shortcuts. No silent workarounds or compromises on design; the user needs to know about issues early.
 
-## Planning
-
-Plans live in `.plans/` directory (gitignored).
-
-**For larger features (This is user determined, you will not suggest a feature is "large" or "small"):**
-1. Always use planning before implementation
-2. Discuss approach with user
-3. Agree on implementation strategy
-4. Write the plan in `.plans/` with checkboxes to track progress
-5. Keep checkboxes updated as you work — don't add "implementation details" sections after implementing
-6. After implementing a step, introduce the next step in the plan.
-
-**When hitting snags or blockers:**
-- **Discuss with user** instead of working around or taking shortcuts
-- No silent workarounds or compromise on design
-- User needs to know about issues early
-
-## Verification
+### Verification
 
 - **Never run the TUI to verify your work.** Do not launch the demo, do not drive it in a pty, do not scrape its escape output.
 - The test suite is the verification path. It exists for this reason — headless rendering, screen inspection, and simulated input all exist so behavior can be asserted without a terminal.
 - `examples/demo.rs` is for humans. Keep it working and update it when a feature warrants a smoke surface, but it is not your feedback loop.
 - If something cannot be verified through tests, say so and discuss it with the user instead of reaching for the demo.
-
-## Git
-
-Only applicable when asked to commit automatically. If not asked, do not touch git, no "end of feature" summaries, no "final" commits, no "cleanup" commits.
-
-- We work with small "atomic" commit.
-- Messages are in conventional commit format, no body. 
-- If you feel more context is needed, the commit is probably too big, discuss with user.
