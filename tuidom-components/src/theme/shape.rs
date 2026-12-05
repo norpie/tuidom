@@ -1,4 +1,4 @@
-use tuidom::style::{Border, BorderCharset, Color, EdgeInsets, Sides, Style};
+use tuidom::style::{BackgroundClip, Border, BorderCharset, Color, EdgeInsets, Sides, Style};
 
 /// The non-color half of a theme: how components frame, space, and mark themselves.
 #[derive(Debug, Clone, PartialEq)]
@@ -82,38 +82,54 @@ pub enum RowHighlight {
     Bar,
 }
 
-/// A quarter block flush with the cell's left edge; only `left` is drawn, as a left-only border.
+/// A heavy vertical line, ending in `╹` on the bottom row; only `left` is drawn, as a left-only
+/// border. The end sits on the corner a half-block bottom edge makes.
 pub(crate) const BAR: BorderCharset = BorderCharset {
-    top: '\u{258E}',
-    right: '\u{258E}',
-    bottom: '\u{258E}',
-    left: '\u{258E}',
-    top_left: '\u{258E}',
-    top_right: '\u{258E}',
-    bottom_left: '\u{258E}',
-    bottom_right: '\u{258E}',
+    top: '\u{2503}',
+    right: '\u{2503}',
+    bottom: '\u{2503}',
+    left: '\u{2503}',
+    top_left: '\u{2503}',
+    top_right: '\u{2503}',
+    bottom_left: '\u{2579}',
+    bottom_right: '\u{2503}',
 };
 
-/// The theme's accent bar: a left-only border drawn with a quarter block flush to the cell's left
-/// edge. Put it on any box with `border_color` set to `--primary` (or `--ring`) to mark it the way
-/// the theme's own components do, such as a message in a transcript. The charset needs no theme, so
-/// this is a free function.
+/// The bar's column with nothing in it, so a component's content sits in the same place whether
+/// or not the bar shows.
+const BLANK: BorderCharset = BorderCharset {
+    top: ' ',
+    right: ' ',
+    bottom: ' ',
+    left: ' ',
+    top_left: ' ',
+    top_right: ' ',
+    bottom_left: ' ',
+    bottom_right: ' ',
+};
+
+/// The theme's accent bar: a left-only border drawn as a heavy vertical line. Put it on any box
+/// with `border_color` set to `--primary` (or `--ring`) to mark it the way the theme's own
+/// components do, such as a message in a transcript, and set `background_clip` to `PaddingBox`
+/// beside it so the bar sits on what is behind the box instead of on its fill. The charset needs
+/// no theme, so this is a free function.
 pub fn accent_bar() -> Border {
     Border::new(BAR).with_sides(Sides::new(false, false, false, true))
 }
 
-/// Sets `style`'s left edge to the bar's column. `Some(color)` draws the bar there as a border,
-/// with `padding` as given; `None` leaves the column blank by adding a cell of left padding, so
-/// the content box is the same either way. `padding` is the whole inset because a style has no
-/// per-side padding setter.
-pub(crate) fn bar_edge(style: &mut Style, mut padding: EdgeInsets, color: Option<Color>) {
+/// Sets `style`'s left edge to the bar's column, a left-only border under
+/// `BackgroundClip::PaddingBox`, so the column is never filled. `Some(color)` draws the bar in it;
+/// `None` draws blanks, so the content box is the same either way. `padding` is the whole inset
+/// because a style has no per-side padding setter.
+pub(crate) fn bar_edge(style: &mut Style, padding: EdgeInsets, color: Option<Color>) {
     match color {
         Some(color) => {
             style.border(accent_bar());
             style.border_color(color);
         }
-        None => padding.left += 1,
+        None => style.border(Border::new(BLANK).with_sides(Sides::new(false, false, false, true))),
     }
+    style.background_clip(BackgroundClip::PaddingBox);
     style.padding(padding);
 }
 

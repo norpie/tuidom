@@ -169,7 +169,7 @@ fn headed(count: usize) -> Vec<PopupRow> {
 fn headings_are_bold_at_the_label_column_with_a_blank_line_between_groups() {
     let mut h = harness(headed(4), state(Some(0)), None);
     let lines: Vec<String> = (1..8)
-        .map(|y| h.row(y).trim().trim_start_matches('▎').trim().to_string())
+        .map(|y| h.row(y).trim().trim_start_matches('┃').trim().to_string())
         .collect();
     assert_eq!(
         lines,

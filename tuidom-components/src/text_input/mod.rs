@@ -122,7 +122,11 @@ pub(crate) fn text_field(field: TextField) -> View {
         shape: shape.get(),
     });
     let frame = derived(move || {
-        let mut frame = look.get().frame();
+        let mut frame = if rows.is_some() {
+            look.get().area_frame()
+        } else {
+            look.get().frame()
+        };
         frame.width(Length::Percent(100.0));
         if rows.is_some() {
             frame.flex_direction(FlexDirection::Column);

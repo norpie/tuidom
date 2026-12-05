@@ -157,15 +157,15 @@ fn the_highlighted_row_draws_the_bar_in_the_left_padding_and_the_text_does_not_m
     let (save_x, save_y) = h.find_text("Save").unwrap();
     assert_eq!(x, save_x);
     let bar = h.cell(x - 1, y).unwrap();
-    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.text, "\u{2503}");
     assert_eq!(bar.fg, Some(shown(&theme, "--primary")));
-    assert_eq!(bar.bg, Some(shown(&theme, "--accent")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--popover")));
     assert_eq!(h.cell(x - 1, save_y).unwrap().text.trim(), "");
 
     h.press(KeyCode::Down);
     assert_eq!(h.find_text("Open file"), Some((x, y)));
     assert_eq!(h.cell(x - 1, y).unwrap().text.trim(), "");
-    assert_eq!(h.cell(x - 1, save_y).unwrap().text, "\u{258E}");
+    assert_eq!(h.cell(x - 1, save_y).unwrap().text, "\u{2503}");
 }
 
 const CONTENT_WIDTH: u16 = 60;

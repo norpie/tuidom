@@ -76,6 +76,16 @@ impl FieldLook {
     /// Fill, edge, and padding. It grows to fill its column, so a column stretched taller by its
     /// container stretches the field, which centers its content vertically.
     pub(crate) fn frame(&self) -> Style {
+        self.frame_of(false)
+    }
+
+    /// [`frame`](Self::frame) for a field of several rows. Flat and comfortable, it ends in a
+    /// row of padding drawn as a half block, so it is not a full row taller than its text.
+    pub(crate) fn area_frame(&self) -> Style {
+        self.frame_of(true)
+    }
+
+    fn frame_of(&self, area: bool) -> Style {
         let mut style = Style::new();
         style.flex_grow(1.0);
         if let (Some(fill), _) = self.fill_and_text() {
@@ -85,9 +95,19 @@ impl FieldLook {
             Density::Compact => 0,
             Density::Comfortable => 1,
         };
-        let padding = EdgeInsets::symmetric(padding, 0);
+        let mut padding = EdgeInsets::symmetric(padding, 0);
+        let half_row =
+            area && self.shape.field == Surface::Flat && self.shape.density == Density::Comfortable;
+        if half_row {
+            padding.bottom = 1;
+        }
         if self.shape.field == Surface::Flat && self.shape.focus == FocusMark::Bar {
             let bar = (self.mark() == Some(FocusMark::Bar)).then(|| Color::var("--ring"));
+            let mut padding = padding;
+            if self.shape.density == Density::Comfortable {
+                padding.left = 2;
+                padding.right = 2;
+            }
             bar_edge(&mut style, padding, bar);
         } else {
             style.padding(padding);
@@ -104,7 +124,11 @@ impl FieldLook {
                     style.half_block_inner_color(self.edge());
                 }
             }
-            Surface::Flat => {}
+            Surface::Flat => {
+                if half_row {
+                    style.half_block_edges(Sides::new(false, false, true, false));
+                }
+            }
         }
         style
     }

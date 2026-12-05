@@ -401,9 +401,9 @@ fn a_focused_filled_button_draws_its_bar_in_the_label_color() {
     assert_eq!(h.find_text("ok"), Some((3, 0)));
     h.focus(button);
     let bar = h.cell(0, 0).unwrap();
-    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.text, "\u{2503}");
     assert_eq!(bar.fg, Some(shown(&theme, "--primary-foreground")));
-    assert_eq!(bar.bg, Some(shown(&theme, "--primary")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--background")));
     assert_eq!(h.find_text("ok"), Some((3, 0)));
 }
 
@@ -414,8 +414,8 @@ fn a_focused_ghost_button_draws_its_bar_in_the_ring_on_the_accent() {
     assert_eq!(h.cell(0, 0).unwrap().text.trim(), "");
     h.focus(button);
     let bar = h.cell(0, 0).unwrap();
-    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.text, "\u{2503}");
     assert_eq!(bar.fg, Some(shown(&theme, "--ring")));
-    assert_eq!(bar.bg, Some(shown(&theme, "--accent")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--background")));
     assert_eq!(h.find_text("ok"), Some((3, 0)));
 }

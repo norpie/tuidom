@@ -113,11 +113,11 @@ fn under_the_bar_a_focused_tab_draws_it_in_its_padding_over_a_fill_and_does_not_
     assert_eq!(after, x);
     // The tab starts two cells of padding before its label.
     let bar = h.cell(x - 2, y).unwrap();
-    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.text, "\u{2503}");
     assert_eq!(bar.fg, Some(shown(&theme, "--ring")));
-    assert_eq!(bar.bg, Some(shown(&theme, "--muted")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--background")));
     assert_eq!(h.cell(x, y).unwrap().bg, Some(shown(&theme, "--muted")));
-    assert_eq!(h.row(0).trim_end(), "  One  \u{258E} Two    Three  |");
+    assert_eq!(h.row(0).trim_end(), "  One  \u{2503} Two    Three  |");
 }
 
 #[test]

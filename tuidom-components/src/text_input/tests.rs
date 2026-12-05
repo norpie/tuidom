@@ -422,18 +422,20 @@ fn a_focused_flat_field_draws_the_bar_in_the_ring_then_a_gap_then_the_text() {
     let value = state("hi".to_string());
     let mut h = harness(theme.clone(), named(value));
     let (_, input) = nodes(&mut h);
-    let fill = h.cell(0, 0).unwrap().bg.unwrap();
+    let fill = h.cell(1, 0).unwrap().bg.unwrap();
     assert_eq!(fill, shown(&theme, "--input"));
+    let behind = Some(shown(&theme, "--background"));
     assert_eq!(h.cell(0, 0).unwrap().text.trim(), "");
-    assert_eq!(h.find_text("hi"), Some((2, 0)));
+    assert_eq!(h.cell(0, 0).unwrap().bg, behind);
+    assert_eq!(h.find_text("hi"), Some((3, 0)));
     h.focus(input);
     let bar = h.cell(0, 0).unwrap();
-    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.text, "\u{2503}");
     assert_eq!(bar.fg, Some(shown(&theme, "--ring")));
-    assert_eq!(bar.bg, Some(fill));
+    assert_eq!(bar.bg, behind);
     assert_eq!(h.cell(1, 0).unwrap().text.trim(), "");
     assert_eq!(h.cell(1, 0).unwrap().bg, Some(fill));
-    assert_eq!(h.find_text("hi"), Some((2, 0)));
+    assert_eq!(h.find_text("hi"), Some((3, 0)));
 }
 
 #[test]

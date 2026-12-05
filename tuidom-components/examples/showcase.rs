@@ -387,6 +387,7 @@ fn user_message() -> Style {
         flex_shrink: 0,
         border: (accent_bar()),
         border_color: --primary,
+        background_clip: padding_box,
         background: --card,
         padding: 1 2,
     }
@@ -1673,6 +1674,7 @@ mod tests {
         let (x, y) = h.find_text("What does this section show?").unwrap();
         assert_eq!(h.cell(x, y).and_then(|c| c.bg), card);
         let bar = h.cell(x - 3, y).unwrap();
-        assert_eq!((bar.text.as_str(), bar.fg), ("▎", primary));
+        assert_eq!((bar.text.as_str(), bar.fg), ("┃", primary));
+        assert_ne!(bar.bg, card);
     }
 }

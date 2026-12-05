@@ -808,7 +808,7 @@ fn headings_stay_over_their_columns_under_the_bar() {
         h.find_text("file_1").unwrap().0
     );
     assert_eq!(h.find_text("Size").unwrap().0, h.find_text("30").unwrap().0);
-    assert_eq!(h.cell(0, 2).unwrap().text, "\u{258E}");
+    assert_eq!(h.cell(0, 2).unwrap().text, "\u{2503}");
 }
 
 #[test]

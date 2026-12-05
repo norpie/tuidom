@@ -554,9 +554,9 @@ fn the_selected_row_draws_the_bar_and_the_fill_and_the_text_does_not_move() {
     let (x, y) = h.find_text("item 1").unwrap();
     assert_eq!(x, 1);
     let bar = h.cell(0, y).unwrap();
-    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.text, "\u{2503}");
     assert_eq!(bar.fg, Some(shown(&theme, "--primary")));
-    assert_eq!(bar.bg, Some(shown(&theme, "--accent")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--background")));
     assert_eq!(h.cell(5, y).unwrap().bg, Some(shown(&theme, "--accent")));
     assert_eq!(h.cell(0, y - 1).unwrap().text.trim(), "");
 
@@ -564,16 +564,16 @@ fn the_selected_row_draws_the_bar_and_the_fill_and_the_text_does_not_move() {
     assert_eq!(h.find_text("item 1"), Some((1, y)));
     assert_eq!(h.find_text("item 3"), Some((1, y + 2)));
     assert_eq!(h.cell(0, y).unwrap().text.trim(), "");
-    assert_eq!(h.cell(0, y + 2).unwrap().text, "\u{258E}");
+    assert_eq!(h.cell(0, y + 2).unwrap().text, "\u{2503}");
 }
 
 #[test]
-fn an_unfocused_list_draws_the_bar_muted_on_the_muted_fill() {
+fn an_unfocused_list_draws_the_bar_muted_beside_the_fill() {
     let theme = Theme::dark();
     let mut h = barred(state(1));
     let (_, y) = h.find_text("item 1").unwrap();
     let bar = h.cell(0, y).unwrap();
-    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.text, "\u{2503}");
     assert_eq!(bar.fg, Some(shown(&theme, "--muted-foreground")));
-    assert_eq!(bar.bg, Some(shown(&theme, "--muted")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--background")));
 }
