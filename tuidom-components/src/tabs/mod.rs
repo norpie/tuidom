@@ -6,14 +6,19 @@ use tuidom::style::{Color, EdgeInsets, FlexDirection, Style};
 use tuidom_ui::{Children, Signal, View, component, derived, node_ref, state, view};
 
 use crate::roving::focus_item;
-use crate::theme::{Density, FocusMark, Shape, use_shape};
+use crate::theme::{Density, FocusMark, Shape, bar_edge, use_shape};
 
 /// A strip of `tabs` above `children`, with `selected` the index of the active tab, read and
 /// written.
 ///
-/// The strip is drawn in `--muted`, with the active tab tinted toward `--foreground`. It is a single tab stop,
-/// on the active tab, but each tab takes focus on its own, so hovering one focuses it and the
-/// theme's focus mark is drawn on it. Left and Right move focus and switch tabs together, falling
+/// The strip has no fill of its own, so it sits on what is behind it. The active tab is filled
+/// `--accent` with its label bold in `--foreground`; the others have no fill and
+/// `--muted-foreground` labels. It is a single tab stop, on the active tab, but each tab takes
+/// focus on its own, so hovering one focuses it and the theme's focus mark is drawn on it. Under
+/// the bar mark the focused tab draws the bar in `--ring` in its left padding, so it does not
+/// move, and a focused tab that is not the active one is filled `--muted` so the bar sits at the
+/// edge of a fill. A ring tints the tab's fill toward `--foreground`, from `--accent` on the
+/// active tab and `--muted` on the others. Left and Right move focus and switch tabs together, falling
 /// through to spatial navigation at the first and last tab. Enter, Space, or a click activates a
 /// tab. The children are placed below the strip whatever the tab; pick the pane in them
 /// with a `match` on `selected`.
@@ -88,13 +93,10 @@ pub fn Tabs(
 fn strip() -> Style {
     let mut style = Style::new();
     style.selectable(false);
-    style.background(Color::var("--muted"));
     style
 }
 
-/// How far the active tab's fill moves from the strip toward `--foreground`.
-const ACTIVE_TINT: f64 = 0.15;
-/// How much further a ring focus moves it.
+/// How far a ring focus moves a tab's fill toward `--foreground`.
 const FOCUS_TINT: f64 = 0.1;
 
 #[derive(Clone, Default)]
@@ -106,7 +108,7 @@ struct TabLook {
 
 impl TabLook {
     fn mark(&self) -> Option<FocusMark> {
-        self.focused.then_some(self.shape.focus.without_bar())
+        self.focused.then_some(self.shape.focus)
     }
 
     fn frame(&self) -> Style {
@@ -115,18 +117,25 @@ impl TabLook {
             Density::Compact => 1,
             Density::Comfortable => 2,
         };
-        style.padding(EdgeInsets::symmetric(padding, 0));
-        let mut tint = 0.0;
-        if self.active {
-            tint += ACTIVE_TINT;
+        if self.mark() == Some(FocusMark::Bar) {
+            // The bar takes a cell of the padding, so the tab is as wide as unmarked.
+            bar_edge(
+                &mut style,
+                EdgeInsets::new(0, padding, 0, padding - 1),
+                Some(Color::var("--ring")),
+            );
+        } else {
+            style.padding(EdgeInsets::symmetric(padding, 0));
         }
-        if self.mark() == Some(FocusMark::Ring) {
-            tint += FOCUS_TINT;
-        }
-        if self.mark() == Some(FocusMark::Reverse) {
-            style.background(Color::var("--foreground"));
-        } else if tint > 0.0 {
-            style.background(Color::var("--muted").mix(Color::var("--foreground"), tint));
+        let base = if self.active { "--accent" } else { "--muted" };
+        match self.mark() {
+            Some(FocusMark::Reverse) => style.background(Color::var("--foreground")),
+            Some(FocusMark::Ring) => {
+                style.background(Color::var(base).mix(Color::var("--foreground"), FOCUS_TINT));
+            }
+            Some(FocusMark::Bar) => style.background(Color::var(base)),
+            _ if self.active => style.background(Color::var("--accent")),
+            _ => {}
         }
         style
     }
@@ -135,11 +144,14 @@ impl TabLook {
         let mut style = Style::new();
         let color = match self.mark() {
             Some(FocusMark::Reverse) => "--background",
-            Some(FocusMark::Ring) => "--foreground",
+            Some(FocusMark::Ring | FocusMark::Bar) => "--foreground",
             _ if self.active => "--foreground",
             _ => "--muted-foreground",
         };
         style.color(Color::var(color));
+        if self.active {
+            style.bold(true);
+        }
         if self.mark() == Some(FocusMark::Underline) {
             style.underline(true);
         }

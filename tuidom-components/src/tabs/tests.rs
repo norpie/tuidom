@@ -5,8 +5,8 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
-use crate::test_support::literal;
-use crate::theme::{Palette, Theme, install_theme};
+use crate::test_support::{literal, shown};
+use crate::theme::{FocusMark, Palette, Shape, Theme, install_theme};
 
 fn names() -> Vec<String> {
     ["One", "Two", "Three"].map(String::from).to_vec()
@@ -81,15 +81,72 @@ fn shade(h: &mut Harness, needle: &str) -> u8 {
 }
 
 #[test]
-fn the_active_tab_is_raised_from_the_strip_and_the_rest_are_muted() {
+fn the_active_tab_is_filled_with_the_accent_and_the_rest_sit_on_the_screen() {
     let mut h = harness(state(1));
     let (strip, tabs) = strip(&mut h);
     let dark = Palette::dark();
-    assert_eq!(resolved(&h, strip).background, Some(literal(&dark.muted)));
+    let theme = Theme::dark();
+    assert_eq!(resolved(&h, strip).background, None);
     assert_eq!(resolved(&h, tabs[0]).background, None);
-    assert!(shade(&mut h, "Two") > shade(&mut h, "One"));
     assert_eq!(label(&h, tabs[1]).color, literal(&dark.foreground));
     assert_eq!(label(&h, tabs[0]).color, literal(&dark.muted_foreground));
+
+    let (x, y) = h.find_text("Two").unwrap();
+    let active = h.cell(x, y).unwrap();
+    assert_eq!(active.bg, Some(shown(&theme, "--accent")));
+    assert_eq!(active.fg, Some(shown(&theme, "--foreground")));
+    assert!(active.bold);
+    let (x, y) = h.find_text("One").unwrap();
+    let inactive = h.cell(x, y).unwrap();
+    assert_eq!(inactive.bg, Some(shown(&theme, "--background")));
+    assert_eq!(inactive.fg, Some(shown(&theme, "--muted-foreground")));
+    assert!(!inactive.bold);
+}
+
+#[test]
+fn under_the_bar_a_focused_tab_draws_it_in_its_padding_over_a_fill_and_does_not_move() {
+    let mut h = harness(state(0));
+    let theme = Theme::dark();
+    let (x, y) = h.find_text("Two").unwrap();
+    h.runtime().simulate_mouse_move(x, y);
+    let (after, _) = h.find_text("Two").unwrap();
+    assert_eq!(after, x);
+    // The tab starts two cells of padding before its label.
+    let bar = h.cell(x - 2, y).unwrap();
+    assert_eq!(bar.text, "\u{258E}");
+    assert_eq!(bar.fg, Some(shown(&theme, "--ring")));
+    assert_eq!(bar.bg, Some(shown(&theme, "--muted")));
+    assert_eq!(h.cell(x, y).unwrap().bg, Some(shown(&theme, "--muted")));
+    assert_eq!(h.row(0).trim_end(), "  One  \u{258E} Two    Three  |");
+}
+
+#[test]
+fn a_ring_tints_the_fill_from_the_accent_on_the_active_tab_and_the_muted_on_the_others() {
+    let theme = Theme {
+        shape: Shape {
+            focus: FocusMark::Ring,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    };
+    let mut h = Harness::new(30, 3, {
+        let theme = theme.clone();
+        move || {
+            install_theme(theme.clone());
+            view! { Tabs { tabs: names(), selected: state(0), text("pane") } }
+        }
+    });
+    let plain = |h: &mut Harness, name: &str| {
+        let (x, y) = h.find_text(name).unwrap();
+        h.cell(x, y).unwrap().bg
+    };
+    let (active_before, other_before) = (plain(&mut h, "One"), plain(&mut h, "Two"));
+    let (x, y) = h.find_text("Two").unwrap();
+    h.runtime().simulate_mouse_move(x, y);
+    assert_ne!(plain(&mut h, "Two"), other_before);
+    assert_ne!(plain(&mut h, "Two"), active_before);
+    assert_ne!(plain(&mut h, "Two"), Some(shown(&theme, "--muted")));
+    assert_eq!(plain(&mut h, "One"), active_before);
 }
 
 #[test]
