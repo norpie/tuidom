@@ -88,6 +88,7 @@ pub use selection::{on_selection_end, use_selection};
 pub use virtual_grid::{VirtualGrid, virtual_grid};
 use virtual_grid::{VirtualGridView, mount_virtual_grid};
 pub use virtual_grid_ref::{VirtualGridRef, virtual_grid_ref};
+use virtual_ref::scroll_item_into_view;
 pub use virtual_ref::{VirtualListRef, virtual_list_ref};
 
 thread_local! {
@@ -1750,6 +1751,8 @@ struct DriverState {
     last_cross: Option<u16>,
     /// The part of the scrollport last on screen.
     on_screen: Option<VisibleSlice>,
+    /// An item a [`VirtualListRef`] was asked to scroll to past the count, for the next count.
+    pending_scroll: Option<usize>,
 }
 
 /// Mount a virtualized list: a scroll container holding a lead spacer, the live item window, and a
@@ -1818,6 +1821,7 @@ fn mount_virtualized(
         materialized: 0..0,
         last_cross: None,
         on_screen: None,
+        pending_scroll: None,
     }));
     if let Some(list) = view.list_ref {
         list.fill(doc, container, state.clone());
@@ -1917,10 +1921,18 @@ fn mount_virtualized(
         let state = state.clone();
         let count = view.count;
         let recompute = recompute.clone();
+        let doc = doc.clone();
         effect(move || {
             let n = count();
-            lock(&state).virt.set_count(n);
+            let pending = {
+                let mut st = lock(&state);
+                st.virt.set_count(n);
+                st.pending_scroll.take()
+            };
             recompute();
+            if let Some(index) = pending {
+                scroll_item_into_view(&doc, container, &state, index, false);
+            }
         });
     }
 

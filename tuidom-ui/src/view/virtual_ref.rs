@@ -56,6 +56,11 @@ impl VirtualListRef {
     /// A measured list places an item it has not laid out yet at its estimate, so the scroll can
     /// land a little off until the item has been seen. Returns `false` when the ref is empty,
     /// the list has not been laid out yet, or `index` is past its end.
+    ///
+    /// An index past the end is kept for the list's next count change, which scrolls to it if the
+    /// new count reaches it: an item appended in the same batch as this call reaches the list a
+    /// little later, through whatever signals its count reads. That change drops the index either
+    /// way, and a later call replaces it.
     pub fn scroll_into_view(&self, index: usize) -> bool {
         let Some(Bound {
             doc,
@@ -65,27 +70,7 @@ impl VirtualListRef {
         else {
             return false;
         };
-        let Some(viewport) = doc
-            .get_node(container)
-            .and_then(|node| node.layout)
-            .map(|layout| layout.scrollport.height)
-        else {
-            return false;
-        };
-        let (start, end) = {
-            let st = lock(&state);
-            if index >= st.virt.count() {
-                return false;
-            }
-            (st.virt.offset_of(index), st.virt.offset_of(index + 1))
-        };
-        let offset = doc.scroll_offset(container);
-        if let Some(y) = into_view(start..end, offset.y, viewport)
-            && let Err(err) = doc.scroll_to(container, offset.x, y)
-        {
-            tracing::warn!(?container, "scroll into view failed: {err}");
-        }
-        true
+        scroll_item_into_view(&doc, container, &state, index, true)
     }
 
     pub(super) fn fill(&self, doc: &Document, container: NodeId, state: Arc<Mutex<DriverState>>) {
@@ -105,6 +90,42 @@ impl VirtualListRef {
     fn bound(&self) -> Option<Bound> {
         self.slot.try_with(Option::clone).flatten()
     }
+}
+
+/// Scroll a list's `container` to show item `index`, as [`VirtualListRef::scroll_into_view`]
+/// describes, keeping an index past the end for the next count change while `keep`.
+pub(super) fn scroll_item_into_view(
+    doc: &Document,
+    container: NodeId,
+    state: &Mutex<DriverState>,
+    index: usize,
+    keep: bool,
+) -> bool {
+    let Some(viewport) = doc
+        .get_node(container)
+        .and_then(|node| node.layout)
+        .map(|layout| layout.scrollport.height)
+    else {
+        return false;
+    };
+    let (start, end) = {
+        let mut st = lock(state);
+        if index >= st.virt.count() {
+            if keep {
+                st.pending_scroll = Some(index);
+            }
+            return false;
+        }
+        st.pending_scroll = None;
+        (st.virt.offset_of(index), st.virt.offset_of(index + 1))
+    };
+    let offset = doc.scroll_offset(container);
+    if let Some(y) = into_view(start..end, offset.y, viewport)
+        && let Err(err) = doc.scroll_to(container, offset.x, y)
+    {
+        tracing::warn!(?container, "scroll into view failed: {err}");
+    }
+    true
 }
 
 /// The offset that shows the cells `span` whole in a `viewport` scrolled to `offset`, moving

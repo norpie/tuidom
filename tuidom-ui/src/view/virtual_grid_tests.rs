@@ -297,3 +297,25 @@ fn an_unbounded_virtual_grid_mounts_only_the_cells_on_screen() {
     assert_eq!(read_row(&rt, 4, 11), "a4 b4 c4 d4");
     assert_eq!(rows(&doc, container).len(), 5);
 }
+
+#[test]
+fn a_row_past_the_last_is_scrolled_to_when_the_count_reaches_it() {
+    let (count, grid) = (state(20), virtual_grid_ref());
+    let mut h = Harness::new(12, 5, move || -> View {
+        virtual_grid(
+            grid_style(),
+            1,
+            0,
+            move || count.get(),
+            || vec![3; 50],
+            letter_cell,
+        )
+        .grid_ref(grid)
+        .into()
+    });
+    assert!(!grid.scroll_row_into_view(24));
+    count.set(25);
+    assert!(h.row(0).starts_with("a20"), "{:?}", h.row(0));
+    let container = grid.node().unwrap();
+    assert_eq!(h.document().scroll_offset(container).y, 20);
+}

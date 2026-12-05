@@ -43,7 +43,7 @@ impl PartialEq for Bound {
 }
 
 /// Which axis a scroll into view moves.
-enum Axis {
+pub(super) enum Axis {
     Rows,
     Columns,
 }
@@ -71,7 +71,9 @@ impl VirtualGridRef {
     /// in view.
     ///
     /// Returns `false` when the ref is empty, the grid has not been laid out yet, or `index` is
-    /// past the last row.
+    /// past the last row. A row past the last is kept for the grid's next row count change, as
+    /// [`VirtualListRef::scroll_into_view`](crate::VirtualListRef::scroll_into_view) keeps an
+    /// item.
     pub fn scroll_row_into_view(&self, index: usize) -> bool {
         self.scroll_into_view(Axis::Rows, index)
     }
@@ -96,35 +98,7 @@ impl VirtualGridRef {
         else {
             return false;
         };
-        let Some(scrollport) = doc
-            .get_node(container)
-            .and_then(|node| node.layout)
-            .map(|layout| layout.scrollport)
-        else {
-            return false;
-        };
-        let span = {
-            let st = lock(&state);
-            let virt = match axis {
-                Axis::Rows => &st.rows,
-                Axis::Columns => &st.columns,
-            };
-            if index >= virt.count() {
-                return false;
-            }
-            virt.offset_of(index)..virt.offset_of(index + 1)
-        };
-        let offset = doc.scroll_offset(container);
-        let target = match axis {
-            Axis::Rows => into_view(span, offset.y, scrollport.height).map(|y| (offset.x, y)),
-            Axis::Columns => into_view(span, offset.x, scrollport.width).map(|x| (x, offset.y)),
-        };
-        if let Some((x, y)) = target
-            && let Err(err) = doc.scroll_to(container, x, y)
-        {
-            tracing::warn!(?container, "scroll into view failed: {err}");
-        }
-        true
+        scroll_cells_into_view(&doc, container, &state, axis, index, true)
     }
 
     pub(super) fn fill(
@@ -151,4 +125,53 @@ impl VirtualGridRef {
     fn bound(&self) -> Option<Bound> {
         self.slot.try_with(Option::clone).flatten()
     }
+}
+
+/// Scroll a grid's `container` to show row or column `index`, as
+/// [`VirtualGridRef::scroll_row_into_view`] describes, keeping a row past the last for the next
+/// row count change while `keep`.
+pub(super) fn scroll_cells_into_view(
+    doc: &Document,
+    container: NodeId,
+    state: &Mutex<GridState>,
+    axis: Axis,
+    index: usize,
+    keep: bool,
+) -> bool {
+    let Some(scrollport) = doc
+        .get_node(container)
+        .and_then(|node| node.layout)
+        .map(|layout| layout.scrollport)
+    else {
+        return false;
+    };
+    let span = {
+        let mut st = lock(state);
+        let virt = match axis {
+            Axis::Rows => &st.rows,
+            Axis::Columns => &st.columns,
+        };
+        if index >= virt.count() {
+            if keep && matches!(axis, Axis::Rows) {
+                st.pending_row = Some(index);
+            }
+            return false;
+        }
+        let span = virt.offset_of(index)..virt.offset_of(index + 1);
+        if matches!(axis, Axis::Rows) {
+            st.pending_row = None;
+        }
+        span
+    };
+    let offset = doc.scroll_offset(container);
+    let target = match axis {
+        Axis::Rows => into_view(span, offset.y, scrollport.height).map(|y| (offset.x, y)),
+        Axis::Columns => into_view(span, offset.x, scrollport.width).map(|x| (x, offset.y)),
+    };
+    if let Some((x, y)) = target
+        && let Err(err) = doc.scroll_to(container, x, y)
+    {
+        tracing::warn!(?container, "scroll into view failed: {err}");
+    }
+    true
 }

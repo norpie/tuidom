@@ -610,6 +610,11 @@ laid out.
 A **VirtualListRef** reaches a mounted list's window math. `scroll_into_view` scrolls the
 least distance that shows an item whole. In a measured list, an item not yet laid out is
 placed by its estimate, so the scroll can land a little off until the item has been seen.
+An item past the end is kept for the list's next count change, which scrolls to it if the new
+count reaches it. An app that appends an item and selects it in one batch writes the selection
+before the list has the new count, since the count reaches the list through the signals its
+closure reads, and this lets the scroll land anyway. The change drops the item either way, and
+a later call replaces it.
 The [virtualization guide](virtualization.md) covers the window and the measurement cache.
 
 A **virtual grid** windows columns as well as rows, for a collection that is wide as well as
@@ -642,7 +647,8 @@ the row height, must not shrink, and must lay its children out as a row.
 
 A **VirtualGridRef** reaches a mounted grid. `scroll_row_into_view` and
 `scroll_column_into_view` each scroll one axis the least distance that shows the row or column
-whole. `column_window()` is the column window, and a binding that reads it reruns when the
+whole, `scroll_row_into_view` keeping a row past the last for the next row count change as a
+list keeps an item. `column_window()` is the column window, and a binding that reads it reruns when the
 window moves, which is how a table's header shows the same columns as its body. The
 [virtualization guide](virtualization.md#grids) covers how the two windows combine.
 

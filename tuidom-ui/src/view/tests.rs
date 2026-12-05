@@ -1505,17 +1505,17 @@ fn a_signal_prop_is_the_callers_signal() {
     });
     h.click_text("0");
     assert_eq!(count.get(), 1);
-    assert_eq!(h.row(0).trim_end(), "1");
-    assert_eq!(h.row(1).trim_end(), "10");
+    assert_eq!(first_word(&mut h, 0), "1");
+    assert_eq!(first_word(&mut h, 1), "10");
 
     count.set(4);
-    assert_eq!(h.row(0).trim_end(), "4");
+    assert_eq!(first_word(&mut h, 0), "4");
 }
 
 #[test]
 fn a_signal_prop_can_default_to_its_own_signal() {
     let mut h = Harness::new(4, 1, || crate::view! { OwnCount {} });
-    assert_eq!(h.row(0).trim_end(), "5");
+    assert_eq!(first_word(&mut h, 0), "5");
 }
 
 /// Places its children inside an `if` and, through `Panel`, inside another component's children,
@@ -2508,6 +2508,58 @@ fn scroll_into_view_needs_a_laid_out_list_and_an_item_in_range() {
     mounted.unmount();
     assert_eq!(list.node(), None);
     assert!(!list.scroll_into_view(0));
+}
+
+fn first_word(h: &mut Harness, y: u16) -> String {
+    h.row(y).split_whitespace().next().unwrap_or("").to_string()
+}
+
+/// A 4x5 list of `count` items bound to `list`, under a harness.
+fn growing_list(count: Signal<usize>, list: VirtualListRef) -> Harness {
+    Harness::new(4, 5, move || -> View {
+        let mut style = Style::new();
+        style.width(Length::Cells(4));
+        style.height(Length::Cells(5));
+        virtual_list(
+            style,
+            1,
+            0,
+            move || count.get(),
+            |i| text(i.to_string()).into(),
+        )
+        .list_ref(list)
+        .into()
+    })
+}
+
+#[test]
+fn an_item_past_the_end_is_scrolled_to_when_the_count_reaches_it() {
+    let (count, list) = (state(20), virtual_list_ref());
+    let mut h = growing_list(count, list);
+    assert!(!list.scroll_into_view(24));
+    count.set(25);
+    assert_eq!(first_word(&mut h, 4), "24");
+}
+
+#[test]
+fn an_item_past_the_end_is_forgotten_by_a_count_that_does_not_reach_it() {
+    let (count, list) = (state(20), virtual_list_ref());
+    let mut h = growing_list(count, list);
+    assert!(!list.scroll_into_view(30));
+    count.set(25);
+    assert_eq!(first_word(&mut h, 0), "0");
+    count.set(40);
+    assert_eq!(first_word(&mut h, 0), "0");
+}
+
+#[test]
+fn a_later_scroll_replaces_an_item_kept_past_the_end() {
+    let (count, list) = (state(20), virtual_list_ref());
+    let mut h = growing_list(count, list);
+    assert!(!list.scroll_into_view(24));
+    assert!(list.scroll_into_view(10));
+    count.set(25);
+    assert_eq!(first_word(&mut h, 4), "10");
 }
 
 // ---- The measured windowed list ---------------------------------------------------------

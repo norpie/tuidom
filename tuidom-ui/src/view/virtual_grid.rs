@@ -4,7 +4,7 @@ use tuidom::style::{EdgeInsets, FlexDirection, Length, Overflow, Style};
 use tuidom::virtualize::{Virtualizer, Window, WindowUpdate};
 use tuidom::{Document, NodeId, Result};
 
-use super::virtual_grid_ref::VirtualGridRef;
+use super::virtual_grid_ref::{Axis, VirtualGridRef, scroll_cells_into_view};
 use super::{
     Children, Root, View, ViewKind, VisibleSlice, boxed, clamp_cells, component, keyed, lock,
     mount_view, place, register_remove, spacer_style, visible_scrollport,
@@ -111,6 +111,8 @@ pub(super) struct GridState {
     pub(super) columns: Virtualizer,
     /// The part of the scrollport last on screen.
     pub(super) on_screen: Option<VisibleSlice>,
+    /// A row a [`VirtualGridRef`] was asked to scroll to past the count, for the next count.
+    pub(super) pending_row: Option<usize>,
 }
 
 /// A virtualizer over columns whose widths are all known, recorded up front so the estimate is
@@ -192,6 +194,7 @@ pub(super) fn mount_virtual_grid(
         rows: Virtualizer::uniform(0, row_height, overscan),
         columns: column_virtualizer(&[], overscan),
         on_screen: None,
+        pending_row: None,
     }));
     if let Some(grid) = view.grid_ref {
         grid.fill(doc, container, state.clone(), columns);
@@ -260,10 +263,18 @@ pub(super) fn mount_virtual_grid(
         let state = state.clone();
         let count = view.count;
         let recompute = recompute.clone();
+        let doc = doc.clone();
         effect(move || {
             let n = count();
-            lock(&state).rows.set_count(n);
+            let pending = {
+                let mut st = lock(&state);
+                st.rows.set_count(n);
+                st.pending_row.take()
+            };
             recompute();
+            if let Some(index) = pending {
+                scroll_cells_into_view(&doc, container, &state, Axis::Rows, index, false);
+            }
         });
     }
     {
