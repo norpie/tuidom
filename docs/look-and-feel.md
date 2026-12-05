@@ -168,6 +168,12 @@ sidebar, prompt and palette use. See [cells are not square](layout.md#cells-are-
 `Density::Compact` takes one column and no rows from containers and controls, for an app that
 needs the rows more than the air.
 
+Groups set side by side in a row, a form beside a column of toggles, wrap onto a new line when the
+row is too narrow rather than squeezing: `flex_wrap: wrap` and `gap: 1 4` on the row, a blank row
+between its lines and four columns between groups, and `flex_shrink: 0` on each group so it keeps
+its width and moves down instead of cutting its contents. A screen with a sidebar is where this
+shows first, since the sidebar takes 26 to 40 columns from the content.
+
 ## Layout patterns
 
 Each sketch below uses only the components' current props and the engine's style properties. The
@@ -249,6 +255,18 @@ column already gives here, hence `padding: 0`. The sidebar's values are muted an
 bold, so the eye finds the headings first. A sidebar the user should be able to hide is a branch
 of an `if` on a signal, not a `Split`.
 
+Which side a sidebar goes on depends on what it holds. One that navigates, the sections or
+projects the user moves between, goes on the left, where the eye starts and where the
+selection's bar already sits. One that tells about what the main column shows, as opencode's
+context sidebar does, goes on the right. A screen with both puts them either side of the main
+column.
+
+When the sidebar's selected row already names where the user is, the page needs no title of its
+own: put the app's name at the top of the sidebar in bold, with a muted subtitle under it if it
+has one. A heading over a `List` or `Tree` in the sidebar sits flush with the sidebar's padding,
+so it lines up with the rows' bar column, one column left of their text. Leave it there;
+indenting it to the text would set it apart from the sidebar's other headings.
+
 ### The prompt box
 
 opencode's prompt is a field on `--input` with the bar down its left, a blank row, and a status
@@ -274,11 +292,17 @@ fn Prompt(value: Signal<String>) -> View {
             rows: 1,
             max_rows: 6,
             placeholder: "Ask anything…".to_string(),
+            submit_on_enter: true,
+            on_submit: move |_| send(value),
             footer: view! { FactLine { facts: agent() } },
         }
     }
 }
 ```
+
+A prompt sends on Enter. `submit_on_enter` makes a plain Enter call `on_submit` instead of
+breaking the line, and Alt+Enter, which every terminal reports, still breaks one; `send` is the
+app's, taking the draft and clearing it.
 
 The bar is the field's focus mark, so it shows while the prompt has focus, which in a screen
 built around one is nearly always. A status line under a field works the same outside it: a
@@ -339,7 +363,9 @@ fn empty(message: &str) -> View {
 ```
 
 Say what would fill it, "No task selected", and, when a key does it, add the hint under it:
-`n new task`. Leave out icons and borders.
+`n new task`. A hint names the key and what it does, as in a footer. When the key acts somewhere
+else, such as on a list in another tab, say where in the action: `enter on a task opens it here`.
+Leave out icons and borders.
 
 ### Tabs
 
@@ -410,6 +436,7 @@ view! {
     Modal {
         open: renaming,
         title: "Rename session".to_string(),
+        on_submit: move |_| save(),
         style: style! { width: 60 },
         TextInput { value: name, placeholder: "Session name".to_string() },
         box {
@@ -419,11 +446,26 @@ view! {
                 KeyHint { key: "enter".to_string(), label: "save".to_string() },
                 KeyHint { key: "esc".to_string(), label: "cancel".to_string() },
             },
-            Button { label: "Save".to_string(), on_press: move |_| save() },
+            box {
+                style: style! { gap: 0 2 },
+                Button {
+                    label: "Cancel".to_string(),
+                    variant: ButtonVariant::Secondary,
+                    on_press: move |_| renaming.set(false),
+                },
+                Button { label: "Save".to_string(), on_press: move |_| save() },
+            },
         },
     }
 }
 ```
+
+The modal's `on_submit` is what makes the `enter save` hint true: Enter in any of its text
+fields calls it, while Enter on a button still presses that button. Have it do what the primary
+button does, checks included, and close the modal the same way. The buttons go at the right end,
+the way out first and the primary last, so the primary is the rightmost thing in the panel; the
+hints take the left. A modal with only a way out, such as one showing information, ends in a
+single close button there.
 
 One modal at a time. A second over the first dims the first too, and two dimmed layers make the
 screen behind unreadable; if a modal needs a confirmation, replace its content or use
@@ -516,14 +558,28 @@ Hints sit two columns apart, with no separator; the gap is the separator.
 - Two to four hints in a footer. The full list belongs in `KeyHelp` behind `?`, with a hint for
   that.
 - Right-align hints that are about the whole screen, and put what says where the user is, a path
-  or a title, at the left in muted, as opencode does with `~`.
+  or a title, at the left in muted, as opencode does with `~`. Where the screen already shows
+  that, in a sidebar's selected row or a pane's heading, the left holds a muted fact about the
+  whole screen instead, such as progress or the theme's name, or stays empty.
 
 A status line, `Build · Big Pickle · 2.3s · 80.1 tok/s`, is several facts in a row separated by a
 faint `·` with a space each side, which `FactLine` draws. Each fact takes the level its importance
 calls for: usually the first in primary or, at most once, the accent, and the rest muted, which is
 a `Fact`'s tone unless given one. Numbers that change belong at the end, so the start of the line
-does not move. A separator anywhere else, such as `›` in a path, is a `Label` with
-`LabelTone::Faint`.
+does not move. Wherever an app would join muted strings with `·` itself, a `FactLine` does it
+with the separator at the right level.
+
+A path inside a fact, `Engineering › Engine`, is one fact in parts, each part in its own tone, so
+the `›` stays faint while the names are read:
+
+```rust
+Fact::new("Engineering")
+    .tone(LabelTone::Default)
+    .part(" › ", LabelTone::Faint)
+    .part("Engine", LabelTone::Default)
+```
+
+A separator outside a status line is a `Label` with `LabelTone::Faint`.
 
 ## What not to do
 

@@ -674,6 +674,7 @@ What stays true here regardless of the macro:
 - [x] Primitives: `Button` (five variants), `Label`, `Divider`, `FactLine`
   - [x] `Label` tones for the three text levels, the accent and the statuses
   - [x] `FactLine`: a status line of facts, each in a tone, a faint `·` between them
+  - [x] A `Fact` in parts with their own tones, such as a path with a faint `›`
 - [x] Inputs: `TextInput`, `TextArea`, `Checkbox`, `Switch`, `RadioGroup`, `SegmentedControl`, `Select`, `Combobox`, `Slider`, `NumberInput`, `DatePicker`
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] The ranking public as `fuzzy::rank` and `fuzzy::matches`, for an app's own lists
@@ -685,12 +686,15 @@ What stays true here regardless of the macro:
   - [x] `TextArea` scrolls with the wheel and shows a bar in a column kept for it
   - [x] `TextArea` grows with its lines up to `max_rows`
   - [x] `TextArea` `footer` drawn inside its fill under the text
+  - [x] `TextInput` `on_submit` on Enter; `TextArea` `submit_on_enter`, Alt+Enter breaking a line
+  - [x] `SegmentedControl` keeps its width in a row too narrow for it
 - [x] `Calendar`, a month of days moved through by key, with `min`, `max`, `today` and a chosen
       first day of the week
 - [x] `Date`, with conversions to and from `time::Date` and `chrono::NaiveDate` behind the
       `time` and `chrono` features
 - [x] Containers: `Panel`, `Split`, `Tabs`, `Accordion`, `Modal`, `Drawer`, `ConfirmDialog`, `CommandPalette`, `KeyHelp`, `Scrollable`
   - [x] A modal never grows past the screen, so content that can shrink scrolls inside it
+  - [x] `Modal` `on_submit`: Enter in a text field inside it submits the form
   - [x] `Tabs` with the active tab on a lighter fill and the others muted, on no fill of their own
   - [x] `CommandPalette` groups under headings, with right-aligned muted shortcuts and an `esc` hint
 - [x] Feedback: `Spinner`, `ProgressBar`, `Badge`, `Toaster` and toasts, `Tooltip`

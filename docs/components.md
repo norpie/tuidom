@@ -289,6 +289,10 @@ view! {
 }
 ```
 
+A fact can be made of parts with their own tones, added with `part`, so a path keeps its
+separator faint while its names are read: `Fact::new("Engineering").tone(LabelTone::Default)`,
+then `.part(" › ", LabelTone::Faint)` and `.part("Engine", LabelTone::Default)`.
+
 ```rust
 view! {
     Button {
@@ -342,12 +346,13 @@ view! {
 }
 ```
 
-`TextInput` binds a `String` and can mask it for passwords. `TextArea` binds one too, over
-several lines. `Checkbox` binds a `bool`, and so does `Switch`, which takes the same props and
+`TextInput` binds a `String` and can mask it for passwords, and Enter in it calls `on_submit`.
+`TextArea` binds one too, over several lines. `Checkbox` binds a `bool`, and so does `Switch`, which takes the same props and
 draws a knob that sits right while on and left while off. `RadioGroup` and `Select` bind an
 index into their options, and so does `SegmentedControl`, which draws a few short options as one
 bar with the selected one filled and moves the selection with Left and Right, as a tab strip
-does. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
+does. It keeps its width in a row too narrow for it rather than cutting its labels, so the row
+has to wrap or give the room elsewhere. `Slider` binds an `f64` between `min` and `max`, snapped to `step`. Each takes
 `disabled`.
 
 `NumberInput` binds an `f64` too, as a text field. Up and Down add or take `step`, and typed
@@ -386,9 +391,11 @@ always one of the options.
 
 `TextArea` is `rows` tall, three unless set, and a container that stretches it shows more, with
 its text kept at the top. Enter breaks the line, and Up and Down stay inside it, holding still on
-the first and last line, so Tab is how the keyboard leaves it. It has no submit key: Enter is
-taken, and most terminals report Ctrl+Enter only under the kitty keyboard protocol, so bind one
-such as Ctrl-S on an ancestor. Lines [wrap](styling.md#wrapping-text) at its width, and
+the first and last line, so Tab is how the keyboard leaves it. With `submit_on_enter: true` a
+plain Enter calls `on_submit` instead, and Enter with a modifier breaks the line: Alt+Enter, which
+every terminal reports, or Shift+Enter where the terminal tells it apart. That is a chat prompt's
+behavior. Ctrl+Enter is not offered as the other way round, since most terminals report it only
+under the kitty keyboard protocol. Lines [wrap](styling.md#wrapping-text) at its width, and
 content past the visible rows scrolls to keep the cursor in view, and with the wheel. Once there
 are more lines than rows a bar shows in its last column, which is kept free for it so it covers
 no text. With `wrap: false` lines run on, and the content also scrolls sideways to follow the
@@ -440,7 +447,11 @@ is filled with `--popover` rather than `--card`, which over the dimmed base woul
 step apart. Escape or
 a press outside closes it unless `dismissible` is false, and calls `on_dismiss`. Setting `open` to
 false from code does not, so `on_dismiss` tells a dismissal apart from the app closing it. A
-modal is never larger than the screen: content that can shrink, such as a `Scrollable` given
+modal's `on_submit` makes its content a form: Enter in a `TextInput` inside it, or a plain
+Enter in a `TextArea` with `submit_on_enter`, calls it, after the field's own `on_submit`. Other
+controls keep their Enter, so Enter on a button presses that button and nothing else. The
+modal does not close itself on a submit; the handler decides, as it would for the matching
+button. A modal is never larger than the screen: content that can shrink, such as a `Scrollable` given
 `min_height(0)` in a panel given the same, scrolls instead of pushing the panel's edges off.
 
 `Drawer` is a modal against an `edge` of the screen, `size` cells deep and the full length of
