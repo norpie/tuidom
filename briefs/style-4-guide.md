@@ -63,3 +63,101 @@ it. If you change `StatusBar`, lint and workspace tests pass (`CLAUDE.md`). Neve
 Builder: me. One step writes code and it is small; the rest is writing.
 
 ## Findings
+
+### Step 1: fill-less `StatusBar` (e3d0e28)
+
+- Asked the lead and got an OK (12-05): the guide's app shell puts the footer on the base, as both opencode and dataverse
+  do, so the bar is fill-less by default and `background` in `style` gives it a fill. Doc comment and
+  `components.md` say so.
+- Tests: the fill test now checks the bar's cells show the background behind it; new test that a `background`
+  in `style` fills the whole bar. `tracker.rs` status line test: its helper counted cells off the bar's fill,
+  which with no fill would count the progress bar's `--muted` track too, so it counts `--success` cells instead.
+  Nothing else in the example changed.
+- Lint clean; workspace 1781 passed, 0 failed, 14 ignored.
+
+### Step 2: the guide
+
+- `docs/look-and-feel.md`: start from the default theme; colors by role (surfaces, text levels, one accent,
+  status); surfaces without borders and when a line is still right; the accent bar, by hand; spacing; seven
+  layout sketches (shell, prompt box, welcome, palette, modal, transcript, toasts); key hints and status
+  lines; what not to do.
+- Sketches checked against the source: component props (`StatusBar`, `KeyHint`, `Label`/`LabelTone`,
+  `TextArea`, `TextInput`, `Modal`, `CommandPalette`/`MenuItem::heading`/`hint`, `Scrollable`, `Toast`,
+  `Tone`, `Button`), `style!` sugar (`padding: 1 2`, `gap: 1 0`, `border: none`, `border: (expr)`,
+  `text_wrap: wrap`, `scroll_follow_end: true`, `justify_content: flex_end`), `tuidom::style` as the macro
+  import (as `mail.rs`), `tuidom_ui::spans`, `Span::new`/`SpanStyle::default().color`, `BorderCharset` being
+  `Copy` with public fields, `Color::var(impl Into<String>)`. Not compiled (the docs run no doc tests).
+- The prompt sketch strips the `TextArea`'s own frame with `style: { border: none, padding: 0 }`. That works
+  because `style` is merged after the field's `bar_edge` (`text_input/mod.rs` `frame`), but it leans on how the
+  field builds its frame; see the gaps below.
+
+### Step 3: links
+
+- `docs/README.md` index entry; `docs/components.md` intro and "Where to go next" link, `StatusBar` paragraph
+  (no fill); `docs/GLOSSARY.md` new **Native Style** entry and the Components section header link, Accent Bar
+  links the guide's by-hand section; `docs/FEATURES.md` the guide and the fill-less bar. `docs/code.md` lists
+  only `docs/` as a directory, so it needs no change.
+
+## For stage 5: per example
+
+### Gaps in the components (findings, not built here)
+
+1. **No public accent bar.** `theme::BAR` and `bar_edge` are `pub(crate)`. An app marking a box by hand (the
+   user's message, the prompt box) builds `BorderCharset { left: '▎', ..BorderCharset::single() }` itself, as
+   the guide shows. A public `accent_bar() -> Border` (or `Shape::bar`) would keep apps on the theme's glyph.
+2. **The prompt box.** `TextArea` can't hold a status line inside its frame, can't turn its own focus bar
+   off except by the `style` override above, and has a fixed `rows`; opencode's prompt grows with its text.
+   A `footer: Children` slot (drawn inside the fill, under the text) and rows that grow to a `max_rows` would
+   make it one component.
+3. **No faint text tone.** `LabelTone` has `Default`, `Muted` and the statuses; separators need a styled
+   `text`. A `LabelTone::Faint` would cover them.
+4. **No status line helper.** A row of facts with faint `·` between them is built from spans by hand each
+   time (the guide's `tinted`). Small, but both examples would use it.
+5. **Tabs in the native style are undecided.** `Tabs` rings under `FocusMark::Bar`; opencode's only tabs are
+   its session tabs at the top (a filled active tab). Neither the guide nor stage 3 settles how a tab strip
+   looks; the showcase is built on one.
+6. **No empty-state pattern.** The tracker's Details pane shows a muted line at the top-left; dataverse
+   centers it. Not in the guide; a sentence would do if stage 5 wants it.
+
+### `showcase.rs`
+
+Now: a bold title and muted subtitle, a `Tabs` strip of seven sections over a padded page, `StatusBar` with six
+hints and "dark theme" on the right, `KeyHelp`, `CommandPalette` (sections, then separated theme/modal/quit).
+
+Patterns it would use:
+- App shell: the sections as a sidebar on `--card` (a `List` with the bar, or the `Tabs` kept, see gap 5),
+  the section's page on the base padded `1 2`, a fill-less footer of three or four hints (`tab`, `ctrl+p`,
+  `?`, `q`) with the theme name muted at the left.
+- Command palette with headings: "Sections" (`Go to …`), "Theme", "App"; shortcuts as typed (`ctrl+p` not
+  `ctrl-p`; the current hint says `ctrl-p`).
+- Each section's groups a blank row apart under bold headings (it has `Group` already); controls not
+  wrapped in borders.
+- Modals and the confirm dialog as now (they draw natively); the Containers section is where a modal with a
+  hint footer shows.
+- Toasts as now, one per tone.
+- A new section or the Text section could show the prompt box and a short transcript, since no example has
+  them (gap 2 makes the prompt hand-built).
+
+Lacks: gaps 1 to 5.
+
+### `tracker.rs`
+
+Now: a `MenuBar` at the top; a `Split` of a "Projects" `Panel` with a `Tree` and a `Tabs` of Tasks (a muted
+summary label and a `Table` in a `ContextMenu`) and Details (a `Panel` with the form and Save/Delete); a
+`StatusLine` (`StatusBar` with five hints, a `ProgressBar` and "n/m done"); a hand-made keys `Modal` of
+`Label`s; a new-task `Modal`; `ConfirmDialog`; `CommandPalette` with separators; toasts.
+
+Patterns it would use:
+- App shell: projects as a fixed-width sidebar on `--card` with the `Tree` (no `Split`, so no divider line,
+  unless resizing is kept on purpose), tasks on the base, a fill-less footer of hints with the progress
+  status line at the right.
+- The summary line `Engineering · 640 tasks, 210 done` as a status line: the scope in primary, faint `·`,
+  counts muted.
+- Command palette with headings ("Tasks", "Show", "App") in place of `separated()`.
+- `KeyHelp` behind `?` in place of the hand-made modal of `Label`s.
+- Details: the form in a `Panel` or straight on the base with bold group headings; a hint footer
+  (`enter save`, `esc back`) in the new-task modal.
+- Table rows' status by word as well as tone (it has `(blocked)`; `Done` rows could mute by `row_tone`).
+- The `MenuBar` has no counterpart in opencode or dataverse; stage 5 decides whether the palette replaces it.
+
+Lacks: gaps 1, 3, 4, 6; gap 5 if it keeps its Tasks/Details tabs.
