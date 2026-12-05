@@ -75,7 +75,7 @@ fn blocks_are_laid_out_in_order_with_a_row_between_them() {
             "",
             " fn main() {}",
             "",
-            &"─".repeat(40),
+            &"─".repeat(39),
             "",
             "Name  Size",
             "──────────",
@@ -125,7 +125,7 @@ fn a_new_source_is_laid_out_again() {
 
 #[test]
 fn a_quote_wraps_within_the_view() {
-    let mut h = harness("> one two three four five six", 12, 4);
+    let mut h = harness("> one two three four five six", 13, 4);
     assert_eq!(
         lines(&mut h)[..3],
         ["│ one two", "│ three four", "│ five six"]
@@ -282,4 +282,61 @@ fn tabbing_to_a_link_below_the_view_scrolls_it_into_view() {
     h.press(KeyCode::Tab);
     h.press(KeyCode::Tab);
     assert!(h.find_text("far").is_some());
+}
+
+/// Row `y` without the scrollbar's column.
+fn text_of(h: &mut Harness, y: u16) -> String {
+    let width = usize::from(h.runtime().width());
+    let row: String = h.row(y).chars().take(width - 1).collect();
+    row.trim_end().to_string()
+}
+
+#[test]
+fn a_long_document_mounts_only_the_rows_in_view() {
+    let source: &'static str = Box::leak(
+        (0..2000)
+            .map(|i| format!("paragraph {i}"))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+            .into_boxed_str(),
+    );
+    let mut h = harness(source, 30, 10);
+    assert_eq!(text_of(&mut h, 0), "paragraph 0");
+    assert!(
+        h.document().node_count() < 100,
+        "{}",
+        h.document().node_count()
+    );
+}
+
+/// A view filling a screen `width` cells wide, with nothing setting its width.
+fn filling(source: &'static str, width: u16, height: u16) -> Harness {
+    Harness::new(width, height, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.height(Length::Cells(height));
+        view! { MarkdownView { source: source.to_string(), style: style.clone() } }
+    })
+}
+
+#[test]
+fn a_resize_wraps_the_rows_again() {
+    let mut h = filling("one two three four", 21, 4);
+    assert_eq!(lines(&mut h)[..2], ["one two three four", ""]);
+    h.resize(11, 4);
+    assert_eq!(lines(&mut h)[..3], ["one two", "three four", ""]);
+}
+
+#[test]
+fn the_keys_scroll_the_focused_view() {
+    let mut h = filling("a\n\nb\n\nc\n\nd\n\ne\n\nf", 10, 3);
+    let view = h.document().get_node(h.document().root()).unwrap().children[0];
+    h.focus(view);
+    h.press(KeyCode::Down);
+    assert_eq!(text_of(&mut h, 0), "");
+    assert_eq!(text_of(&mut h, 1), "b");
+    h.press(KeyCode::End);
+    assert_eq!(text_of(&mut h, 2), "f");
+    h.press(KeyCode::Home);
+    assert_eq!(text_of(&mut h, 0), "a");
 }

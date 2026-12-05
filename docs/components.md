@@ -774,14 +774,18 @@ would mean calling `line` for all of them; the shift stays when shorter lines sc
 `MarkdownView` lays out a Markdown `source`, parsed with pulldown-cmark behind the crate's
 `markdown` feature, which is on by default. Headings, paragraphs that wrap with their emphasis
 and links styled as spans, code blocks, quotes, lists with their numbers and task boxes, rules and
-tables each get a layout of their own, in a scrolling area, and struck text is struck through. A
+tables are laid out as rows at the view's width by `markdown_lines`, below, and struck text is
+struck through. Only the rows in view are mounted, so a long document costs little, and they are
+laid out again when the width or the source changes. The view fills its parent's width unless
+its `style` sets one, since it cannot size itself to rows that depend on its width. A
 click on a link calls `on_link` with its destination as written, leaving the app to open it, load
 another document, or ignore it. From the keyboard, the view is one tab stop with its links after
 it: once it is focused, Tab moves through them in order, marking the current one with the theme's
 focus mark and scrolling it into view, Enter follows it, and Tab past the last moves focus on. The
-links are not focusable nodes, since a link is a span inside a paragraph's one Text node, so the
-view keeps track of which one the keyboard is on and forgets it when focus leaves.
-The whole document is laid out, which suits a page of notes or a README rather than a book.
+links are not focusable nodes, since a link is a span inside a row's one Text node, so the view
+keeps track of which one the keyboard is on and forgets it when focus leaves. Up, Down, PageUp,
+PageDown, Home and End scroll it. Mounting only the rows in view limits selection: a selection
+loses its start once that row scrolls out, so text is selected within the rows on screen.
 
 `markdown_lines(source, width)` gives the same document as the rows it takes at a width, each a
 `MarkdownLine` of spans, for an app drawing Markdown through a viewport of its own, such as a

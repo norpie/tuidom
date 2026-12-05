@@ -707,7 +707,8 @@ What stays true here regardless of the macro:
 - [x] `CodeView`, virtualized numbered lines drawn from the caller's highlighted spans, scrolled
       sideways under a fixed gutter
 - [x] `MarkdownView` behind the default `markdown` feature: headings, wrapped paragraphs with
-      inline marks, code blocks, quotes, nested and task lists, rules and tables
+      inline marks, code blocks, quotes, nested and task lists, rules and tables, drawn from
+      `markdown_lines` with only the rows in view mounted
   - [x] Links reported by `on_link` when clicked, or followed with Enter after Tab reaches them
   - [x] `markdown_lines`, the same document as styled rows at a width, with each row's links, for
         an app's own viewport

@@ -56,16 +56,6 @@ pub(crate) struct Parsed {
     pub(crate) links: Vec<String>,
 }
 
-impl Inline {
-    /// Where the link holding byte `offset` goes, if one does.
-    pub(crate) fn link_at(&self, offset: usize) -> Option<&str> {
-        self.links
-            .iter()
-            .find(|link| link.range.contains(&offset))
-            .map(|link| link.url.as_str())
-    }
-}
-
 /// A list item, with its checkbox when it is a task.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Item {
