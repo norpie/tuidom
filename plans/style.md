@@ -78,10 +78,10 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
 5c. **Follow-ups from the examples** (in progress). `briefs/style-5c-followups.md`. Submit on Enter for a form (`TextInput`/`Modal`), or the guide
    drops `enter save`; a `Fact` in parts with their own tones (a path's `›` faint); the guide corrected where
    the remakes found it silent (`briefs/done/style-5b-*.md` Findings).
-   - [ ] form submit
-   - [ ] facts in parts
-   - [ ] segmented control keeps its width when shrunk
-   - [ ] guide corrections
+   - [x] form submit
+   - [x] facts in parts
+   - [x] segmented control keeps its width when shrunk
+   - [x] guide corrections
    - [ ] the bar as decision 11, and the prompt's half-block bottom row
 5. **Examples remade** (done). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
