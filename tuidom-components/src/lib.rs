@@ -81,7 +81,7 @@ pub use date::{Date, ParseDateError, Weekday};
 pub use date_picker::{DatePicker, DatePickerProps};
 pub use divider::{Divider, DividerProps, Orientation};
 pub use drawer::{Drawer, DrawerProps, Edge};
-pub use file_picker::{FilePicker, FilePickerProps, PickMode};
+pub use file_picker::{FileEntry, FilePicker, FilePickerProps, FileSource, LocalFiles, PickMode};
 pub use key_help::{KeyHelp, KeyHelpProps};
 pub use keys::{KeyBinding, ListKeys};
 pub use label::{Label, LabelProps, LabelTone};

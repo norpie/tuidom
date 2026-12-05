@@ -3,12 +3,19 @@ mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::future::Future;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::ptr;
+use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 
+use async_trait::async_trait;
+use tokio::runtime::Handle;
+use tokio::task::AbortHandle;
 use tuidom::event::KeyCode;
 use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
-use tuidom_ui::{Callback, View, component, derived, effect, state, untracked, view};
+use tuidom_ui::{Callback, View, component, derived, effect, on_cleanup, state, untracked, view};
 
 use crate::tree::{Tree, TreeNode, TreeProps};
 
@@ -22,14 +29,59 @@ pub enum PickMode {
     Folder,
 }
 
+/// One folder or file a [`FileSource`] lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileEntry {
+    /// The name shown, the last part of `path`.
+    pub name: String,
+    /// Where it is, as the source names it. Opening a folder asks the source to list this.
+    pub path: PathBuf,
+    /// Whether it is a folder, which opens, rather than a file.
+    pub dir: bool,
+}
+
+/// Where a [`FilePicker`] reads folders from: the local disk with [`LocalFiles`], or anything
+/// else an app can list, such as another machine's folders over its own connection.
+#[async_trait]
+pub trait FileSource: Send + Sync {
+    /// The folders and files in `folder`, in any order, or why it cannot be read, shown in
+    /// place of its contents.
+    async fn list(&self, folder: &Path) -> Result<Vec<FileEntry>, String>;
+}
+
+/// Sources compare by identity, so a picker given the same source again keeps what it has read.
+impl PartialEq for dyn FileSource {
+    fn eq(&self, other: &Self) -> bool {
+        ptr::addr_eq(self, other)
+    }
+}
+
+/// The local file system, read with `std::fs` as soon as a folder is asked for.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LocalFiles;
+
+#[async_trait]
+impl FileSource for LocalFiles {
+    async fn list(&self, folder: &Path) -> Result<Vec<FileEntry>, String> {
+        read(folder)
+    }
+}
+
 /// A [`Tree`] of the folders and files under `root`, calling `on_pick` with the path picked.
 ///
-/// Folders come first, then files, each by name, and a folder is read when it is first opened.
-/// Names starting with `.` are left out until `.` is pressed, which shows or hides them.
-/// Backspace moves the root up to its parent folder, with the folder it left open and selected.
-/// A line above the tree shows the selected path. A folder that cannot be read shows why in
-/// place of its contents. Folders are read on the event task, so one on a slow disk holds the
-/// screen until it is read; folders already read are not read again while the picker is mounted.
+/// Folders come first, then files, each by name, and a folder is read from `source` when it is
+/// first opened. Names starting with `.` are left out until `.` is pressed, which shows or hides
+/// them. Backspace moves the root up to its parent folder, with the folder it left open and
+/// selected. A line above the tree shows the selected path. A folder that cannot be read shows
+/// why in place of its contents. Folders already read are not read again while the picker is
+/// mounted.
+///
+/// `source` is the local disk unless given. A listing that is ready when first asked for, as
+/// [`LocalFiles`]' always is, shows at once, so a local folder is read on the event task and one
+/// on a slow disk holds the screen until it is read. One that is not is awaited on a Tokio task,
+/// the folder labelled `loading…` until it arrives; unmounting the picker aborts the task, and
+/// outside a Tokio runtime the folder stays loading. Paths are taken apart by this machine's
+/// rules, which Backspace uses to find a parent folder.
 ///
 /// The keys are a tree's: Up and Down move, Right and Left open and close folders, and Enter
 /// picks, or in [`PickMode::File`] opens or closes the folder selected.
@@ -40,6 +92,7 @@ pub fn FilePicker(
     root: PathBuf,
     on_pick: Callback<PathBuf>,
     #[prop(default)] mode: PickMode,
+    #[prop(default = Arc::new(LocalFiles))] source: Arc<dyn FileSource>,
     #[prop(default)] style: Style,
 ) -> View {
     let at = state(untracked(|| root.get()));
@@ -50,12 +103,48 @@ pub fn FilePicker(
     let selected = state(None::<String>);
     let on_pick = state(on_pick);
 
+    let tasks = state(Vec::<AbortHandle>::new());
+    on_cleanup(move || {
+        if let Some(tasks) = tasks.try_get() {
+            tasks.iter().for_each(AbortHandle::abort);
+        }
+    });
     let load = move |path: &Path| {
-        if untracked(|| listings.with(|listings| !listings.contains_key(path))) {
-            let listing = read(path);
+        if untracked(|| listings.with(|listings| listings.contains_key(path))) {
+            return;
+        }
+        let path = path.to_path_buf();
+        let arrived = move |path: PathBuf, listed: Result<Vec<FileEntry>, String>| {
             listings.update(|listings| {
-                listings.insert(path.to_path_buf(), listing);
+                listings.insert(path, Listing::Read(listed.map(sorted)));
             });
+        };
+        let Some(source) = untracked(|| source.try_get()) else {
+            return;
+        };
+        let mut listing = Box::pin({
+            let path = path.clone();
+            async move { source.list(&path).await }
+        });
+        if let Poll::Ready(listed) = listing
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+        {
+            arrived(path, listed);
+            return;
+        }
+        listings.update(|listings| {
+            listings.insert(path.clone(), Listing::Loading);
+        });
+        match Handle::try_current() {
+            Ok(runtime) => {
+                let task = runtime.spawn(async move { arrived(path, listing.await) });
+                tasks.update(|tasks| tasks.push(task.abort_handle()));
+            }
+            Err(_) => tracing::warn!(
+                ?path,
+                "file picker outside a Tokio runtime; folder left loading"
+            ),
         }
     };
     effect(move || load(&at.get()));
@@ -63,7 +152,7 @@ pub fn FilePicker(
     let entries = derived(move || {
         let mut entries = HashMap::new();
         listings.with(|listings| {
-            for entry in listings.values().flatten().flatten() {
+            for entry in listings.values().filter_map(Listing::entries).flatten() {
                 entries.insert(id(&entry.path), (entry.path.clone(), entry.dir));
             }
         });
@@ -164,36 +253,47 @@ pub fn FilePicker(
     }
 }
 
-/// A folder's contents, or why it could not be read.
-type Listing = Result<Vec<Entry>, String>;
-
+/// A folder asked of the source: waiting for it, or its contents or why it could not be read.
 #[derive(Debug, Clone, PartialEq)]
-struct Entry {
-    name: String,
-    path: PathBuf,
-    dir: bool,
+enum Listing {
+    Loading,
+    Read(Result<Vec<FileEntry>, String>),
 }
 
-/// The contents of `path`, folders first and each by name.
-fn read(path: &Path) -> Listing {
-    let mut entries: Vec<Entry> = fs::read_dir(path)
+impl Listing {
+    fn entries(&self) -> Option<&Vec<FileEntry>> {
+        match self {
+            Listing::Read(Ok(entries)) => Some(entries),
+            _ => None,
+        }
+    }
+}
+
+/// The contents of `path`.
+fn read(path: &Path) -> Result<Vec<FileEntry>, String> {
+    let entries = fs::read_dir(path)
         .map_err(|err| reason(&err))?
         .flatten()
         .map(|entry| {
             let path = entry.path();
             // Followed through a symlink, so a link to a folder opens like one.
             let dir = fs::metadata(&path).is_ok_and(|meta| meta.is_dir());
-            Entry {
+            FileEntry {
                 name: entry.file_name().to_string_lossy().into_owned(),
                 path,
                 dir,
             }
         })
         .collect();
+    Ok(entries)
+}
+
+/// `entries` folders first, each by name.
+fn sorted(mut entries: Vec<FileEntry>) -> Vec<FileEntry> {
     entries.sort_by(|a, b| {
         (!a.dir, a.name.to_lowercase(), &a.name).cmp(&(!b.dir, b.name.to_lowercase(), &b.name))
     });
-    Ok(entries)
+    entries
 }
 
 fn reason(err: &io::Error) -> String {
@@ -219,11 +319,15 @@ fn nodes(
 ) -> Vec<TreeNode> {
     match listings.get(path) {
         None => Vec::new(),
-        Some(Err(reason)) => vec![TreeNode::new(
+        Some(Listing::Loading) => vec![TreeNode::new(
+            format!("{}\0loading", id(path)),
+            "loading…".to_string(),
+        )],
+        Some(Listing::Read(Err(reason))) => vec![TreeNode::new(
             format!("{}\0error", id(path)),
             format!("({reason})"),
         )],
-        Some(Ok(entries)) => entries
+        Some(Listing::Read(Ok(entries))) => entries
             .iter()
             .filter(|entry| hidden || !entry.name.starts_with('.'))
             .filter(|entry| entry.dir || mode == PickMode::File)
@@ -232,7 +336,7 @@ fn nodes(
                     return TreeNode::new(id(&entry.path), entry.name.clone());
                 }
                 let node = TreeNode::new(id(&entry.path), format!("{}/", entry.name));
-                if listings.contains_key(&entry.path) {
+                if matches!(listings.get(&entry.path), Some(Listing::Read(_))) {
                     let children = nodes(&entry.path, listings, hidden, mode);
                     let expandable = !children.is_empty();
                     node.with_children(children).expandable(expandable)

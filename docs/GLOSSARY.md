@@ -354,6 +354,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **ListKeys** — The keys a `List`, `Table` or `Tree` acts on, each action bound to any number of keys, provided as context for a subtree or passed to one collection as `keys`. See [data](components.md#data).
 
+**FileSource** — Where a `FilePicker` reads folders from: the local disk, `LocalFiles`, unless given, or anything an app can list asynchronously. See [data](components.md#data).
+
 **Suggestions** — A list of items ranked against a query the app passes, floating under an input the app owns. The input keeps focus; while the list is open, its Up, Down, Enter and Escape are the list's. See [containers](components.md#containers).
 
 **Toaster** — The wrapper that shows the toasts components send through `use_toaster`, towered from a corner or edge of the screen, the top-right unless placed. See [feedback](components.md#feedback).

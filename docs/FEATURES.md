@@ -699,6 +699,8 @@ What stays true here regardless of the macro:
   - [x] A `List`, `Table` or `Tree` scrolls to a selection the app writes, a row appended in the same batch included
   - [x] `ListKeys`: every key of a `List`, `Table` or `Tree` rebindable, by context for a subtree or by a `keys` prop, half-page moves included
 - [x] `FilePicker`, a tree of folders read as they open, picking a file or a folder
+  - [x] Folders from any `FileSource`, the local disk by default, a slow one awaited with
+        `loading…` shown
 - [x] `CodeView`, virtualized numbered lines drawn from the caller's highlighted spans, scrolled
       sideways under a fixed gutter
 - [x] `MarkdownView` behind the default `markdown` feature: headings, wrapped paragraphs with

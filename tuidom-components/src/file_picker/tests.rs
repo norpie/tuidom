@@ -1,6 +1,11 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
+
+use async_trait::async_trait;
 
 use tuidom::NodeId;
 use tuidom::event::KeyCode;
@@ -185,4 +190,124 @@ fn a_folder_that_cannot_be_read_says_why() {
     assert_eq!(rows(&mut f.h), ["  (not found)"]);
     f.h.press(KeyCode::Enter);
     assert!(f.picked.get().is_empty());
+}
+
+/// A source over made-up folders that lists one only once `released` is set, as a source on
+/// another machine answers later. Dropping a listing still waiting sets `dropped`.
+struct Remote {
+    folders: HashMap<PathBuf, Result<Vec<FileEntry>, String>>,
+    released: Arc<AtomicBool>,
+    dropped: Arc<AtomicBool>,
+}
+
+struct Waiting(Arc<AtomicBool>);
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+#[async_trait]
+impl FileSource for Remote {
+    async fn list(&self, folder: &Path) -> Result<Vec<FileEntry>, String> {
+        let waiting = Waiting(self.dropped.clone());
+        while !self.released.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        std::mem::forget(waiting);
+        self.folders
+            .get(folder)
+            .cloned()
+            .unwrap_or_else(|| Err("not found".to_string()))
+    }
+}
+
+fn entry(path: &str, dir: bool) -> FileEntry {
+    let path = PathBuf::from(path);
+    FileEntry {
+        name: path.file_name().unwrap().to_string_lossy().into_owned(),
+        path,
+        dir,
+    }
+}
+
+/// A picker on `/srv` of a remote with a folder and two files, and the flags it was given.
+fn remote() -> (Harness, Arc<AtomicBool>, Arc<AtomicBool>) {
+    let released = Arc::new(AtomicBool::new(false));
+    let dropped = Arc::new(AtomicBool::new(false));
+    let source: Arc<dyn FileSource> = Arc::new(Remote {
+        folders: HashMap::from([
+            (
+                PathBuf::from("/srv"),
+                Ok(vec![
+                    entry("/srv/notes.md", false),
+                    entry("/srv/app", true),
+                    entry("/srv/Cargo.toml", false),
+                ]),
+            ),
+            (
+                PathBuf::from("/srv/app"),
+                Err("permission denied".to_string()),
+            ),
+        ]),
+        released: released.clone(),
+        dropped: dropped.clone(),
+    });
+    let mut h = Harness::new(30, 8, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(30));
+        style.height(Length::Cells(8));
+        view! {
+            FilePicker {
+                root: PathBuf::from("/srv"),
+                on_pick: |_: PathBuf| {},
+                source: source.clone(),
+                style: style.clone(),
+            }
+        }
+    });
+    let tree = tree(&mut h);
+    h.focus(tree);
+    (h, released, dropped)
+}
+
+/// Let the listing tasks run until `done` holds of the rows, for at most a second.
+async fn settle(h: &mut Harness, done: impl Fn(&[String]) -> bool) -> Vec<String> {
+    for _ in 0..1000 {
+        let shown = rows(h);
+        if done(&shown) {
+            return shown;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    rows(h)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_from_a_source_that_answers_later_shows_loading_until_it_arrives() {
+    let (mut h, released, _) = remote();
+    assert_eq!(rows(&mut h), ["  loading…"]);
+
+    released.store(true, Ordering::SeqCst);
+    let shown = settle(&mut h, |rows| rows.len() == 3).await;
+    assert_eq!(shown, ["▸ app/", "  Cargo.toml", "  notes.md"]);
+
+    h.press(KeyCode::Right);
+    let shown = settle(&mut h, |rows| rows.iter().any(|row| row.contains("denied"))).await;
+    assert_eq!(shown[1], "    (permission denied)");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unmounting_the_picker_drops_a_listing_still_waiting() {
+    let (h, _, dropped) = remote();
+    drop(h);
+    for _ in 0..1000 {
+        if dropped.load(Ordering::SeqCst) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert!(dropped.load(Ordering::SeqCst));
 }
