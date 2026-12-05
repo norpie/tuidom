@@ -90,8 +90,10 @@ Written 21:40. Paths are under `tuidom-components/src/` unless given in full. Ev
      label in `--foreground`, bold; the others have no fill and `--muted-foreground` labels.
    - Focus under `FocusMark::Bar`: the focused tab draws the bar in `--ring` in its left padding column
      (`bar_edge` with one less cell of left padding, so a tab is the same width marked or not and nothing
-     moves). Reason: it is the mark every other flat focusable draws under `Bar`, and a tab has the padding
-     to hold it. `Ring` keeps its tint (now from `--accent` on the active tab, `--muted` on the others),
+     moves). A focused tab that is not the active one also takes a `--muted` fill, so the bar always sits at
+     the edge of a fill. Reason: it is the mark every other flat focusable draws under `Bar`, and a tab has
+     the padding to hold it; `components.md` had tabs ring because a bar between two bare labels reads as a
+     separator, which the fill under it answers, as it does for a selected row. `Ring` keeps its tint (now from `--accent` on the active tab, `--muted` on the others),
      `Underline` and `Reverse` keep theirs.
    - Doc comment updated.
    - Check: tests read the active tab's cells' bg as `--accent` and fg `--foreground` bold, an inactive
