@@ -115,7 +115,8 @@ content.
 
 ## The accent bar
 
-The bar is `▎` in the accent down the left edge of what is marked. The components draw it
+The bar is a thin `┃` in the accent down the left edge of what is marked, in a column of its
+own beside the marked thing's fill, on whatever is behind it, as opencode draws it. The components draw it
 themselves: a focused text input, text area, select, combobox, button or tab, and the selected row of
 a list, table, tree, menu, select list or the command palette. It sits in a column those keep
 whether or not it shows, so nothing moves as focus or the selection does. In a list that has lost
@@ -135,6 +136,7 @@ fn marked(fill: &str) -> Style {
         flex_direction: column,
         border: (accent_bar()),
         border_color: --primary,
+        background_clip: padding_box,
         padding: 1 2,
     };
     style.background(Color::var(fill));
@@ -142,10 +144,12 @@ fn marked(fill: &str) -> Style {
 }
 ```
 
-`▎` is a quarter block flush with the cell's left edge, so the rest of its cell is the gap before
-the padding. The border takes that one column, and the box's content starts three cells in.
+`background_clip: padding_box` keeps the fill out of the border's column, so the bar stands on
+what is behind the box and the fill starts in the next column, a hair's gap from the line on
+either side. The border takes that one column, and the box's content starts three cells in.
 Content beside it that should line up, such as an assistant's reply under a user's message,
-takes three cells of left padding.
+takes three cells of left padding. Where the box ends in a half-block bottom edge, as the
+prompt does, the bar ends in `╹` with it.
 
 Keep the bar for one thing per screen region: where input goes, or what the user said. A bar on
 every card is a border again.
@@ -273,7 +277,8 @@ opencode's prompt is a field on `--input` with the bar down its left, a blank ro
 line inside the same fill: the agent in the accent, `·` faint, the model in primary, the provider
 muted. It grows with what is typed, up to a few rows, then scrolls. A `TextArea` is all of that:
 `max_rows` lets it grow from `rows`, and its `footer` is drawn in its fill a blank row under the
-text, so the bar runs down both:
+text, so the bar runs down both. The fill ends in a half row under the status line, `▀` in the
+fill's color, as opencode's does, and the bar ends in `╹` with it:
 
 ```rust
 fn agent() -> Vec<Fact> {

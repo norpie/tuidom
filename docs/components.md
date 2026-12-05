@@ -91,16 +91,19 @@ The **Shape** is the rest of the look:
   while a list, table or tree is not focused. `Bar` puts the bar at the row's left edge over the
   same fill and leaves the text in `--foreground`, so it stays as bright as the rows around it.
 
-The **accent bar** is a thin purple stroke, `▎`, a quarter block flush with the left of its
-cell, so the rest of the cell is the gap before the text. It is drawn as a left-only border in a
-column every row or field keeps whether it is marked or not, so nothing moves as focus or the
-selection does. On a focused field it is `--ring`; on a focused button it is `--ring` too,
+The **accent bar** is a thin purple stroke, `┃`, centered in a column of its own. It is drawn
+as a left-only border under `background_clip: padding_box`, so the fill stops short of it and the
+bar stands on whatever is behind the row or field. Every row or field keeps that column whether it
+is marked or not, blank when it is not, so nothing moves as focus or the selection does. Where a
+half-block bottom edge ends the box, as under a text area, the bar ends in `╹`. A flat field at
+comfortable density starts its text two columns into its fill, and a flat text area ends its fill
+in a half row, `▀`, as opencode's prompt does. On a focused field it is `--ring`; on a focused button it is `--ring` too,
 except on a filled variant, where it takes the label's color, since the purple would vanish on
 a primary button. On a selected row it is `--primary`, or `--muted-foreground` while the list,
 table or tree is not focused. Popup rows put it in their left padding column, so their text sits
 where the fill look draws it; a list, table or tree has no padding there and gains a column.
 `accent_bar()` returns the bar as a `Border`, for an app to draw down a box of its own with a
-`border_color`, such as a user's message in a transcript.
+`border_color` and `background_clip: padding_box`, such as a user's message in a transcript.
 
 `FocusMark::Bar` belongs to flat fields, flat buttons and tabs. A bordered or half-block field or
 button rings instead, and so does everything else with a focus mark (checkboxes, sliders, the

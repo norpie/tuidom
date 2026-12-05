@@ -350,7 +350,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **RowHighlight** — How a collection draws its selected row: `Fill` changes the row's colors, `Bar` draws the accent bar over a lighter fill and keeps the text bright. See [what a theme holds](components.md#what-a-theme-holds).
 
-**Accent Bar** — A thin purple `▎` down the left edge of a focused field, button or tab, or a selected row, drawn as a left-only border in a column kept blank when unmarked, so nothing moves. An app draws it down a box of its own with `accent_bar()`. See [what a theme holds](components.md#what-a-theme-holds) and [the accent bar](look-and-feel.md#the-accent-bar).
+**Accent Bar** — A thin purple `┃` down the left edge of a focused field, button or tab, or a selected row, drawn as a left-only border beside the fill, on what is behind it, in a column kept blank when unmarked, so nothing moves. An app draws it down a box of its own with `accent_bar()`. See [what a theme holds](components.md#what-a-theme-holds) and [the accent bar](look-and-feel.md#the-accent-bar).
 
 **RootBackground** — Whether the document root is filled with `--background` (`Paint`) or left to the terminal (`Transparent`). See [what a theme holds](components.md#what-a-theme-holds).
 
