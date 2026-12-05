@@ -13,4 +13,4 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## Milestones
 
-- `style` (active): stage 5c; the user's look at the examples is open on the user's look, `plans/style.md`.
+- `style` (active): stage 5c; stages 1 to 5 wait on the user's look, `plans/style.md`.
