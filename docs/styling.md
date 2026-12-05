@@ -313,6 +313,24 @@ Both colors are yours. The inner half follows the node's `background` when unset
 half, when unset, keeps whatever is painted underneath — which is what makes the edge blend
 into arbitrary content rather than requiring you to know what is behind it.
 
+A border side that meets a half-block edge counts the edge as a drawn side at that corner: a
+left-only border with a half-block bottom edge ends in the charset's `bottom_left`, and runs
+straight above it. The edge itself is still no border, and draws nothing in the border's cells.
+
+## Background clip
+
+A node's fill reaches its outer edge by default, so it runs under the border. With
+`background_clip: PaddingBox` the fill, and any half-block edges, cover the padding box only,
+and the border's cells keep whatever is painted under the node:
+
+```rust
+s.background_clip(BackgroundClip::PaddingBox);
+s.border(Border::new(BorderCharset::single()).with_sides(Sides::new(false, false, false, true)));
+```
+
+That puts a one-column bar on the surface behind a filled node, as the components' accent bar
+does. The property is not inherited, and `style!` takes `background_clip: padding_box`.
+
 ## Text attributes
 
 `bold`, `italic`, `underline`, `strikethrough` and `dim` are independent boolean properties

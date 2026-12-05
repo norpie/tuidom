@@ -102,6 +102,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Half-Block Edge** — A node's fill ending halfway into its outermost row or column, drawn with `▀▄▌▐` or `▗▖▝▘`. Not a border: it frames nothing and costs no layout. See [half-block edges](styling.md#half-block-edges).
 
+**Background Clip** — `background_clip: BackgroundClip`, whether a node's fill and half-block edges reach its outer edge (`BorderBox`, the default) or only its padding box (`PaddingBox`), leaving the border's cells as painted beneath. See [background clip](styling.md#background-clip).
+
 **Span** — A piece of a Text node's content and the `SpanStyle` it is drawn in, set with `set_text_spans`. The spans' text joined is the content; their colors are evaluated at the node when it is painted, so they follow its color variables. See [text in several styles](styling.md#text-in-several-styles).
 
 **Text Wrap** — `text_wrap: Wrap`, which breaks a Text node's or multiline Input's lines into rows at its width: after a run of whitespace, else between graphemes. Off by default; a single-line Input ignores it. See [wrapping text](styling.md#wrapping-text).

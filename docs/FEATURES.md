@@ -270,6 +270,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] Balances vertical against horizontal padding, since a cell is twice as tall as it is wide
   - [x] Both colors come from the user: the inner half follows the node's `background` when unset, the outer half keeps whatever is painted underneath
   - [x] Modern look without traditional box-drawing characters
+  - [x] A border side meeting an edge draws that corner's glyph, as if both were border sides
+- [x] `background_clip: PaddingBox` keeps a node's fill and half-block edges out of its border cells
 
 ## Colors
 
