@@ -136,3 +136,20 @@ Who builds: steps 1 to 3 write code, so a `coder` builds them one at a time; I r
   unchanged. New: `test_support::shown(theme, var)` (palette color as rendered), and tests for the field's bar
   (glyph, `--ring` fg on the fill, text at x=2 focused or not), the text area's bar over all its rows, and
   primary/ghost button bars. Components tests: 441 passed, 0 failed.
+
+### Step 2 (9b22759, coder; reviewed)
+
+- `list::row_style` takes the `RowHighlight`; under `Bar` every row reserves the column, the selected one gets
+  the bar (`--primary` focused, `--muted-foreground` unfocused) on `--accent`/`--muted`, text `--foreground`.
+  List, table, tree read `shape.row`; in the tree the bar comes before the gutter and indent.
+- `popup_list::row_style`: the bar takes the left padding column (`row_padding - 1` padding after it), so text
+  is where `Fill` draws it at comfortable density; at compact a column is added and `row_lead` feeds
+  `frame_width`/`widest`/`list_width`.
+- Table: header row gets a one-cell lead and +1 width under `Bar`.
+- 49 tests failed on the default (all about the fill/ring look); list, table, tree, file_picker, menu, select
+  test modules use a `filled()` theme (`row: Fill`, `focus: Ring`), assertions unchanged. menu_bar,
+  context_menu, command_palette, filtered_list, suggestions passed as is. New: list selected/moved/unfocused
+  bar, command palette bar in the padding column with text fixed, table headings over cells. 445 passed.
+- Open after review: the table's body rows carry the bar border, but `virtual_grid` sets its content width to
+  the columns' total (`tuidom-ui/src/view/virtual_grid.rs` ~239), so the horizontal scroll range may be a cell
+  short under `Bar`. Sent back with step 3 for a test (scroll a wide table to its end, read its last cell).
