@@ -199,7 +199,10 @@ fn the_style_prop_merges_over_the_frame() {
 fn a_stretched_field_keeps_its_text_on_the_middle_row() {
     let mut h = Harness::new(12, 5, || {
         install_theme(ringed());
-        view! { box { TextInput { value: state("hi".to_string()) } } }
+        // The input is out of flow, so its value gives the field no width; the host has to.
+        let mut host = Style::new();
+        host.width(Length::Percent(100.0));
+        view! { box { style: host.clone(), TextInput { value: state("hi".to_string()) } } }
     });
     assert_eq!(h.row(1).trim_end(), "");
     assert_eq!(h.row(2).trim_end(), " hi");
