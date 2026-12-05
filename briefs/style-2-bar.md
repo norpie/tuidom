@@ -122,3 +122,17 @@ Design (decided here, from the brief and stage 1's notes; no engine change):
 Who builds: steps 1 to 3 write code, so a `coder` builds them one at a time; I review each diff and run step 4.
 
 ## Findings
+
+### Step 1 (61f140b, coder; reviewed)
+
+- `BAR` charset (`▎` U+258E), `bar_edge(style, padding: EdgeInsets, color)` (whole inset: `Style` has no
+  per-side padding setter), `FocusMark::Bar`, `RowHighlight { Fill, Bar }`, `Shape.row`; default shape is
+  `Bar`/`Bar`. Flat fields and flat buttons draw the bar; on other surfaces, and in tabs, menu_bar,
+  segmented_control, checkbox, switch, radio_group (via `FocusMark::without_bar()`), breadcrumbs, calendar,
+  accordion, slider, pagination, markdown_view and scrollable's `bar_colors`, `Bar` rings.
+- A flat button under `Bar` is one cell wider than under `Ring` (bar column + full padding).
+- 18 tests failed on the new default, all about the ring/reverse look or button width; their modules (button,
+  combobox, confirm_dialog, modal, select, text_input) build themes with `focus: FocusMark::Ring`, assertions
+  unchanged. New: `test_support::shown(theme, var)` (palette color as rendered), and tests for the field's bar
+  (glyph, `--ring` fg on the fill, text at x=2 focused or not), the text area's bar over all its rows, and
+  primary/ghost button bars. Components tests: 441 passed, 0 failed.
