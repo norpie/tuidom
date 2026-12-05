@@ -59,4 +59,48 @@ Files: `tuidom-components/examples/showcase.rs` and this brief only.
 Builder: me. Two steps write code, both in one file whose look is the work, so per the rule (three or more
 code steps go to a coder) they stay with me.
 
+Steps 1 and 2 were built together in one commit of the one file; step 3 is these findings.
+
 ## Findings
+
+Checked headlessly only (never ran the example): screens of every section, the palette, the modal and key
+help dumped at 120x36 through `Harness` from a throwaway test, then replaced by three kept tests in
+`showcase.rs` (prompt sends on Enter and breaks a line on alt+enter, shrinking back to one row; sidebar and
+palette switch sections; sidebar and the user's message on `--card` with the bar in `--primary`). The
+lead approved `test = true` on the showcase's `[[example]]` in `tuidom-components/Cargo.toml` (`markdown`
+is a default feature, so `required-features` stays and the workspace run builds it). Lint clean; workspace
+tests 1798 passed, 0 failed, 14 ignored (1795 before, plus the three). `TextArea` `on_submit` goes to the
+follow-up stage with form submit (lead).
+
+Choices where the guide didn't say:
+
+1. **Sidebar, not tabs.** Eight sections with the new Prompt one, over the guide's "five or six". A `List` on
+   `--card`, width 26, bound straight to the section signal, so moving the highlight switches the section (no
+   Enter). `Tabs` moved into Navigation as a demo of its own. The guide's shell puts its sidebar on the
+   right (opencode's context sidebar); a navigation sidebar went on the left. The guide doesn't say which
+   side either kind goes.
+2. **Title in the sidebar.** The old bold title and muted subtitle sit at the sidebar's top; the page has no
+   title of its own, since the sidebar's bar names the section.
+3. **Footer** in the main column only (as opencode's), fill-less, `padding: 0`: theme name muted at the left,
+   `tab focus`, `ctrl+p commands`, `? keys`, `q quit` at the right. `t theme` and the arrows were dropped from
+   it; both are in key help and the palette.
+4. **Sending from the prompt.** The guide's prompt sketch doesn't say how it sends, and `TextArea`'s Enter
+   breaks a line. A wrapping box's `on_key_press` prevents the default on plain Enter and sends; Enter with
+   any modifier still breaks a line (the engine inserts `\n` for Enter whatever the modifiers). A `TextArea`
+   `on_submit` would make this one component (lead told).
+5. **Prompt section** has a context column on `--card` beside the transcript (title, message and character
+   counts), as opencode's session sidebar; the reply's status line is `Build · Echo · N words`, since nothing
+   is timed. Replies echo the message.
+6. **Narrow screens.** The sidebar takes 26 columns, so rows of groups overflowed at 120 columns. `groups()`
+   now wraps (`flex_wrap: wrap`, `gap: 1 4`), and `Group` sets `flex_shrink: 0`: without it a wrapped row
+   squeezed the `SegmentedControl` until it clipped to `Da`. The guide says nothing about wrapping. Possibly
+   worth a look: the segmented control clips rather than holding its content width when shrunk.
+7. **Data section** drops its three `Panel`s for bold `Group` headings on the base (the guide's "a screen of
+   `--card` boxes"); Containers keeps `Panel` in the `Split`, which is where it is shown.
+8. **Fact lists.** The Inputs summary and the Data footer were muted strings joined by `·`; both are
+   `FactLine`s now (the name in primary in Inputs). The Text section shows all seven `LabelTone`s, a
+   `FactLine` and the status bar laid out as the footer is.
+9. **Modal and drawer** end in the guide's hint footer: `KeyHint`s at the left, the close button at the right.
+   "Confirm dialog" button shortened to "Confirm" so the Details row fits at 120 columns.
+10. **Palette** groups "Sections", "Theme", "App" (Open modal, List keys `?`, Quit `q`), placeholder "Search
+   commands". At 36 rows the eight sections fill the first screen, so Theme and App are below the fold.
