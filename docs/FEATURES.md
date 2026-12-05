@@ -659,9 +659,11 @@ What stays true here regardless of the macro:
 
 ## Components (`tuidom-components`)
 
-- [x] Themes from color variables, with shadcn's dark and light neutral palettes
+- [x] Themes from color variables, with native dark and light palettes after opencode's and
+      dataverse's
   - [x] Shape: border charset, a surface each for buttons, fields and containers, density,
-        focus mark
+        focus mark, row highlight
+  - [x] The accent bar on focused flat fields and buttons and on selected collection rows
   - [x] `install_theme`, switched in place through its signal
   - [x] `ThemeScope` for re-theming a subtree
   - [x] Popups declare the palette themselves, so scoped themes reach them

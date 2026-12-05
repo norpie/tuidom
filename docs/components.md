@@ -48,7 +48,7 @@ and `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`
 The dark and light palettes are the library's own style, after opencode's and dataverse's:
 
 - Three surface levels, each a step off the one below it: `--background` the base, `--card` for
-  panels and modal bodies, `--popover` for what floats (menus, dropdowns, toasts). In the dark
+  panels, `--popover` for what floats (modals, menus, dropdowns, toasts). In the dark
   palette the base is near-black and each level is lighter; in the light one the base is
   off-white and each level is darker. The surfaces carry a faint violet tint over a neutral base.
   With flat fills nothing else sets a popup apart from what it covers, so the steps are wide
@@ -59,7 +59,9 @@ The dark and light palettes are the library's own style, after opencode's and da
   is not meant for anything that has to be read.
 - One strong color, a purple `--primary`, which `--ring` and `--chart-1` share: the main action,
   the selection and focus. Text on it, `--primary-foreground`, is the base color. `--accent` is
-  not a second strong color but the highlighted row's fill, a step above `--card`.
+  not a second strong color but the highlighted row's fill, a step above `--card`. A filled
+  `Destructive` button's label is `--primary-foreground` too: the dark base reads on the red at
+  5.6:1, where `--foreground` was 2.5:1.
 - `--destructive`, `--success` and `--warning` are tuned to sit with the purple and to read as
   text on the base.
 
@@ -76,18 +78,38 @@ The **Shape** is the rest of the look:
   input, the select trigger and the list a select or menu opens; containers are panels and
   modals.
 - `density`, a **Density**: how much padding sits inside controls, compact or comfortable.
-- `focus`, a **FocusMark**: how a focused component shows it, by recoloring its edge to
-  `--ring`, underlining its label, or swapping its colors. A half-block button's edges are
-  part of its fill, so a ring shifts the whole button 20% toward `--foreground` instead. Where
-  there is no edge at all, a ring tints a field's fill toward `--ring`, swaps a button's
-  colors, puts a slider's thumb on a `--ring` cell, gives a menu bar trigger an `--accent`
-  fill, and tints a tab toward `--foreground`. It never recolors text: the ring is chosen to
-  stand out as an edge, not to be read.
+- `focus`, a **FocusMark**: how a focused component shows it, by a bar down its left edge,
+  recoloring its edge to `--ring`, underlining its label, or swapping its colors. A half-block
+  button's edges are part of its fill, so a ring shifts the whole button 20% toward
+  `--foreground` instead. Where there is no edge at all, a ring tints a field's fill toward
+  `--ring`, swaps a button's colors, puts a slider's thumb on a `--ring` cell, gives a menu bar
+  trigger an `--accent` fill, and tints a tab toward `--foreground`. It never recolors text: the
+  ring is chosen to stand out as an edge, not to be read.
+- `row`, a **RowHighlight**: how a list, table, tree, menu, popup list or command palette draws
+  its selected row. `Fill` changes the row's colors: `--accent` and its foreground, or `--muted`
+  while a list, table or tree is not focused. `Bar` puts the bar at the row's left edge over the
+  same fill and leaves the text in `--foreground`, so it stays as bright as the rows around it.
+
+The **accent bar** is a thin purple stroke, `▎`, a quarter block flush with the left of its
+cell, so the rest of the cell is the gap before the text. It is drawn as a left-only border in a
+column every row or field keeps whether it is marked or not, so nothing moves as focus or the
+selection does. On a focused field it is `--ring`; on a focused button it is `--ring` too,
+except on a filled variant, where it takes the label's color, since the purple would vanish on
+a primary button. On a selected row it is `--primary`, or `--muted-foreground` while the list,
+table or tree is not focused. Popup rows put it in their left padding column, so their text sits
+where the fill look draws it; a list, table or tree has no padding there and gains a column.
+
+`FocusMark::Bar` belongs to flat fields and flat buttons. A bordered or half-block one rings
+instead, and so does everything else with a focus mark (tabs, checkboxes, sliders, the menu
+bar, and the rest), since a bar beside a one-cell control or a tab reads as a separator rather
+than a mark.
 
 The default shape is flat: buttons, fields and containers are fills with no border or edges,
 so structure comes from the surface levels, and the rounded charset shows only in lines such as
-dividers. Density is comfortable and the focus mark is a ring, which on flat surfaces tints a
-field and swaps a button's colors.
+dividers. Density is comfortable, and focus and the selected row are both marked with the bar,
+after opencode's prompt and command palette. A flat panel or modal at comfortable density has a
+row of padding above and below its content and two columns at each side, after dataverse's
+panels; compact keeps one column and no rows.
 
 Both are plain structs, so a variant of the default is a struct update:
 
@@ -629,8 +651,8 @@ expand and collapse, or move to the first child and to the parent.
 A table's rows and a tree's nodes can carry a status in their text color, a `LabelTone`: a
 table asks `row_tone` for each row, as it asks `cell` for each cell, and a `TreeNode` is built
 with `.tone(..)`. `Warning` marks a row needing attention, `Muted` a stale or finished one. The
-selected row drops its tone for the selection's colors, which a status color on the accent fill
-could make unreadable.
+selected row drops its tone for the selection's text color, since a status color on the accent
+fill could be unreadable.
 
 A tree's children can also arrive when a node is first opened, for contents that are slow to
 find or too many to list up front. A node built with `.expandable(true)` shows `▸` with no

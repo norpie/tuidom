@@ -336,13 +336,17 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Palette** — The twenty-six colors a theme declares as color variables, named after shadcn's (`--primary`, `--muted`, `--ring`, `--chart-1`, …) plus a few of its own. Three surface levels, three text levels and one purple `--primary` in both the dark and the light palette. Components reference only these. See [what a theme holds](components.md#what-a-theme-holds).
 
-**Shape** — The non-color half of a theme: border charset, a surface each for buttons, fields and containers, density, and focus mark. Flat surfaces by default. See [what a theme holds](components.md#what-a-theme-holds).
+**Shape** — The non-color half of a theme: border charset, a surface each for buttons, fields and containers, density, focus mark, and row highlight. Flat surfaces and the accent bar by default. See [what a theme holds](components.md#what-a-theme-holds).
 
 **Surface** — How buttons, fields or containers are framed: `Bordered`, `HalfBlock`, or `Flat`, the fill alone and the default. See [what a theme holds](components.md#what-a-theme-holds).
 
 **Density** — How much padding sits inside controls: `Compact` or `Comfortable`. See [what a theme holds](components.md#what-a-theme-holds).
 
-**FocusMark** — How a focused component shows it: `Ring` recolors its edge to `--ring`, `Underline` underlines its label, `Reverse` swaps its colors. See [what a theme holds](components.md#what-a-theme-holds).
+**FocusMark** — How a focused component shows it: `Bar` draws the accent bar on a flat field or button, `Ring` recolors its edge to `--ring`, `Underline` underlines its label, `Reverse` swaps its colors. Components with no bar take `Bar` as `Ring`. See [what a theme holds](components.md#what-a-theme-holds).
+
+**RowHighlight** — How a collection draws its selected row: `Fill` changes the row's colors, `Bar` draws the accent bar over a lighter fill and keeps the text bright. See [what a theme holds](components.md#what-a-theme-holds).
+
+**Accent Bar** — A thin purple `▎` down the left edge of a focused field or button, or a selected row, drawn as a left-only border in a column kept blank when unmarked, so nothing moves. See [what a theme holds](components.md#what-a-theme-holds).
 
 **RootBackground** — Whether the document root is filled with `--background` (`Paint`) or left to the terminal (`Transparent`). See [what a theme holds](components.md#what-a-theme-holds).
 
