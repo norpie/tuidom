@@ -2,11 +2,12 @@ use tuidom::NodeId;
 use tuidom::event::KeyCode;
 use tuidom::style::{FlexDirection, Length, Style};
 use tuidom_ui::testing::Harness;
-use tuidom_ui::view;
+use tuidom_ui::{state, view};
 
 use super::*;
 use crate::test_support::literal;
 use crate::theme::{Palette, Theme, install_theme};
+use crate::{Modal, ModalProps};
 
 /// A three-row area over six lines, the second of them focusable, with a focusable box below.
 fn harness() -> Harness {
@@ -119,4 +120,61 @@ fn a_horizontal_area_takes_left_and_right() {
     assert!(h.row(0).starts_with("cdef"), "{:?}", h.row(0));
     h.press(KeyCode::Down);
     assert!(h.row(0).starts_with("cdef"));
+}
+
+fn seven_rows() -> Style {
+    let mut style = Style::new();
+    style.height(Length::Cells(7));
+    style.width(Length::Cells(12));
+    style.flex_shrink(0.0);
+    style
+}
+
+/// A modal holding twelve focusable options in a seven-row area, with `j` bound to move focus
+/// down.
+fn form() -> Harness {
+    let h = Harness::new(20, 12, || {
+        install_theme(Theme::dark());
+        view! {
+            Modal {
+                open: state(true),
+                Scrollable {
+                    style: seven_rows(),
+                    each _, i in 0..12 key = i {
+                        box {
+                            test_id: format!("option {i}"),
+                            focusable: true,
+                            text(format!("option {i}")),
+                        }
+                    },
+                },
+            }
+        }
+    });
+    let mut keys = tuidom::event::FocusKeys::default();
+    keys.down
+        .push((KeyCode::Char('j'), tuidom::event::KeyModifiers::empty()));
+    h.document().set_focus_keys(keys);
+    h
+}
+
+#[test]
+fn a_form_inside_takes_focus_ahead_of_the_area_and_tab_scrolls_each_field_into_view() {
+    let mut h = form();
+    assert_eq!(h.document().focused(), h.find_attr("test_id", "option 0"));
+    for _ in 0..11 {
+        h.press(KeyCode::Tab);
+    }
+    assert_eq!(h.document().focused(), h.find_attr("test_id", "option 11"));
+    assert!(h.find_text("option 11").is_some(), "{}", h.screen());
+}
+
+#[test]
+fn spatial_focus_walks_past_the_rows_in_view() {
+    let mut h = form();
+    for _ in 0..11 {
+        h.press(KeyCode::Char('j'));
+    }
+    assert_eq!(h.document().focused(), h.find_attr("test_id", "option 11"));
+    assert!(h.find_text("option 11").is_some(), "{}", h.screen());
 }

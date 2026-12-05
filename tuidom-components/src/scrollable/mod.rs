@@ -28,6 +28,10 @@ pub enum ScrollAxis {
 /// keyboard scrolling either way. Focus recolors the thumb to `--ring`. It shrinks below its
 /// content on the scrolling axis, so give it a size through `style` or its container.
 ///
+/// With something focusable inside, such as a form, Tab passes over the area itself to the
+/// first field, and Tab, Shift-Tab and the focus arrows scroll whatever they focus into view,
+/// fields below the fold included.
+///
 /// `style` is merged over the area's own style.
 #[component]
 pub fn Scrollable(

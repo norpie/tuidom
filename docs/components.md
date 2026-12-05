@@ -419,7 +419,10 @@ view! {
 ```
 
 `Scrollable` is a focusable area that scrolls its children along one axis, with keyboard
-scrolling; it needs a size from its style or its container.
+scrolling; it needs a size from its style or its container. A form inside one works from the
+keyboard as it would unscrolled: Tab goes past the area to the first field, and every field
+Tab or an arrow focuses is scrolled into view, through the engine's
+[keyboard navigation](focus-and-selection.md#keyboard-navigation).
 
 ### Feedback
 
