@@ -121,7 +121,8 @@ them.
 
 A **Scope** owns the signals, deriveds, effects, cleanups and tasks created while it is
 entered. Disposing it disposes its child scopes first, runs its cleanups in reverse order, and
-aborts its tasks.
+aborts its tasks. Every effect in the subtree stops before the first cleanup runs, so a write
+that lands during disposal, from a cleanup or another thread, reruns none of them.
 
 You rarely open one. Mounting a view opens a scope, every component body and every `if`,
 `match` and `each` branch gets its own, and the free functions `state`, `effect`,

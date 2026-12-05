@@ -3,6 +3,7 @@
 use std::any::TypeId;
 use std::collections::HashMap;
 use std::future::Future;
+use std::mem;
 
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
@@ -80,7 +81,7 @@ impl Scope {
     }
 
     /// Register a callback to run when this scope is disposed. Callbacks run in reverse
-    /// order, after child scopes are disposed and before this scope's nodes are freed, so a
+    /// order, after child scopes' cleanups and before this scope's nodes are freed, so a
     /// cleanup can still read the signals it owns.
     pub fn on_cleanup(&self, f: impl FnOnce() + Send + Sync + 'static) {
         let mut w = rt().write();
@@ -107,6 +108,9 @@ impl Scope {
     }
 
     /// Dispose the scope: free its nodes, run its cleanups, and abort its tasks.
+    ///
+    /// Its effects, and those of every scope beneath it, stop before any cleanup runs, so a
+    /// write made during disposal, from any thread, reruns none of them.
     pub fn dispose(self) {
         dispose_scope(self.id);
     }
@@ -170,7 +174,7 @@ pub fn use_context<T: Clone + 'static>() -> Option<T> {
 /// [`Scope::on_cleanup`], for calling inside a component body where the scope is implicit (the
 /// same way [`state`](super::state) and [`effect`](super::effect) find their scope).
 ///
-/// Cleanups run in reverse registration order, after child scopes are disposed and before this
+/// Cleanups run in reverse registration order, after child scopes' cleanups and before this
 /// scope's nodes are freed. With no scope open this is a logged no-op: nothing would own the
 /// callback, so it could never run.
 pub fn on_cleanup(f: impl FnOnce() + Send + Sync + 'static) {
@@ -269,9 +273,11 @@ fn create_scope(parent: Option<ScopeId>, session: Option<SessionId>) -> ScopeId 
 }
 
 fn dispose_scope(id: ScopeId) {
-    // Take everything the scope owns under one lock, then do the work — running cleanups and
-    // aborting tasks — with the lock released, since a cleanup is user code.
-    let (children, cleanups, tasks, nodes) = {
+    // Unlink the whole subtree under one lock, so a write racing the cleanups below finds its
+    // effects dead (see `orphaned`) rather than sessionless. The slots stay until the cleanups
+    // have run, since a cleanup may read the signals its scope owns. The rest is done with the
+    // lock released, since a cleanup is user code.
+    let mut subtree = {
         let mut w = rt().write();
         let Some(data) = w.scopes.remove(&id) else {
             return;
@@ -281,23 +287,37 @@ fn dispose_scope(id: ScopeId) {
         {
             pd.children.retain(|c| *c != id);
         }
-        (data.children, data.cleanups, data.tasks, data.nodes)
+        let mut subtree = Vec::new();
+        unlink_subtree(&mut w, data, &mut subtree);
+        subtree
     };
 
-    for child in children {
-        dispose_scope(child);
-    }
-    for task in tasks {
-        task.abort();
-    }
-    for cleanup in cleanups.into_iter().rev() {
-        cleanup();
+    for data in &mut subtree {
+        for task in data.tasks.drain(..) {
+            task.abort();
+        }
+        for cleanup in data.cleanups.drain(..).rev() {
+            cleanup();
+        }
     }
 
     let mut w = rt().write();
-    for nid in nodes {
-        detach_and_remove(&mut w, nid);
+    for data in &mut subtree {
+        for nid in data.nodes.drain(..) {
+            detach_and_remove(&mut w, nid);
+        }
     }
+}
+
+/// Remove `data`'s descendant scopes from the arena and push the whole subtree to `out`,
+/// innermost first, children in creation order.
+fn unlink_subtree(w: &mut Inner, mut data: ScopeData, out: &mut Vec<ScopeData>) {
+    for child in mem::take(&mut data.children) {
+        if let Some(child_data) = w.scopes.remove(&child) {
+            unlink_subtree(w, child_data, out);
+        }
+    }
+    out.push(data);
 }
 
 /// Remove a node and cut every edge touching it, so no surviving node points at a freed slot.

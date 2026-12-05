@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Kind, SlotId, detach_sources, insert, rt, with_observer};
+use super::{Kind, SlotId, detach_sources, insert, orphaned, rt, with_observer};
 
 /// Register a side effect. It runs once immediately — tracking whatever signals and deriveds
 /// it reads — and reruns whenever any of them changes.
@@ -23,6 +23,9 @@ pub fn effect<F: Fn() + Send + Sync + 'static>(f: F) {
 pub(super) fn run_effect(id: SlotId) {
     let run = {
         let mut w = rt().write();
+        if orphaned(&w, id) {
+            return;
+        }
         let run = {
             let Some(node) = w.nodes.get_mut(&id) else {
                 return;

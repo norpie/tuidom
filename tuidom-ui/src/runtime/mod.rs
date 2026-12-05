@@ -241,15 +241,26 @@ fn insert(kind: Kind) -> SlotId {
     let scope = current_scope();
     let mut w = rt().write();
     let id = w.alloc(kind);
-    if let Some(sid) = scope {
+    // A node created under a scope already disposed stays unowned, so `orphaned` doesn't take
+    // a new effect for a dying one.
+    if let Some(sid) = scope
+        && let Some(s) = w.scopes.get_mut(&sid)
+    {
+        s.nodes.push(id);
         if let Some(n) = w.nodes.get_mut(&id) {
             n.scope = Some(sid);
         }
-        if let Some(s) = w.scopes.get_mut(&sid) {
-            s.nodes.push(id);
-        }
     }
     id
+}
+
+/// Whether `id`'s owner scope is being disposed: unlinked, with its slots not yet freed. Such an
+/// effect never runs again.
+fn orphaned(w: &Inner, id: SlotId) -> bool {
+    w.nodes
+        .get(&id)
+        .and_then(|n| n.scope)
+        .is_some_and(|scope| !w.scopes.contains_key(&scope))
 }
 
 /// Run `f` so the signals and deriveds it reads subscribe nothing: a read inside an effect,
@@ -357,6 +368,9 @@ fn schedule(roots: Vec<SlotId>) {
         mark_dirty(&mut w, roots, &mut dirtied);
         let mut inline = Vec::new();
         for id in dirtied {
+            if orphaned(&w, id) {
+                continue;
+            }
             let session = session_of(&w, id).and_then(|sid| w.sessions.get_mut(&sid));
             match session {
                 Some(session) => {

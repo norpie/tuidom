@@ -388,6 +388,49 @@ fn a_child_scope_disposes_with_its_parent() {
     assert_eq!(s.get(), 0); // child's signal is gone
 }
 
+/// A cleanup that writes `s` from another thread and waits for the write to finish, so the
+/// write lands while the scope is being disposed.
+fn write_from_another_thread_on_cleanup(scope: &Scope, s: super::Signal<i32>) {
+    scope.on_cleanup(move || {
+        thread::spawn(move || s.set(1)).join().unwrap();
+    });
+}
+
+#[test]
+fn a_write_during_dispose_reruns_none_of_the_scopes_effects() {
+    let scope = Scope::new();
+    let s = state(0);
+    let runs = counted_effect_in(&scope, s);
+    write_from_another_thread_on_cleanup(&scope, s);
+
+    scope.dispose();
+    assert_eq!(count(&runs), 1);
+}
+
+#[test]
+fn a_write_during_a_parents_cleanup_reruns_none_of_its_childrens_effects() {
+    let parent = Scope::new();
+    let child = parent.child();
+    let s = state(0);
+    let runs = counted_effect_in(&child, s);
+    write_from_another_thread_on_cleanup(&parent, s);
+
+    parent.dispose();
+    assert_eq!(count(&runs), 1);
+}
+
+#[test]
+fn a_write_during_a_childs_cleanup_reruns_none_of_its_parents_effects() {
+    let parent = Scope::new();
+    let child = parent.child();
+    let s = state(0);
+    let runs = counted_effect_in(&parent, s);
+    write_from_another_thread_on_cleanup(&child, s);
+
+    parent.dispose();
+    assert_eq!(count(&runs), 1);
+}
+
 #[tokio::test]
 async fn a_spawned_task_is_aborted_on_dispose() {
     let ran_after = Arc::new(AtomicUsize::new(0));
