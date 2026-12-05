@@ -1117,10 +1117,15 @@ impl Grid {
     /// Draw a border around the edge cells of `rect`, clipped to the grid.
     ///
     /// Bg is left as-is: the border sits on whatever background the node already filled.
+    ///
+    /// `edges` are the node's half-block edges. They draw no border cells, but a border side
+    /// meeting one gets the corner glyph there, as if both were border sides.
+    #[allow(clippy::too_many_arguments)]
     pub fn write_border(
         &mut self,
         rect: GridRect,
         border: Border,
+        edges: Sides,
         fg: Option<Rgb>,
         alpha: f64,
         attrs: CellAttrs,
@@ -1140,16 +1145,16 @@ impl Grid {
             if row == top || row == bottom {
                 for col in left..=right {
                     glyphs += self.write_border_cell(
-                        border, row, col, left, right, top, bottom, fg, alpha, attrs,
+                        border, edges, row, col, left, right, top, bottom, fg, alpha, attrs,
                     );
                 }
             } else {
                 glyphs += self.write_border_cell(
-                    border, row, left, left, right, top, bottom, fg, alpha, attrs,
+                    border, edges, row, left, left, right, top, bottom, fg, alpha, attrs,
                 );
                 if right != left {
                     glyphs += self.write_border_cell(
-                        border, row, right, left, right, top, bottom, fg, alpha, attrs,
+                        border, edges, row, right, left, right, top, bottom, fg, alpha, attrs,
                     );
                 }
             }
@@ -1161,6 +1166,7 @@ impl Grid {
     fn write_border_cell(
         &mut self,
         border: Border,
+        edges: Sides,
         row: i64,
         col: i64,
         left: i64,
@@ -1177,11 +1183,22 @@ impl Grid {
         let on_left = col == left && sides.left;
         let on_right = col == right && sides.right;
 
+        if !(on_top || on_bottom || on_left || on_right) {
+            return 0;
+        }
+
+        // A half-block edge counts as a drawn side here, so a border meeting one closes into a
+        // corner instead of running past it.
+        let is_top = on_top || (row == top && edges.top);
+        let is_bottom = on_bottom || (row == bottom && edges.bottom);
+        let is_left = on_left || (col == left && edges.left);
+        let is_right = on_right || (col == right && edges.right);
+
         let charset = border.charset;
         // A corner cell gets its corner character only when both adjacent sides are drawn.
         // Otherwise the one side that is present runs straight through it, so a top-only
         // border draws a clean rule rather than a rule with two stray corners.
-        let glyph = match (on_top, on_bottom, on_left, on_right) {
+        let glyph = match (is_top, is_bottom, is_left, is_right) {
             (true, _, true, _) => charset.top_left,
             (true, _, _, true) => charset.top_right,
             (_, true, true, _) => charset.bottom_left,

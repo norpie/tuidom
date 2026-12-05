@@ -21,7 +21,7 @@ use crate::render::grid::{
 };
 use crate::spans::TextRun;
 use crate::style::color::{ColorContext, Rgb, RgbCache};
-use crate::style::{BackgroundClip, Color, CursorShape, ResolvedColor, TextWrap};
+use crate::style::{BackgroundClip, Color, CursorShape, ResolvedColor, Sides, TextWrap};
 use crate::text::{VisualLine, input_lines, lines, rows};
 
 /// Base cell state used to clear a frame before painting.
@@ -451,6 +451,11 @@ fn paint_border(
             height: node.layout.height,
         },
         border,
+        if node.resolved.draws_half_block_edges() {
+            node.resolved.half_block_edges
+        } else {
+            Sides::NONE
+        },
         Some(color),
         alpha,
         cell_attrs(node),
@@ -1674,11 +1679,7 @@ mod tests {
         node
     }
 
-    fn left_border_under_clip(
-        doc: &Document,
-        edges: Sides,
-        clip: Option<crate::style::BackgroundClip>,
-    ) {
+    fn left_border_under_clip(doc: &Document, edges: Sides, clip: Option<BackgroundClip>) {
         let node = half_block_scene(doc, Color::red(), Some(Color::blue()), edges, 3, 2);
         let mut style = Style::new();
         style.background(Color::blue());
@@ -1695,11 +1696,7 @@ mod tests {
     #[test]
     fn a_padding_box_clip_leaves_the_border_cells_on_what_is_beneath() {
         let doc = Document::new().unwrap();
-        left_border_under_clip(
-            &doc,
-            Sides::NONE,
-            Some(crate::style::BackgroundClip::PaddingBox),
-        );
+        left_border_under_clip(&doc, Sides::NONE, Some(BackgroundClip::PaddingBox));
         let mut grid = Grid::new(3, 2);
         paint_doc(&doc, &mut grid);
         assert_eq!(row_text(&grid, 0), "│  ");
@@ -1720,12 +1717,22 @@ mod tests {
         left_border_under_clip(
             &doc,
             Sides::new(false, false, true, false),
-            Some(crate::style::BackgroundClip::PaddingBox),
+            Some(BackgroundClip::PaddingBox),
         );
         let mut grid = Grid::new(3, 2);
         paint_doc(&doc, &mut grid);
-        assert_eq!(row_text(&grid, 1), "│▀▀");
+        assert_eq!(row_text(&grid, 1), "└▀▀");
         assert_eq!(grid.cells[1][0].bg, Some(rgb(255, 0, 0)));
+    }
+
+    #[test]
+    fn a_border_side_meeting_a_half_block_edge_draws_the_corner_glyph() {
+        let doc = Document::new().unwrap();
+        left_border_under_clip(&doc, Sides::new(false, false, true, false), None);
+        let mut grid = Grid::new(3, 2);
+        paint_doc(&doc, &mut grid);
+        assert_eq!(&row_text(&grid, 0)[..3], "│");
+        assert!(row_text(&grid, 1).starts_with('└'));
     }
 
     #[test]
