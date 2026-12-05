@@ -75,6 +75,54 @@ fn update_mutates_in_place() {
 }
 
 #[test]
+fn concurrent_updates_keep_every_write() {
+    let s = state(0usize);
+    let threads: Vec<_> = (0..4)
+        .map(|_| {
+            thread::spawn(move || {
+                for _ in 0..2000 {
+                    s.update(|v| *v += 1);
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().unwrap();
+    }
+    assert_eq!(s.get(), 8000);
+}
+
+#[test]
+fn a_read_during_another_threads_update_waits_for_its_value() {
+    let s = state(vec![1]);
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let updater = thread::spawn(move || {
+        s.update(|v| {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            v.push(2);
+        })
+    });
+    started_rx.recv().unwrap();
+    let reader = thread::spawn(move || s.get());
+    let setter = thread::spawn(move || s.set(vec![3]));
+    // Give both a chance to reach the signal while the update holds its value.
+    thread::sleep(std::time::Duration::from_millis(50));
+    assert!(!reader.is_finished() && !setter.is_finished());
+    release_tx.send(()).unwrap();
+    updater.join().unwrap();
+    let read = reader.join().unwrap();
+    setter.join().unwrap();
+    assert!(read == vec![1, 2] || read == vec![3], "read {read:?}");
+    assert!(
+        s.get() == vec![3] || s.get() == vec![3, 2],
+        "the set was lost: {:?}",
+        s.get()
+    );
+}
+
+#[test]
 fn setting_an_equal_value_does_not_rerun() {
     let s = state(1);
     let runs = counter();

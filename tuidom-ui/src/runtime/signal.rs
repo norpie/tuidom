@@ -1,8 +1,74 @@
 //! `Signal<T>` — a writable source of truth, and its read/write API.
 
 use std::marker::PhantomData;
+use std::ops::Deref;
+use std::sync::{Condvar, Mutex};
+use std::thread;
 
-use super::{BoxAny, Kind, SlotId, insert, rt, schedule, track};
+use super::{BoxAny, Inner, Kind, SlotId, insert, rt, schedule, track};
+
+/// Signalled whenever an `update` puts its value back. The mutex guards nothing; a waiter
+/// holds it from checking the `updating` mark until it sleeps, so the notify cannot fall into
+/// the gap between them.
+static UPDATE_DONE: Mutex<()> = Mutex::new(());
+static UPDATE_CV: Condvar = Condvar::new();
+
+/// Whether a thread other than this one has `id`'s value out for an `update`.
+fn updated_elsewhere(w: &Inner, id: SlotId) -> bool {
+    w.updating
+        .get(&id)
+        .is_some_and(|owner| *owner != thread::current().id())
+}
+
+/// Take the runtime lock with `acquire` once none of `ids` is being updated by another thread,
+/// waiting for those updates to finish. The current thread's own update does not count: waiting
+/// on it would never end, so a read from inside its closure sees the placeholder as before.
+fn settled<G: Deref<Target = Inner>>(ids: &[SlotId], acquire: impl Fn() -> G) -> G {
+    let guard = acquire();
+    if !ids.iter().any(|id| updated_elsewhere(&guard, *id)) {
+        return guard;
+    }
+    drop(guard);
+    let mut done = UPDATE_DONE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    loop {
+        let guard = acquire();
+        if !ids.iter().any(|id| updated_elsewhere(&guard, *id)) {
+            return guard;
+        }
+        drop(guard);
+        done = UPDATE_CV
+            .wait(done)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
+}
+
+/// Return an `update`'s value to its slot and wake whoever waits on it, returning the
+/// signal's subscribers, or `None` if it was disposed meanwhile.
+fn put_back(id: SlotId, value: BoxAny) -> Option<Vec<SlotId>> {
+    let subs = {
+        let mut w = rt().write();
+        w.updating.remove(&id);
+        match w.nodes.get_mut(&id) {
+            Some(node) => match &mut node.kind {
+                Kind::Signal { value: slot } => {
+                    *slot = value;
+                    Some(node.subscribers.iter().copied().collect::<Vec<_>>())
+                }
+                _ => None,
+            },
+            None => None,
+        }
+    };
+    drop(
+        UPDATE_DONE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    );
+    UPDATE_CV.notify_all();
+    subs
+}
 
 /// A `Copy`, `Send + Sync` handle to a reactive value.
 ///
@@ -58,7 +124,7 @@ impl<T: 'static> Signal<T> {
     /// pure projection of the value.
     pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         track(self.id);
-        let guard = rt().read();
+        let guard = settled(&[self.id], || rt().read());
         match guard.nodes.get(&self.id).map(|n| &n.kind) {
             Some(Kind::Signal { value }) => value.downcast_ref::<T>().map(f),
             _ => None,
@@ -82,7 +148,7 @@ impl<T: Default + 'static> Signal<T> {
     /// must not touch any signal.
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         track(self.id);
-        let guard = rt().read();
+        let guard = settled(&[self.id], || rt().read());
         if let Some(Kind::Signal { value }) = guard.nodes.get(&self.id).map(|n| &n.kind)
             && let Some(v) = value.downcast_ref::<T>()
         {
@@ -111,7 +177,7 @@ impl<T: PartialEq + Send + Sync + 'static> Signal<T> {
     /// A `set` on a disposed signal is a silent no-op.
     pub fn set(&self, value: T) {
         let subs = {
-            let mut w = rt().write();
+            let mut w = settled(&[self.id], || rt().write());
             match w.nodes.get_mut(&self.id) {
                 Some(node) => match &mut node.kind {
                     Kind::Signal { value: slot } => {
@@ -141,7 +207,7 @@ impl<T: 'static> Signal<T> {
     /// the same, or when either signal has been disposed. `source`'s subscribers are not rerun.
     pub(crate) fn take_from(&self, source: Signal<T>, unchanged: impl FnOnce(&T, &T) -> bool) {
         let subs = {
-            let mut w = rt().write();
+            let mut w = settled(&[source.id, self.id], || rt().write());
             let incoming = match w.nodes.get_mut(&source.id).map(|n| &mut n.kind) {
                 Some(Kind::Signal { value }) => {
                     let placeholder: BoxAny = Box::new(());
@@ -188,12 +254,19 @@ impl<T: Send + Sync + 'static> Signal<T> {
     /// the value, since the old one is never cloned to compare. The closure runs with the
     /// lock released, so it may read other signals; a mutation on a disposed signal is a
     /// silent no-op.
+    ///
+    /// While the closure runs, another thread's read or write of this signal waits for it to
+    /// finish, so concurrent updates all apply, one after another. Two threads can therefore
+    /// deadlock if each updates a signal while its closure touches the one the other is
+    /// updating; keep closures that read other signals to a consistent order across threads.
+    /// The same signal read or written from inside its own closure, on the same thread, does not
+    /// wait: it sees the value as disposed.
     pub fn update(&self, f: impl FnOnce(&mut T)) {
         // Take the value out under the lock, mutate it unlocked, then put it back — so the
         // user closure never runs while the runtime lock is held.
         let taken: Option<Box<T>> = {
-            let mut w = rt().write();
-            match w.nodes.get_mut(&self.id) {
+            let mut w = settled(&[self.id], || rt().write());
+            let taken = match w.nodes.get_mut(&self.id) {
                 Some(node) => match &mut node.kind {
                     Kind::Signal { value } => {
                         let placeholder: BoxAny = Box::new(());
@@ -203,7 +276,11 @@ impl<T: Send + Sync + 'static> Signal<T> {
                     _ => None,
                 },
                 None => None,
+            };
+            if taken.is_some() {
+                w.updating.insert(self.id, thread::current().id());
             }
+            taken
         };
 
         let Some(boxed) = taken else {
@@ -222,22 +299,7 @@ impl<T: Send + Sync + 'static> Signal<T> {
         let Some(boxed) = taken.value.take() else {
             return;
         };
-
-        let subs = {
-            let mut w = rt().write();
-            match w.nodes.get_mut(&self.id) {
-                Some(node) => match &mut node.kind {
-                    Kind::Signal { value } => {
-                        let restored: BoxAny = boxed;
-                        *value = restored;
-                        Some(node.subscribers.iter().copied().collect::<Vec<_>>())
-                    }
-                    _ => None,
-                },
-                None => None,
-            }
-        };
-        if let Some(subs) = subs {
+        if let Some(subs) = put_back(self.id, boxed) {
             schedule(subs);
         }
     }
@@ -251,14 +313,8 @@ struct PutBack<T: Send + Sync + 'static> {
 
 impl<T: Send + Sync + 'static> Drop for PutBack<T> {
     fn drop(&mut self) {
-        let Some(boxed) = self.value.take() else {
-            return;
-        };
-        let mut w = rt().write();
-        if let Some(node) = w.nodes.get_mut(&self.id)
-            && let Kind::Signal { value } = &mut node.kind
-        {
-            *value = boxed;
+        if let Some(boxed) = self.value.take() {
+            put_back(self.id, boxed);
         }
     }
 }

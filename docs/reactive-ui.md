@@ -42,6 +42,13 @@ captures it with `move` and nothing else. There is no `Arc::clone` before each c
 reruns nothing. `update` mutates in place and always counts as a change, since it never
 clones the old value to compare.
 
+`update`'s closure runs with the runtime lock released, so it can read other signals. While it
+runs, any other thread that reads or writes the same signal waits until it finishes, so updates
+from several tasks each apply in turn. Waiting brings the usual lock-ordering hazard. If two
+threads each update one signal and their closures read the signal the other is updating, both
+wait forever. A closure that reads or writes its own signal on the same thread doesn't wait;
+it sees the signal as disposed.
+
 `get` clones. For a large value, `with` reads through a projection instead:
 
 ```rust

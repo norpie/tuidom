@@ -22,6 +22,7 @@ use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, RwLock};
+use std::thread::ThreadId;
 
 use tokio::task::JoinHandle;
 
@@ -129,6 +130,10 @@ pub(crate) struct Inner {
     nodes: HashMap<SlotId, Node>,
     scopes: HashMap<ScopeId, ScopeData>,
     sessions: HashMap<SessionId, SessionData>,
+    /// Signals whose value is out of its slot while an `update` closure runs, and the thread
+    /// running it. Other threads wait for the value to come back rather than read the
+    /// placeholder left in its place.
+    updating: HashMap<SlotId, ThreadId>,
     next_slot: u64,
     next_scope: u64,
     next_session: u64,
@@ -171,6 +176,7 @@ static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| Runtime {
         nodes: HashMap::new(),
         scopes: HashMap::new(),
         sessions: HashMap::new(),
+        updating: HashMap::new(),
         next_slot: 0,
         next_scope: 0,
         next_session: 0,
