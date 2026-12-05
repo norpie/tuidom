@@ -1,20 +1,21 @@
-//! Every component in `tuidom-components`, a section per tab, under a switchable theme.
+//! Every component in `tuidom-components`, a section per sidebar entry, under a switchable theme.
 //!
-//! Tab / Shift-Tab   — move focus (hovering focuses too)
-//! Left / Right      — switch sections while the tab strip is focused
+//! Tab / Shift+Tab   — move focus (hovering focuses too)
+//! Up / Down         — switch sections while the sidebar is focused
+//! Enter             — send the prompt; alt+enter breaks a line in it
 //! Enter / Space     — press a button, toggle a checkbox or switch, open or pick in a select, combobox or menu
 //! Enter             — break a line in the notes, where Up and Down stay inside and Tab leaves
 //! Typing            — filter a combobox's options or the command palette's commands
-//! Arrows            — move a radio selection, a slider, a list's highlight, or a split
+//! Arrows            — move a radio selection, a slider, a list's highlight, a tab, or a split
 //! PageUp / PageDown, Home / End — move through a list, tree, or table, or scroll the log
 //! End               — follow the log's newest line again, as does clicking its count
-//! Space, Shift+arrows — mark rows of the list; Ctrl-A marks them all and Escape clears them
+//! Space, Shift+arrows — mark rows of the list; ctrl+a marks them all and Escape clears them
 //! Left / Right      — collapse or expand a tree node while the tree is focused
 //! Left / Right      — scroll the table a column at a time while it is focused
 //! Mouse drag        — move the split's divider
 //! Right press       — open the context menu in Navigation
 //! . / Backspace     — show hidden files, or move up a folder, in the file picker
-//! Ctrl-P            — open the command palette
+//! ctrl+p            — open the command palette
 //! Click a toast     — dismiss it
 //! Click a field's label — focus the field
 //! t                 — switch between the dark and light themes (outside a text field)
@@ -27,22 +28,23 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::spans::{Span, SpanStyle};
-use tuidom::style::{AlignItems, Color, EdgeInsets, FlexDirection, FlexGap, Length, Style};
+use tuidom::style;
+use tuidom::style::{Color, Length, Style};
 use tuidom_components::{
     Accordion, AccordionProps, Badge, BadgeProps, Breadcrumbs, BreadcrumbsProps, Button,
     ButtonProps, ButtonVariant, Checkbox, CheckboxProps, CodeView, CodeViewProps, Column, Combobox,
     ComboboxProps, CommandPalette, CommandPaletteProps, ConfirmDialog, ConfirmDialogProps,
     ContextMenu, ContextMenuProps, Date, DatePicker, DatePickerProps, Divider, DividerProps,
-    Drawer, DrawerProps, Edge, FilePicker, FilePickerProps, KeyHelp, KeyHelpProps, KeyHint,
-    KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, LogView, LogViewProps,
-    MarkdownView, MarkdownViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps, MenuItem, MenuProps,
-    Modal, ModalProps, NumberInput, NumberInputProps, Orientation, Pagination, PaginationProps,
-    Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps, Scrollable,
-    ScrollableProps, SegmentedControl, SegmentedControlProps, Select, SelectProps, Side, Slider,
-    SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps, Suggestions,
-    SuggestionsProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps, TextArea,
-    TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone, Tooltip,
-    TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
+    Drawer, DrawerProps, Edge, Fact, FactLine, FactLineProps, FilePicker, FilePickerProps, KeyHelp,
+    KeyHelpProps, KeyHint, KeyHintProps, Label, LabelProps, LabelTone, List, ListProps, LogView,
+    LogViewProps, MarkdownView, MarkdownViewProps, Menu, MenuBar, MenuBarMenu, MenuBarProps,
+    MenuItem, MenuProps, Modal, ModalProps, NumberInput, NumberInputProps, Orientation, Pagination,
+    PaginationProps, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup, RadioGroupProps,
+    Scrollable, ScrollableProps, SegmentedControl, SegmentedControlProps, Select, SelectProps,
+    Side, Slider, SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps,
+    Suggestions, SuggestionsProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps,
+    TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone,
+    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, accent_bar, install_theme, use_toaster,
 };
 
 use tuidom_ui::{
@@ -51,101 +53,80 @@ use tuidom_ui::{
 };
 
 fn screen() -> Style {
-    let mut style = Style::new();
-    style.width(Length::Percent(100.0));
-    style.height(Length::Percent(100.0));
-    style.flex_direction(FlexDirection::Column);
-    style
+    style! { width: 100%, height: 100%, flex_direction: row }
 }
 
-fn page() -> Style {
-    let mut style = Style::new();
-    style.flex_direction(FlexDirection::Column);
-    style.flex_grow(1.0);
-    style.min_height(Length::Cells(0));
-    style.padding(EdgeInsets::symmetric(2, 1));
-    style.gap(FlexGap::new(1, 0));
-    style
+/// The sections down the left, on a surface of their own as opencode's sidebar is.
+fn sidebar() -> Style {
+    style! {
+        width: 26,
+        flex_shrink: 0,
+        flex_direction: column,
+        background: --card,
+        padding: 1 2,
+        gap: 1 0,
+    }
+}
+
+/// The current section over the footer, on the base.
+fn main_column() -> Style {
+    style! {
+        flex_direction: column,
+        flex_grow: 1,
+        min_width: 0,
+        padding: 1 2 0 2,
+        gap: 1 0,
+    }
 }
 
 fn section() -> Style {
-    let mut style = Style::new();
-    style.flex_direction(FlexDirection::Column);
-    style.padding(EdgeInsets::new(1, 0, 0, 0));
-    style.gap(FlexGap::new(1, 0));
-    style.flex_grow(1.0);
-    style.min_height(Length::Cells(0));
-    style
+    style! { flex_direction: column, flex_grow: 1, min_height: 0, gap: 1 0 }
 }
 
 fn row() -> Style {
-    let mut style = Style::new();
-    style.gap(FlexGap::new(0, 2));
-    style
+    style! { gap: 0 2 }
 }
 
 fn groups() -> Style {
-    let mut style = Style::new();
-    style.gap(FlexGap::new(0, 4));
-    style.align_items(AlignItems::FlexStart);
-    style
+    style! { gap: 1 4, align_items: flex_start, flex_wrap: wrap }
 }
 
 fn column(width: u16) -> Style {
-    let mut style = Style::new();
-    style.flex_direction(FlexDirection::Column);
-    style.width(Length::Cells(width));
-    style
+    style! { flex_direction: column, width: (Length::Cells(width)) }
 }
 
 fn form(width: u16) -> Style {
-    let mut style = column(width);
-    style.gap(FlexGap::new(1, 0));
-    style
+    style! { ..column(width), gap: 1 0 }
 }
 
 fn sized(width: u16) -> Style {
-    let mut style = Style::new();
-    style.width(Length::Cells(width));
-    style
+    style! { width: (Length::Cells(width)) }
 }
 
 fn grow() -> Style {
-    let mut style = Style::new();
-    style.flex_grow(1.0);
-    style
+    style! { flex_grow: 1 }
 }
 
 /// Grows into the height its column has left, and no further. A column item otherwise floors at
 /// its content, and the data views below are as tall as every row they hold.
 fn fill() -> Style {
-    let mut style = grow();
-    style.min_height(Length::Cells(0));
-    style
+    style! { flex_grow: 1, min_height: 0 }
 }
 
 fn heading() -> Style {
-    let mut style = Style::new();
-    style.bold(true);
-    style
+    style! { bold: true }
 }
 
-fn header() -> Style {
-    let mut style = Style::new();
-    style.gap(FlexGap::new(0, 2));
-    style
+fn wrapped() -> Style {
+    style! { text_wrap: wrap }
 }
 
 fn stack() -> Style {
-    let mut style = Style::new();
-    style.flex_direction(FlexDirection::Column);
-    style
+    style! { flex_direction: column }
 }
 
 fn spaced() -> Style {
-    let mut style = stack();
-    style.gap(FlexGap::new(1, 0));
-    style
+    style! { flex_direction: column, gap: 1 0 }
 }
 
 fn styled(apply: fn(&mut Style)) -> Style {
@@ -156,6 +137,7 @@ fn styled(apply: fn(&mut Style)) -> Style {
 
 fn sections() -> Vec<String> {
     [
+        "Prompt",
         "Buttons",
         "Inputs",
         "Containers",
@@ -166,6 +148,10 @@ fn sections() -> Vec<String> {
     ]
     .map(String::from)
     .to_vec()
+}
+
+fn section_index(name: &str) -> usize {
+    sections().iter().position(|s| s == name).unwrap_or(0)
 }
 
 fn plans() -> Vec<String> {
@@ -215,15 +201,24 @@ fn languages() -> Vec<String> {
     .to_vec()
 }
 
-/// "Go to" each section, then theme, modal and quit.
+/// "Go to" each section, then the theme, then the app's own commands, each group under a heading.
 fn palette_commands() -> Vec<MenuItem> {
     let mut commands: Vec<MenuItem> = sections()
         .into_iter()
-        .map(|section| MenuItem::new(format!("Go to {section}")))
+        .enumerate()
+        .map(|(i, section)| {
+            let item = MenuItem::new(format!("Go to {section}"));
+            if i == 0 {
+                item.heading("Sections")
+            } else {
+                item
+            }
+        })
         .collect();
-    commands.push(MenuItem::new("Switch theme").hint("t").separated());
-    commands.push(MenuItem::new("Open modal"));
-    commands.push(MenuItem::new("Quit").hint("q").separated());
+    commands.push(MenuItem::new("Switch theme").hint("t").heading("Theme"));
+    commands.push(MenuItem::new("Open modal").heading("App"));
+    commands.push(MenuItem::new("List keys").hint("?"));
+    commands.push(MenuItem::new("Quit").hint("q"));
     commands
 }
 
@@ -240,12 +235,9 @@ fn SlashField() -> View {
             input {
                 ref: field,
                 bind_value: value,
-                style: styled(|s| {
-                    s.height(Length::Cells(1));
-                    s.background(Color::var("--input"));
-                }),
+                style: style! { height: 1, background: --input },
             },
-            text("Type / for commands") { style: styled(|s| { s.color(Color::var("--muted-foreground")); }) },
+            Label { text: "Type / for commands".to_string(), tone: LabelTone::Muted },
             Suggestions {
                 items: palette_commands(),
                 query: query.get().unwrap_or_default(),
@@ -287,7 +279,7 @@ fn key_groups() -> Vec<(String, Vec<(String, String)>)> {
             "Anywhere".to_string(),
             keys(&[
                 ("tab", "move focus"),
-                ("ctrl-p", "command palette"),
+                ("ctrl+p", "command palette"),
                 ("t", "switch theme"),
                 ("?", "this list"),
                 ("q", "quit"),
@@ -296,11 +288,11 @@ fn key_groups() -> Vec<(String, Vec<(String, String)>)> {
         (
             "Collections".to_string(),
             keys(&[
-                ("↑/↓", "move"),
+                ("↑/↓", "move, or switch sections"),
                 ("pgup/pgdn", "a screenful"),
                 ("home/end", "either end"),
                 ("space", "mark a row"),
-                ("ctrl-a", "mark all"),
+                ("ctrl+a", "mark all"),
             ]),
         ),
         (
@@ -313,6 +305,10 @@ fn key_groups() -> Vec<(String, Vec<(String, String)>)> {
                 ("backspace", "folder up"),
             ]),
         ),
+        (
+            "Prompt".to_string(),
+            keys(&[("enter", "send"), ("alt+enter", "new line")]),
+        ),
     ]
 }
 
@@ -324,12 +320,194 @@ fn sizes() -> Vec<String> {
 
 /// A bold caption over `children`, the way each section labels what it shows.
 #[component]
-fn Group(title: String, children: Children) -> View {
+fn Group(title: String, #[prop(default)] style: Style, children: Children) -> View {
+    let frame = derived(move || {
+        let mut frame = style! { flex_direction: column, flex_shrink: 0 };
+        frame.merge(&style.get());
+        frame
+    });
     view! {
         box {
-            style: stack(),
+            style: frame.get(),
             Label { text: title.get(), style: heading() },
             { children },
+        }
+    }
+}
+
+/// One entry of the Prompt section's transcript.
+#[derive(Clone, PartialEq)]
+enum Message {
+    User {
+        id: usize,
+        body: String,
+    },
+    Reply {
+        id: usize,
+        body: String,
+        words: usize,
+    },
+}
+
+impl Message {
+    fn id(&self) -> usize {
+        match self {
+            Message::User { id, .. } | Message::Reply { id, .. } => *id,
+        }
+    }
+}
+
+fn opening() -> Vec<Message> {
+    vec![
+        Message::User {
+            id: 0,
+            body: "What does this section show?".to_string(),
+        },
+        reply(
+            1,
+            "opencode's main screen, built from the components: a transcript on the base, your \
+             messages on a surface with the bar down their left, and the prompt under it. Nothing \
+             answers here; type something and the reply is an echo.",
+        ),
+    ]
+}
+
+fn reply(id: usize, body: &str) -> Message {
+    Message::Reply {
+        id,
+        body: body.to_string(),
+        words: body.split_whitespace().count(),
+    }
+}
+
+/// The user's message on `--card` behind the accent bar.
+fn user_message() -> Style {
+    style! {
+        flex_direction: column,
+        flex_shrink: 0,
+        border: (accent_bar()),
+        border_color: --primary,
+        background: --card,
+        padding: 1 2,
+    }
+}
+
+/// A reply on the base, three cells in so its text lines up with the user's past the bar.
+fn reply_style() -> Style {
+    style! { flex_direction: column, flex_shrink: 0, padding: 0 3, gap: 1 0 }
+}
+
+fn agent() -> Vec<Fact> {
+    vec![
+        Fact::new("Build").tone(LabelTone::Accent),
+        Fact::new("Echo").tone(LabelTone::Default),
+        Fact::new("tuidom"),
+    ]
+}
+
+fn message(message: Message) -> View {
+    match message {
+        Message::User { body, .. } => view! {
+            box { style: user_message(), text(body.clone()) { style: wrapped() } }
+        },
+        Message::Reply { body, words, .. } => view! {
+            box {
+                style: reply_style(),
+                Label { text: "+ 1 thought".to_string(), tone: LabelTone::Muted },
+                text(body.clone()) { style: wrapped() },
+                FactLine {
+                    facts: vec![
+                        Fact::new("Build").tone(LabelTone::Accent),
+                        Fact::new("Echo"),
+                        Fact::new(format!("{words} words")),
+                    ],
+                },
+            }
+        },
+    }
+}
+
+/// A narrow column beside the transcript, as opencode's session sidebar.
+fn context_column() -> Style {
+    style! {
+        width: 24,
+        flex_shrink: 0,
+        flex_direction: column,
+        background: --card,
+        padding: 1 2,
+        gap: 1 0,
+    }
+}
+
+fn prompt(messages: Signal<Vec<Message>>, draft: Signal<String>) -> View {
+    let send = move || {
+        let body = draft.get().trim().to_string();
+        if body.is_empty() {
+            return;
+        }
+        draft.set(String::new());
+        messages.update(|messages| {
+            let id = messages.len();
+            messages.push(Message::User {
+                id,
+                body: body.clone(),
+            });
+            messages.push(reply(id + 1, &format!("You said: {body}")));
+        });
+    };
+    let characters = move || {
+        messages.with(|messages| {
+            messages
+                .iter()
+                .map(|m| match m {
+                    Message::User { body, .. } | Message::Reply { body, .. } => {
+                        body.chars().count()
+                    }
+                })
+                .sum::<usize>()
+        })
+    };
+    view! {
+        box {
+            style: style! { flex_grow: 1, min_height: 0, gap: 0 2 },
+            box {
+                style: style! { flex_direction: column, flex_grow: 1, min_width: 0, gap: 1 0 },
+                Scrollable {
+                    style: style! { flex_grow: 1, min_height: 0, gap: 1 0, scroll_follow_end: true },
+                    each _, m in messages.get() key = m.id() {
+                        { message(m.clone()) }
+                    },
+                },
+                box {
+                    style: style! { flex_direction: column, flex_shrink: 0 },
+                    on_key_press: move |ev| {
+                        if ev.code == KeyCode::Enter && ev.modifiers.is_empty() {
+                            ev.prevent_default();
+                            send();
+                        }
+                    },
+                    TextArea {
+                        value: draft,
+                        rows: 1,
+                        max_rows: 6,
+                        placeholder: "Ask anything…".to_string(),
+                        footer: view! { FactLine { facts: agent() } },
+                    },
+                },
+            },
+            box {
+                style: context_column(),
+                Label { text: "Showcase".to_string(), style: heading() },
+                box {
+                    style: stack(),
+                    Label { text: "Context".to_string(), style: heading() },
+                    Label {
+                        text: format!("{} messages", messages.with(Vec::len)),
+                        tone: LabelTone::Muted,
+                    },
+                    Label { text: format!("{} characters", characters()), tone: LabelTone::Muted },
+                },
+            },
         }
     }
 }
@@ -392,7 +570,7 @@ fn buttons(last: Signal<String>) -> View {
     }
 }
 
-/// The values the inputs are bound to, kept outside the tab so switching away keeps them.
+/// The values the inputs are bound to, kept outside the section so switching away keeps them.
 #[derive(Clone, Copy)]
 struct Fields {
     name: Signal<String>,
@@ -438,21 +616,28 @@ fn inputs(fields: Fields) -> View {
         let language = language
             .get()
             .map_or_else(|| "no language".to_string(), |i| languages()[i].clone());
-        format!(
-            "{name} · {}-character password · {} · alerts {} · {} plan · {} · {language} · volume {} · {} · {} seats",
-            password.get().chars().count(),
-            if subscribe.get() {
+        vec![
+            Fact::new(name).tone(LabelTone::Default),
+            Fact::new(format!(
+                "{}-character password",
+                password.get().chars().count()
+            )),
+            Fact::new(if subscribe.get() {
                 "subscribed"
             } else {
                 "not subscribed"
-            },
-            if alerts.get() { "on" } else { "off" },
-            plans()[plan.get()],
-            sizes()[size.get()],
-            volume.get(),
-            periods()[period.get()].to_lowercase(),
-            seats.get(),
-        )
+            }),
+            Fact::new(format!(
+                "alerts {}",
+                if alerts.get() { "on" } else { "off" }
+            )),
+            Fact::new(format!("{} plan", plans()[plan.get()])),
+            Fact::new(sizes()[size.get()].clone()),
+            Fact::new(language),
+            Fact::new(format!("volume {}", volume.get())),
+            Fact::new(periods()[period.get()].to_lowercase()),
+            Fact::new(format!("{} seats", seats.get())),
+        ]
     };
     view! {
         box {
@@ -537,7 +722,7 @@ fn inputs(fields: Fields) -> View {
                     },
                 },
             },
-            Label { text: summary(), tone: LabelTone::Muted },
+            FactLine { facts: summary(), style: wrapped() },
         }
     }
 }
@@ -561,10 +746,9 @@ fn faq_answer(index: usize) -> View {
     view! { Label { text: answer.to_string(), tone: LabelTone::Muted } }
 }
 
-fn drawer_style() -> Style {
-    let mut style = stack();
-    style.gap(FlexGap::new(1, 0));
-    style
+/// A row of key hints at the left and an action at the right, closing a modal or drawer.
+fn hint_footer() -> Style {
+    style! { justify_content: space_between, align_items: center, margin: 1 0 0 0 }
 }
 
 fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) -> View {
@@ -613,7 +797,7 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
                                     on_press: move |_| modal.set(true),
                                 },
                                 Button {
-                                    label: "Confirm dialog".to_string(),
+                                    label: "Confirm".to_string(),
                                     variant: ButtonVariant::Secondary,
                                     on_press: move |_| confirming.set(true),
                                 },
@@ -641,12 +825,20 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
             Modal {
                 open: modal,
                 title: "A modal".to_string(),
+                style: sized(56),
+                Label { text: "It dims the screen behind it and traps focus.".to_string() },
+                Label {
+                    text: "A click outside closes it too.".to_string(),
+                    tone: LabelTone::Muted,
+                },
                 box {
-                    style: spaced(),
-                    Label { text: "Escape or a click outside closes it.".to_string() },
+                    style: hint_footer(),
                     box {
-                        Button { label: "Close".to_string(), on_press: move |_| modal.set(false) },
+                        style: row(),
+                        KeyHint { key: "esc".to_string(), label: "close".to_string() },
+                        KeyHint { key: "tab".to_string(), label: "focus".to_string() },
                     },
+                    Button { label: "Close".to_string(), on_press: move |_| modal.set(false) },
                 },
             },
             Drawer {
@@ -655,13 +847,15 @@ fn containers(ratio: Signal<f64>, modal: Signal<bool>, palette: Signal<bool>) ->
                 size: 44,
                 title: "A drawer".to_string(),
                 box {
-                    style: drawer_style(),
-                    Label { text: "Escape or a click outside closes it.".to_string() },
+                    style: stack(),
+                    Label { text: "It traps focus, like a modal.".to_string() },
                     Label {
-                        text: "It traps focus, like a modal.".to_string(),
+                        text: "A click outside closes it too.".to_string(),
                         tone: LabelTone::Muted,
                     },
                     box {
+                        style: hint_footer(),
+                        KeyHint { key: "esc".to_string(), label: "close".to_string() },
                         Button { label: "Close".to_string(), on_press: move |_| drawer.set(false) },
                     },
                 },
@@ -732,9 +926,7 @@ fn log_line(n: usize) -> String {
 }
 
 fn log_style() -> Style {
-    let mut style = sized(38);
-    style.height(Length::Cells(6));
-    style
+    style! { width: 38, height: 6 }
 }
 
 #[component]
@@ -833,14 +1025,23 @@ fn context_items() -> Vec<MenuItem> {
 }
 
 fn picker_style() -> Style {
-    let mut style = sized(50);
-    style.height(Length::Cells(12));
-    style
+    style! { width: 50, height: 12 }
+}
+
+fn panes() -> Vec<String> {
+    ["Overview", "Activity", "Settings"]
+        .map(String::from)
+        .to_vec()
+}
+
+fn pane(text: &'static str) -> View {
+    view! { Label { text: text.to_string(), tone: LabelTone::Muted } }
 }
 
 fn navigation(chosen: Signal<String>) -> View {
     let picking = state(false);
     let page = state(4_usize);
+    let tab = state(0_usize);
     let here = state(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let menus = || {
         vec![
@@ -861,14 +1062,30 @@ fn navigation(chosen: Signal<String>) -> View {
                     },
                 },
             },
-            Group {
-                title: "Menu".to_string(),
-                box {
-                    Menu {
-                        label: "Actions".to_string(),
-                        items: file_items(),
-                        variant: ButtonVariant::Secondary,
-                        on_select: move |i: usize| chosen.set(format!("Actions › {}", file_items()[i].label)),
+            box {
+                style: groups(),
+                Group {
+                    title: "Menu".to_string(),
+                    box {
+                        Menu {
+                            label: "Actions".to_string(),
+                            items: file_items(),
+                            variant: ButtonVariant::Secondary,
+                            on_select: move |i: usize| chosen.set(format!("Actions › {}", file_items()[i].label)),
+                        },
+                    },
+                },
+                Group {
+                    title: "Tabs".to_string(),
+                    Tabs {
+                        tabs: panes(),
+                        selected: tab,
+                        style: style! { width: 40, gap: 1 0 },
+                        match tab.get() {
+                            0 => { pane("What the project is, at a glance.") },
+                            1 => { pane("What changed, newest first.") },
+                            _ => { pane("How the project is set up.") },
+                        }
                     },
                 },
             },
@@ -966,7 +1183,7 @@ fn processes() -> Vec<Column> {
     columns
 }
 
-/// The selections the data views write, kept outside the tab so switching away keeps them.
+/// The selections the data views write, kept outside the section so switching away keeps them.
 #[derive(Clone, Copy)]
 struct Data {
     item: Signal<usize>,
@@ -975,6 +1192,11 @@ struct Data {
     node: Signal<Option<String>>,
     process: Signal<usize>,
     activated: Signal<String>,
+}
+
+/// A data view's column: as wide as given and as tall as the row, so the view inside can fill it.
+fn data_column(width: u16) -> Style {
+    style! { ..column(width), min_height: 0 }
 }
 
 fn data(data: Data) -> View {
@@ -990,33 +1212,33 @@ fn data(data: Data) -> View {
         box {
             style: section(),
             box {
-                style: data_row(),
-                Panel {
+                style: style! { ..fill(), gap: 0 4 },
+                Group {
                     title: "List · 100 000 rows".to_string(),
-                    style: sized(24),
+                    style: data_column(22),
                     List {
                         count: 100_000,
                         selected: item,
                         marked: Some(marked),
                         render: move |i| text(format!("Item {i}")).into(),
                         on_activate: move |i: usize| activated.set(format!("item {i}")),
-                        style: grow(),
+                        style: fill(),
                     },
                 },
-                Panel {
+                Group {
                     title: "Tree".to_string(),
-                    style: sized(24),
+                    style: data_column(24),
                     Tree {
                         nodes: project(),
                         expanded: expanded,
                         selected: node,
                         on_activate: move |id: String| activated.set(id),
-                        style: grow(),
+                        style: fill(),
                     },
                 },
-                Panel {
+                Group {
                     title: format!("Table · 10 000 rows × {} columns", 4 + SAMPLES),
-                    style: sized(44),
+                    style: data_column(44),
                     Table {
                         columns: processes(),
                         count: 10_000,
@@ -1029,26 +1251,19 @@ fn data(data: Data) -> View {
                         },
                         selected: process,
                         on_activate: move |i: usize| activated.set(format!("process {}", 1000 + i)),
-                        style: grow(),
+                        style: fill(),
                     },
                 },
             },
-            Label {
-                text: format!(
-                    "Enter on a row activates it · last activated: {} · {} list rows marked",
-                    activated.get(),
-                    marked.with(HashSet::len),
-                ),
-                tone: LabelTone::Muted,
+            FactLine {
+                facts: vec![
+                    Fact::new("enter activates a row"),
+                    Fact::new(format!("last activated: {}", activated.get())),
+                    Fact::new(format!("{} list rows marked", marked.with(HashSet::len))),
+                ],
             },
         }
     }
-}
-
-fn data_row() -> Style {
-    let mut style = row();
-    style.merge(&fill());
-    style
 }
 
 const SNIPPET: &str = r#"use tuidom_ui::{App, component, state, view};
@@ -1128,16 +1343,20 @@ fn highlight(line: &str) -> Vec<Span> {
     spans
 }
 
-fn viewers() -> Style {
-    let mut style = fill();
-    style.gap(FlexGap::new(0, 4));
-    style
+fn viewer(width: u16) -> Style {
+    style! { ..column(width), min_height: 0 }
 }
 
-fn viewer(width: u16) -> Style {
-    let mut style = column(width);
-    style.min_height(Length::Cells(0));
-    style
+fn tones() -> Vec<(&'static str, LabelTone)> {
+    vec![
+        ("Default", LabelTone::Default),
+        ("Muted", LabelTone::Muted),
+        ("Faint", LabelTone::Faint),
+        ("Accent", LabelTone::Accent),
+        ("Success", LabelTone::Success),
+        ("Warning", LabelTone::Warning),
+        ("Destructive", LabelTone::Destructive),
+    ]
 }
 
 fn text_section() -> View {
@@ -1154,8 +1373,9 @@ fn text_section() -> View {
                     title: "Label tones".to_string(),
                     box {
                         style: row(),
-                        Label { text: "Default".to_string() },
-                        Label { text: "Muted".to_string(), tone: LabelTone::Muted },
+                        each _, (name, tone) in tones() {
+                            Label { text: name.to_string(), tone: tone }
+                        },
                     },
                 },
                 Group {
@@ -1171,19 +1391,19 @@ fn text_section() -> View {
                 },
             },
             box {
-                style: viewers(),
-                box {
+                style: style! { ..fill(), gap: 0 4 },
+                Group {
+                    title: "Code view".to_string(),
                     style: viewer(46),
-                    Label { text: "Code view".to_string(), style: heading() },
                     CodeView {
                         count: count,
                         line: move |i: usize| snippet.with(|lines: &Vec<String>| highlight(&lines[i])),
                         style: fill(),
                     },
                 },
-                box {
+                Group {
+                    title: "Markdown view".to_string(),
                     style: viewer(44),
-                    Label { text: "Markdown view".to_string(), style: heading() },
                     MarkdownView {
                         source: NOTES.to_string(),
                         on_link: move |url: String| {
@@ -1201,31 +1421,43 @@ fn text_section() -> View {
             },
             box {
                 style: groups(),
-            Group {
-                title: "Dividers".to_string(),
-                box {
-                    style: column(30),
-                    Label { text: "Above".to_string(), tone: LabelTone::Muted },
-                    Divider {},
+                Group {
+                    title: "Dividers".to_string(),
                     box {
-                        style: row(),
-                        Label { text: "Left".to_string(), tone: LabelTone::Muted },
-                        Divider { orientation: Orientation::Vertical },
-                        Label { text: "Right".to_string(), tone: LabelTone::Muted },
+                        style: column(30),
+                        Label { text: "Above".to_string(), tone: LabelTone::Muted },
+                        Divider {},
+                        box {
+                            style: row(),
+                            Label { text: "Left".to_string(), tone: LabelTone::Muted },
+                            Divider { orientation: Orientation::Vertical },
+                            Label { text: "Right".to_string(), tone: LabelTone::Muted },
+                        },
                     },
                 },
-            },
-            Group {
-                title: "Status bar".to_string(),
-                StatusBar {
-                    style: sized(60),
-                    left: fragment([
-                        view! { KeyHint { key: "enter".to_string(), label: "open".to_string() } },
-                        view! { KeyHint { key: "/".to_string(), label: "search".to_string() } },
-                    ]),
-                    right: view! { text("3 unread") },
+                Group {
+                    title: "Fact line".to_string(),
+                    FactLine {
+                        facts: vec![
+                            Fact::new("Build").tone(LabelTone::Accent),
+                            Fact::new("Echo").tone(LabelTone::Default),
+                            Fact::new("2.3s"),
+                            Fact::new("80.1 tok/s"),
+                        ],
+                    },
                 },
-            },
+                Group {
+                    title: "Status bar".to_string(),
+                    StatusBar {
+                        style: style! { width: 44, padding: 0 },
+                        left: view! { Label { text: "~/inbox".to_string(), tone: LabelTone::Muted } },
+                        right: fragment([
+                            view! { Label { text: "3 unread".to_string(), tone: LabelTone::Muted } },
+                            view! { KeyHint { key: "enter".to_string(), label: "open".to_string() } },
+                            view! { KeyHint { key: "/".to_string(), label: "search".to_string() } },
+                        ]),
+                    },
+                },
             },
         }
     }
@@ -1235,6 +1467,8 @@ fn showcase() -> View {
     let theme = install_theme(Theme::dark());
     let dark = state(true);
     let tab = state(0_usize);
+    let messages = state(opening());
+    let draft = state(String::new());
     let last = state(String::from("nothing yet"));
     let fields = Fields {
         name: state(String::new()),
@@ -1308,9 +1542,10 @@ fn showcase() -> View {
             None => tab.set(index),
             Some(0) => switch_theme(),
             Some(1) => {
-                tab.set(2);
+                tab.set(section_index("Containers"));
                 modal.set(true);
             }
+            Some(2) => help.set(true),
             Some(_) => quitting.set(true),
         }
     };
@@ -1320,46 +1555,56 @@ fn showcase() -> View {
             box {
                 style: screen(),
                 box {
-                    style: page(),
+                    style: sidebar(),
                     box {
-                        style: header(),
+                        style: stack(),
                         Label { text: "tuidom-components".to_string(), style: heading() },
                         Label {
                             text: "every component, under one theme".to_string(),
                             tone: LabelTone::Muted,
+                            style: wrapped(),
                         },
                     },
-                    Tabs {
-                        tabs: sections(),
+                    List {
+                        count: sections().len(),
                         selected: tab,
+                        render: move |i: usize| text(sections()[i].clone()).into(),
                         style: fill(),
-                        match tab.get() {
-                            0 => { buttons(last) },
-                            1 => { inputs(fields) },
-                            2 => { containers(ratio, modal, palette) },
-                            3 => Feedback { progress: progress, log: log },
-                            4 => { navigation(chosen) },
-                            5 => { data(data_state) },
-                            _ => { text_section() },
-                        }
                     },
                 },
-                StatusBar {
-                    left: fragment([
-                        view! { KeyHint { key: "tab".to_string(), label: "focus".to_string() } },
-                        view! { KeyHint { key: "←/→".to_string(), label: "sections".to_string() } },
-                        view! { KeyHint { key: "t".to_string(), label: "theme".to_string() } },
-                        view! { KeyHint { key: "ctrl-p".to_string(), label: "commands".to_string() } },
-                        view! { KeyHint { key: "?".to_string(), label: "keys".to_string() } },
-                        view! { KeyHint { key: "q".to_string(), label: "quit".to_string() } },
-                    ]),
-                    right: view! { text(if dark.get() { "dark theme" } else { "light theme" }) },
+                box {
+                    style: main_column(),
+                    match tab.get() {
+                        0 => { prompt(messages, draft) },
+                        1 => { buttons(last) },
+                        2 => { inputs(fields) },
+                        3 => { containers(ratio, modal, palette) },
+                        4 => Feedback { progress: progress, log: log },
+                        5 => { navigation(chosen) },
+                        6 => { data(data_state) },
+                        _ => { text_section() },
+                    },
+                    StatusBar {
+                        style: style! { padding: 0 },
+                        left: view! {
+                            Label {
+                                text: if dark.get() { "dark theme" } else { "light theme" }.to_string(),
+                                tone: LabelTone::Muted,
+                            }
+                        },
+                        right: fragment([
+                            view! { KeyHint { key: "tab".to_string(), label: "focus".to_string() } },
+                            view! { KeyHint { key: "ctrl+p".to_string(), label: "commands".to_string() } },
+                            view! { KeyHint { key: "?".to_string(), label: "keys".to_string() } },
+                            view! { KeyHint { key: "q".to_string(), label: "quit".to_string() } },
+                        ]),
+                    },
                 },
                 KeyHelp { open: help, groups: key_groups() },
                 CommandPalette {
                     open: palette,
                     commands: palette_commands(),
-                    placeholder: "Type a command".to_string(),
+                    placeholder: "Search commands".to_string(),
                     on_select: Callback::new(run_command),
                 },
             }
@@ -1370,4 +1615,70 @@ fn showcase() -> View {
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     App::new(showcase).run().await
+}
+
+#[cfg(test)]
+mod tests {
+    use tuidom::headless::ScreenColor;
+    use tuidom_ui::testing::Harness;
+
+    use super::*;
+
+    #[test]
+    fn the_prompt_sends_on_enter_and_breaks_a_line_on_alt_enter() {
+        let mut h = Harness::new(120, 36, showcase);
+        h.click_text("Ask anything…");
+        h.type_text("first");
+        h.press_with(KeyCode::Enter, KeyModifiers::ALT);
+        h.type_text("second");
+        assert!(h.find_text("You said").is_none());
+        let (_, footer) = h.find_text("Build · Echo · tuidom").unwrap();
+        assert_eq!(h.find_text("first").map(|(_, y)| y), Some(footer - 3));
+
+        h.press(KeyCode::Enter);
+        assert!(h.find_text("You said: first").is_some());
+        assert!(h.find_text("4 messages").is_some());
+        assert_eq!(
+            h.find_text("Ask anything…").map(|(_, y)| y),
+            Some(footer - 2),
+            "the emptied prompt is one row again"
+        );
+    }
+
+    #[test]
+    fn the_sidebar_and_the_palette_switch_sections() {
+        let mut h = Harness::new(120, 36, showcase);
+        h.click_text("Buttons");
+        assert!(h.find_text("Variants").is_some());
+
+        h.press_with(KeyCode::Char('p'), KeyModifiers::CONTROL);
+        h.type_text("go to data");
+        h.press(KeyCode::Enter);
+        assert!(h.find_text("List · 100 000 rows").is_some());
+    }
+
+    /// What `variable` renders as under the default theme, as a background.
+    fn swatch(variable: &'static str) -> Option<ScreenColor> {
+        let mut h = Harness::new(1, 1, move || {
+            install_theme(Theme::default());
+            let mut fill = Style::new();
+            fill.background(Color::var(variable));
+            view! { box { style: fill.clone(), text(" ") } }
+        });
+        h.cell(0, 0).and_then(|c| c.bg)
+    }
+
+    #[test]
+    fn the_sidebar_and_the_user_message_sit_on_the_surface_with_the_bar_on_the_message() {
+        let mut h = Harness::new(120, 36, showcase);
+        let card = swatch("--card");
+        let primary = swatch("--primary");
+        let (x, y) = h.find_text("tuidom-components").unwrap();
+        assert_eq!(h.cell(x, y).and_then(|c| c.bg), card);
+
+        let (x, y) = h.find_text("What does this section show?").unwrap();
+        assert_eq!(h.cell(x, y).and_then(|c| c.bg), card);
+        let bar = h.cell(x - 3, y).unwrap();
+        assert_eq!((bar.text.as_str(), bar.fg), ("▎", primary));
+    }
 }

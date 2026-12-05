@@ -18,6 +18,7 @@ test = true
 [[example]]
 name = "showcase"
 required-features = ["markdown"]
+test = true
 
 [dependencies]
 tuidom = { path = "../tuidom" }
