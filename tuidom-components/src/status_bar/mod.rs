@@ -8,8 +8,7 @@ use crate::theme::{Density, use_shape};
 
 /// A bar in `--muted` across its container, with `left` at its start and `right` at its end.
 ///
-/// Plain text inside takes `--muted-foreground`, since the bar points `--foreground` at it for
-/// its subtree. Each side lays its content out in a row, so several items passed as a
+/// Plain text inside keeps the surrounding `--foreground`. Each side lays its content out in a row, so several items passed as a
 /// [`fragment`](tuidom_ui::fragment) sit two cells apart. The bar does not pin
 /// itself anywhere: make it the last child of a full-height column to keep it at the bottom.
 ///
@@ -25,7 +24,6 @@ pub fn StatusBar(
         let mut frame = Style::new();
         frame.width(Length::Percent(100.0));
         frame.background(Color::var("--muted"));
-        frame.color_var("--foreground", Color::var("--muted-foreground"));
         frame.justify_content(JustifyContent::SpaceBetween);
         frame.align_items(AlignItems::Center);
         frame.flex_shrink(0.0);
@@ -47,7 +45,7 @@ pub fn StatusBar(
     }
 }
 
-/// A shortcut hint for a [`StatusBar`]: `key` in bold `--primary`, then `label`.
+/// A shortcut hint for a [`StatusBar`]: `key` in bold `--foreground`, then `label` in `--muted-foreground`.
 ///
 /// It only draws the hint; binding the key is up to the caller. `style` is merged over its
 /// box, which has no style of its own.
@@ -57,7 +55,7 @@ pub fn KeyHint(key: String, label: String, #[prop(default)] style: Style) -> Vie
         box {
             style: style.get(),
             text(key.get()) { style: key_style() },
-            text(format!(" {}", label.get())),
+            text(format!(" {}", label.get())) { style: label_style() },
         }
     }
 }
@@ -71,7 +69,13 @@ fn side() -> Style {
 
 fn key_style() -> Style {
     let mut style = Style::new();
-    style.color(Color::var("--primary"));
+    style.color(Color::var("--foreground"));
     style.bold(true);
+    style
+}
+
+fn label_style() -> Style {
+    let mut style = Style::new();
+    style.color(Color::var("--muted-foreground"));
     style
 }

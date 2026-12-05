@@ -10,7 +10,7 @@ use crate::scrollable::{Scrollable, ScrollableProps};
 
 /// A [`Modal`] listing an app's keys while `open` is true: each of `groups` is a title over
 /// `(key, description)` lines, keys right-aligned in a column of their own, as a
-/// [`KeyHint`](crate::KeyHint) draws them in bold `--primary`.
+/// [`KeyHint`](crate::KeyHint) draws them in bold `--foreground`.
 ///
 /// The groups flow into as many columns as fit the screen, and the list scrolls when they
 /// still do not fit. Escape or a press outside closes it. Binding a key that opens it, `?` say,
@@ -101,7 +101,7 @@ fn bold() -> Style {
 
 fn key_style() -> Style {
     let mut style = Style::new();
-    style.color(Color::var("--primary"));
+    style.color(Color::var("--foreground"));
     style.bold(true);
     style
 }

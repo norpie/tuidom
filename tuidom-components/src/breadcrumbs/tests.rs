@@ -3,6 +3,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
+use crate::test_support::shown;
 use crate::theme::{Theme, install_theme};
 
 fn items() -> Vec<String> {
@@ -39,6 +40,14 @@ fn focused_text(h: &mut Harness) -> Option<String> {
 fn parts_are_joined_by_separators() {
     let mut h = harness(state(Vec::new()));
     assert_eq!(h.row(0), "x home › src › view");
+}
+
+#[test]
+fn separators_are_faint() {
+    let mut h = harness(state(vec![]));
+    let (x, y) = h.find_text("›").unwrap();
+    let fg = h.cell(x, y).unwrap().fg;
+    assert_eq!(fg, Some(shown(&Theme::dark(), "--faint-foreground")));
 }
 
 #[test]

@@ -2,6 +2,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
+use crate::test_support::shown;
 use crate::theme::{Theme, install_theme};
 
 fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -80,4 +81,19 @@ fn escape_closes_it() {
     h.press(tuidom::event::KeyCode::Esc);
     assert!(!open.get());
     assert!(h.find_text("Keys").is_none());
+}
+
+#[test]
+fn keys_are_bold_bright_and_descriptions_muted() {
+    let mut h = harness(state(true), 60, 14);
+    let theme = Theme::dark();
+    let (x, y) = h.find_text("select").unwrap();
+    let (kx, _) = h.find_text("↑/↓").unwrap();
+    let key = h.cell(kx, y).unwrap();
+    assert_eq!(key.fg, Some(shown(&theme, "--foreground")));
+    assert!(key.bold);
+    assert_eq!(
+        h.cell(x, y).unwrap().fg,
+        Some(shown(&theme, "--muted-foreground"))
+    );
 }

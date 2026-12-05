@@ -4,7 +4,7 @@ use tuidom_ui::testing::Harness;
 use tuidom_ui::{fragment, text, view};
 
 use super::*;
-use crate::test_support::literal;
+use crate::test_support::{literal, shown};
 use crate::theme::{Palette, Theme, install_theme};
 
 /// A full-height column with content above a status bar.
@@ -56,29 +56,24 @@ fn the_bar_spreads_its_sides_across_the_last_row_in_the_muted_color() {
 }
 
 #[test]
-fn plain_text_in_the_bar_takes_the_muted_foreground() {
+fn plain_text_in_the_bar_is_bright() {
     let mut h = harness();
     let (x, y) = h.find_text("Ln 4").unwrap();
-    let doc = h.document();
-    let node = doc.node_at(x, y).unwrap();
-    let color = doc.resolved_style(node).unwrap().color;
-    assert_eq!(color, literal(&Palette::dark().muted_foreground));
+    let fg = h.cell(x, y).unwrap().fg;
+    assert_eq!(fg, Some(shown(&Theme::dark(), "--foreground")));
 }
 
 #[test]
-fn a_key_hint_draws_its_key_bold_in_the_primary() {
+fn a_key_hint_draws_its_key_bold_bright_and_its_label_muted() {
     let mut h = harness();
     let (x, y) = h.find_text("q quit").unwrap();
-    let doc = h.document();
-    let key = doc.node_at(x, y).unwrap();
-    let style = doc.resolved_style(key).unwrap();
-    assert_eq!(style.color, literal(&Palette::dark().primary));
-    assert!(style.bold);
-    let label = doc.node_at(x + 2, y).unwrap();
-    assert_eq!(
-        doc.resolved_style(label).unwrap().color,
-        literal(&Palette::dark().muted_foreground)
-    );
+    let theme = Theme::dark();
+    let key = h.cell(x, y).unwrap();
+    assert_eq!(key.fg, Some(shown(&theme, "--foreground")));
+    assert!(key.bold);
+    let label = h.cell(x + 2, y).unwrap();
+    assert_eq!(label.fg, Some(shown(&theme, "--muted-foreground")));
+    assert!(!label.bold);
 }
 
 #[test]

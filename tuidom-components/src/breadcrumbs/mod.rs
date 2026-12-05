@@ -15,7 +15,7 @@ use crate::theme::{FocusMark, use_shape};
 /// focus on its own, so hovering one focuses it and the theme's focus mark is drawn on it. Left
 /// and Right move focus along the links, falling through to spatial navigation at either end.
 /// The links are drawn in `--muted-foreground` and the last part, where the user is, in
-/// `--foreground`.
+/// `--foreground`, with the separators in `--faint-foreground`.
 ///
 /// `style` is merged over the row's own style.
 #[component]
@@ -107,6 +107,6 @@ pub fn Breadcrumbs(
 
 fn separator() -> Style {
     let mut style = Style::new();
-    style.color(Color::var("--muted-foreground"));
+    style.color(Color::var("--faint-foreground"));
     style
 }
