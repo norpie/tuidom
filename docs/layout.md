@@ -117,6 +117,11 @@ word before it overflows, and one left to size itself in unlimited space takes i
 width, the same as without wrapping. Its width is the widest row less the whitespace it breaks
 after.
 
+Text that does not wrap measures as its widest line however little room it is offered, so where
+there is too little it overflows rather than narrowing, as CSS `white-space: nowrap` does. No
+text, wrapping or not, measures shorter than its rows either, whatever height it is offered. A
+size set on it, or a stretch, still decides that axis.
+
 ## Alignment
 
 | Property | Axis | Applies to |

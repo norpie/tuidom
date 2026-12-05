@@ -727,11 +727,7 @@ fn measure_fn(
             wrap: false,
             input,
             ..
-        }) => measure_natural(
-            natural_text_size(content, *input),
-            known_dimensions,
-            available_space,
-        ),
+        }) => measure_unwrapped(natural_text_size(content, *input), known_dimensions),
         Some(MeasureContext::Text {
             content,
             wrap: true,
@@ -748,7 +744,7 @@ fn measure_fn(
                     width: acc.width.max(size.width),
                     height: acc.height.max(size.height),
                 });
-            measure_natural(natural, known_dimensions, available_space)
+            measure_unwrapped(natural, known_dimensions)
         }
         // The buffer is what the app drew last, usually for the size it was last given, so it is
         // the preferred size but no minimum: a canvas holding a buffer drawn for a larger box can
@@ -796,19 +792,10 @@ fn measure_fn(
     }
 }
 
-fn measure_natural(
-    natural: Size<f32>,
-    known_dimensions: Size<Option<f32>>,
-    available_space: Size<AvailableSpace>,
-) -> Size<f32> {
-    Size {
-        width: resolve_measured_axis(known_dimensions.width, available_space.width, natural.width),
-        height: resolve_measured_axis(
-            known_dimensions.height,
-            available_space.height,
-            natural.height,
-        ),
-    }
+/// Text that does not wrap measures as its lines however little room it is offered, and
+/// overflows, as CSS `white-space: nowrap` does.
+fn measure_unwrapped(natural: Size<f32>, known_dimensions: Size<Option<f32>>) -> Size<f32> {
+    known_dimensions.unwrap_or(natural)
 }
 
 fn natural_text_size(content: &str, input: bool) -> Size<f32> {
@@ -828,7 +815,8 @@ fn measured_lines(content: &str, input: bool) -> impl Iterator<Item = (usize, &s
 }
 
 /// The size of `content` wrapped at the width it is given: a known width, or the available
-/// width when the text is wider. As narrow as it can get, it wraps at its widest word.
+/// width when the text is wider. As narrow as it can get, it wraps at its widest word. It is as
+/// tall as its rows however little height it is offered.
 fn wrapped_text_size(
     content: &str,
     input: bool,
@@ -852,11 +840,7 @@ fn wrapped_text_size(
     });
     Size {
         width: known_dimensions.width.unwrap_or(widest as f32),
-        height: resolve_measured_axis(
-            known_dimensions.height,
-            available_space.height,
-            count as f32,
-        ),
+        height: known_dimensions.height.unwrap_or(count as f32),
     }
 }
 
@@ -1206,40 +1190,57 @@ mod tests {
         assert_eq!(rounded_taffy_size_to_u16(-3.0), 0);
     }
 
-    #[test]
-    fn text_measurement_uses_known_dimensions() {
-        let measured = measure_natural(
-            natural_text_size("hello", false),
-            Size {
-                width: Some(2.0),
-                height: Some(3.0),
-            },
-            Size {
-                width: AvailableSpace::Definite(10.0),
-                height: AvailableSpace::Definite(10.0),
-            },
+    /// `content` measured as a Text node, wrapping when `wrap` is set.
+    fn measure_text(
+        content: &str,
+        wrap: bool,
+        known_dimensions: Size<Option<f32>>,
+        available_space: Size<AvailableSpace>,
+    ) -> (f32, f32) {
+        let mut context = MeasureContext::Text {
+            content: content.into(),
+            wrap,
+            single_line: false,
+            input: false,
+        };
+        let measured = measure_fn(
+            known_dimensions,
+            available_space,
+            Some(&mut context),
+            &Style::default(),
+            (1, 2),
         );
-
-        assert_eq!(measured.width, 2.0);
-        assert_eq!(measured.height, 3.0);
+        (measured.width, measured.height)
     }
 
     #[test]
-    fn text_measurement_clips_to_definite_available_space() {
-        let measured = measure_natural(
-            natural_text_size("hello world\nwide line", false),
-            Size {
-                width: None,
-                height: None,
-            },
-            Size {
-                width: AvailableSpace::Definite(5.0),
-                height: AvailableSpace::Definite(1.0),
-            },
-        );
+    fn text_measurement_uses_known_dimensions() {
+        let known = Size {
+            width: Some(2.0),
+            height: Some(3.0),
+        };
+        let available = Size {
+            width: AvailableSpace::Definite(10.0),
+            height: AvailableSpace::Definite(10.0),
+        };
+        assert_eq!(measure_text("hello", false, known, available), (2.0, 3.0));
+    }
 
-        assert_eq!(measured.width, 5.0);
-        assert_eq!(measured.height, 1.0);
+    #[test]
+    fn text_offered_too_little_room_overflows_it() {
+        let available = Size {
+            width: AvailableSpace::Definite(5.0),
+            height: AvailableSpace::Definite(1.0),
+        };
+        let content = "hello world\nwide line";
+        assert_eq!(
+            measure_text(content, false, Size::NONE, available),
+            (11.0, 2.0)
+        );
+        assert_eq!(
+            measure_text(content, true, Size::NONE, available),
+            (5.0, 4.0)
+        );
     }
 
     /// A text node in a column `width` cells wide, wrapping when `wrap` is set.
@@ -1272,7 +1273,7 @@ mod tests {
         assert_eq!(size_of(&doc, text), (9, 2));
 
         let (doc, text) = text_in_column("the quick brown fox", 10, false);
-        assert_eq!(size_of(&doc, text), (10, 1));
+        assert_eq!(size_of(&doc, text), (19, 1));
 
         let (doc, text) = text_in_column("short", 10, true);
         assert_eq!(size_of(&doc, text), (5, 1));
@@ -1289,7 +1290,7 @@ mod tests {
 
         doc.set_style(text, &DomStyle::new()).unwrap();
         compute_layout(&doc, 10, 10).unwrap();
-        assert_eq!(size_of(&doc, text), (10, 1));
+        assert_eq!(size_of(&doc, text), (19, 1));
     }
 
     #[test]
