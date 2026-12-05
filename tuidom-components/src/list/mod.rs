@@ -11,6 +11,7 @@ use tuidom_ui::{
 };
 
 use crate::keys::{ListKeys, matches, resolve};
+use crate::label::LabelTone;
 use crate::marking::{Marking, gutter, gutter_style};
 
 /// A scrolling list of `count` rows, each built by `render` from its index, with one row
@@ -96,7 +97,7 @@ pub fn List(
                 });
                 view! {
                     box {
-                        style: row_style(selected.get() == i, focused.get(), row_height.get()),
+                        style: row_style(selected.get() == i, focused.get(), row_height.get(), LabelTone::Default),
                         on_click: move |ev| {
                             marking.clicked(selected.get(), i, ev.modifiers, Some);
                             select(i);
@@ -164,10 +165,16 @@ pub(crate) fn list_style() -> Style {
     style
 }
 
-pub(crate) fn row_style(selected: bool, focused: bool, height: u16) -> Style {
+/// A row `height` cells tall. Selected, it is filled and its plain text takes the fill's
+/// foreground; otherwise its plain text takes `tone`, so a status cannot make a selection
+/// unreadable.
+pub(crate) fn row_style(selected: bool, focused: bool, height: u16, tone: LabelTone) -> Style {
     let mut style = Style::new();
     style.height(Length::Cells(height.max(1)));
     style.flex_shrink(0.0);
+    if !selected && tone != LabelTone::Default {
+        style.color_var("--foreground", Color::var(tone.variable()));
+    }
     if selected {
         let (fill, text) = if focused {
             ("--accent", "--accent-foreground")

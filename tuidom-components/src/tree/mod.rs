@@ -11,6 +11,7 @@ use tuidom_ui::{
 };
 
 use crate::keys::{ListKeys, matches, resolve};
+use crate::label::LabelTone;
 use crate::list::{list_style, row_style};
 use crate::marking::{Marking, gutter, gutter_style};
 
@@ -27,6 +28,8 @@ pub struct TreeNode {
     /// Whether the node can expand while it has no children, for children loaded when it is
     /// first expanded. Clear it once the node is known to have none.
     pub expandable: bool,
+    /// The color of the node's label while its row is not selected.
+    pub tone: LabelTone,
 }
 
 impl TreeNode {
@@ -37,6 +40,7 @@ impl TreeNode {
             label: label.into(),
             children: Vec::new(),
             expandable: false,
+            tone: LabelTone::Default,
         }
     }
 
@@ -49,6 +53,12 @@ impl TreeNode {
     /// Sets whether the node can expand before it has children.
     pub fn expandable(mut self, expandable: bool) -> Self {
         self.expandable = expandable;
+        self
+    }
+
+    /// Colors the node's label, a status such as `Warning` or an ended node `Muted`.
+    pub fn tone(mut self, tone: LabelTone) -> Self {
+        self.tone = tone;
         self
     }
 }
@@ -158,7 +168,7 @@ pub fn Tree(
                 let row = move || rows.get().get(i).cloned().unwrap_or_default();
                 view! {
                     box {
-                        style: row_style(selected.get() == Some(row().id), focused.get(), 1),
+                        style: row_style(selected.get() == Some(row().id), focused.get(), 1, row().tone),
                         on_click: move |ev| {
                             marking.clicked(current().unwrap_or(0), i, ev.modifiers, id_at);
                             select(i);
@@ -250,6 +260,7 @@ pub fn Tree(
 struct Row {
     id: String,
     label: String,
+    tone: LabelTone,
     depth: usize,
     /// The row of the node's parent.
     parent: Option<usize>,
@@ -290,6 +301,7 @@ fn flatten(nodes: &[TreeNode], expanded: &HashSet<String>) -> Vec<Row> {
             rows.push(Row {
                 id: node.id.clone(),
                 label: node.label.clone(),
+                tone: node.tone,
                 depth,
                 parent,
                 branch,

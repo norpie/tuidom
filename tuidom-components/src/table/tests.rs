@@ -707,3 +707,56 @@ fn selecting_a_row_appended_in_the_same_batch_scrolls_to_it() {
         body_row(&mut h, 5)
     );
 }
+
+fn text_color_at(h: &mut Harness, needle: &str) -> tuidom::style::ResolvedColor {
+    let (x, y) = h.find_text(needle).unwrap();
+    let doc = h.document();
+    let text = doc.node_at(x, y).unwrap();
+    doc.resolved_style(text).unwrap().color
+}
+
+#[test]
+fn a_row_takes_its_tone_until_it_is_selected() {
+    let selected = state(0);
+    let mut h = Harness::new(24, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(24));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                Table {
+                    columns: columns(),
+                    count: 3,
+                    cell: move |(row, column): (usize, usize)| format!("r{row}c{column}"),
+                    selected: selected,
+                    row_tone: move |row: usize| match row {
+                        1 => LabelTone::Warning,
+                        2 => LabelTone::Muted,
+                        _ => LabelTone::Default,
+                    },
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    let dark = crate::theme::Palette::dark();
+    let literal = crate::test_support::literal;
+    assert_eq!(
+        text_color_at(&mut h, "r0c0"),
+        literal(&dark.muted_foreground)
+    );
+    assert_eq!(text_color_at(&mut h, "r1c0"), literal(&dark.warning));
+    assert_eq!(text_color_at(&mut h, "r1c1"), literal(&dark.warning));
+    assert_eq!(
+        text_color_at(&mut h, "r2c0"),
+        literal(&dark.muted_foreground)
+    );
+
+    selected.set(1);
+    assert_eq!(
+        text_color_at(&mut h, "r1c0"),
+        literal(&dark.muted_foreground)
+    );
+    assert_eq!(text_color_at(&mut h, "r0c0"), literal(&dark.foreground));
+}

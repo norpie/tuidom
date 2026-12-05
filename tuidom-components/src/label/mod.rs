@@ -4,7 +4,7 @@ mod tests;
 use tuidom::style::{Color, Style};
 use tuidom_ui::{View, component, derived, view};
 
-/// The color of a [`Label`]'s text.
+/// The color of a [`Label`]'s text, or of a [`Table`](crate::Table) or [`Tree`](crate::Tree) row's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LabelTone {
     /// Ordinary text, in `--foreground`.

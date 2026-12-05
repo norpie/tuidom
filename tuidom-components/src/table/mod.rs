@@ -13,6 +13,7 @@ use tuidom_ui::{
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::keys::{ListKeys, matches, resolve};
+use crate::label::LabelTone;
 use crate::list::{list_style, row_style};
 use crate::marking::{GUTTER, Marking, gutter, gutter_style};
 use crate::popup_list::padded;
@@ -84,6 +85,10 @@ pub struct Sort {
 /// The keys named here are the defaults: `keys`, or a [`ListKeys`] provided by an enclosing
 /// scope, binds others.
 ///
+/// `row_tone` gives a row's text a [`LabelTone`] while the row is not selected, a status such as
+/// `Warning` or a stale row `Muted`; it is asked as `cell` is, and the default leaves every row
+/// plain.
+///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
 pub fn Table(
@@ -96,9 +101,17 @@ pub fn Table(
     #[prop(default)] sort: Option<Signal<Option<Sort>>>,
     #[prop(default)] widths: Option<Signal<Vec<u16>>>,
     #[prop(default)] keys: Option<ListKeys>,
+    #[prop(default)] row_tone: Callback<usize, LabelTone>,
     #[prop(default)] style: Style,
 ) -> View {
     let keys = resolve(keys);
+    let row_tone = state(row_tone);
+    let tone_at = move |row: usize| {
+        row_tone
+            .try_get()
+            .map(|tone| tone.call(row))
+            .unwrap_or_default()
+    };
     let shape = use_shape();
     let focused = state(false);
     let marking = Marking::new(marked);
@@ -273,7 +286,7 @@ pub fn Table(
         .row(move |i, cells| {
             view! {
                 box {
-                    style: row_style(selected.get() == i, focused.get(), 1),
+                    style: row_style(selected.get() == i, focused.get(), 1, tone_at(i)),
                     on_click: move |ev| {
                         marking.clicked(selected.get(), i, ev.modifiers, Some);
                         select(i);

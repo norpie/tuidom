@@ -607,6 +607,12 @@ view! {
 A `Tree` takes `TreeNode`s and binds the set of expanded ids and the selected id. Right and Left
 expand and collapse, or move to the first child and to the parent.
 
+A table's rows and a tree's nodes can carry a status in their text color, a `LabelTone`: a
+table asks `row_tone` for each row, as it asks `cell` for each cell, and a `TreeNode` is built
+with `.tone(..)`. `Warning` marks a row needing attention, `Muted` a stale or finished one. The
+selected row drops its tone for the selection's colors, which a status color on the accent fill
+could make unreadable.
+
 A tree's children can also arrive when a node is first opened, for contents that are slow to
 find or too many to list up front. A node built with `.expandable(true)` shows `▸` with no
 children yet, and the tree calls `on_expand` with its id when it opens it; the app puts the

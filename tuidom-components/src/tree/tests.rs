@@ -443,3 +443,40 @@ fn selecting_a_node_added_in_the_same_batch_scrolls_to_it() {
     });
     assert_eq!(rows(&mut h)[5], "  node 20");
 }
+
+#[test]
+fn a_node_takes_its_tone_until_it_is_selected() {
+    let selected = state(Some("a".to_string()));
+    let mut h = Harness::new(16, 4, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(16));
+        style.height(Length::Cells(4));
+        view! {
+            box {
+                Tree {
+                    nodes: vec![
+                        TreeNode::new("a", "plain"),
+                        TreeNode::new("b", "waiting").tone(LabelTone::Warning),
+                    ],
+                    expanded: state(HashSet::new()),
+                    selected: selected,
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    let color = |h: &mut Harness, needle: &str| {
+        let (x, y) = h.find_text(needle).unwrap();
+        let doc = h.document();
+        doc.resolved_style(doc.node_at(x, y).unwrap())
+            .unwrap()
+            .color
+    };
+    let dark = crate::theme::Palette::dark();
+    let literal = crate::test_support::literal;
+    assert_eq!(color(&mut h, "waiting"), literal(&dark.warning));
+    selected.set(Some("b".to_string()));
+    assert_eq!(color(&mut h, "waiting"), literal(&dark.muted_foreground));
+    assert_eq!(color(&mut h, "plain"), literal(&dark.foreground));
+}
