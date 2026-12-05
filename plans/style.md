@@ -36,15 +36,15 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [x] palette values and any new variables (a third text level, an elevated surface)
    - [x] light counterpart
    - [x] flat default shape; backdrop strength checked on the new background
-2. **Accent bar** (in progress). A left-edge bar as a shape option, used for focused inputs and for the selected row in
+2. **Accent bar** (done). A left-edge bar as a shape option, used for focused inputs and for the selected row in
    lists, menus, tables, trees, the command palette and select/combobox popups (decision 2).
-   - [ ] how the bar is drawn (a left-only border with a thin charset, or other) and the shape option
-   - [ ] inputs and text areas
-   - [ ] collection rows
-   - [ ] left over from stage 1: one row of vertical padding in flat panels and modals at comfortable
+   - [x] how the bar is drawn (a left-only border with a thin charset, or other) and the shape option
+   - [x] inputs and text areas
+   - [x] collection rows
+   - [x] left over from stage 1: one row of vertical padding in flat panels and modals at comfortable
      density; the modal card on `--popover` (1.09:1 over the dimmed screen now); `--primary-foreground`-style
      dark text on the destructive button (2.5:1 now); `docs/FEATURES.md:662` still says shadcn
-3. **Text and hints.** Key hints as a bright key and a dim action (`key_help`, `status_bar`, palette
+3. **Text and hints** (in progress). Key hints as a bright key and a dim action (`key_help`, `status_bar`, palette
    shortcuts); section headings in the command palette; separators in the faint level.
    - [ ] key hints
    - [ ] command palette sections and right-aligned shortcuts
@@ -70,4 +70,10 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
   added, shadcn palettes dropped, flat default shape, backdrop kept at 0.6 (body text behind a modal measures
   #626262). Values and contrast in `briefs/done/style-1-palette.md`. Lint clean, 1758 passed, 0 failed, 14
   ignored on `main`. The colors still want the user's look by eye.
-- 2026-12-05 21:03 Stage 2 to a worker, with stage 1's leftovers: `briefs/style-2-bar.md`.
+- 2026-12-05 21:03 Stage 2 to a worker, with stage 1's leftovers: `briefs/done/style-2-bar.md`.
+- 2026-12-05 21:15 Stage 2 landed (e7e4cf2..6cac3d5): `▎` as a left-only border, `FocusMark::Bar` and
+  `Shape.row: RowHighlight::{Fill, Bar}`, both `Bar` by default; the bar's column reserved when unmarked; no
+  engine change. Stage 1's four leftovers done. 67 old tests pinned to `Ring`/`Fill`. Lint clean, 1769 passed,
+  0 failed, 14 ignored on `main`. Untested: compact popup rows, select trigger width vs its list under the bar.
+  For the user's eye: `▎` vs `┃`, the grey bar on an unfocused list, the dark bar on a focused primary button.
+- 2026-12-05 21:16 Stage 3 to a worker: `briefs/style-3-text.md`.
