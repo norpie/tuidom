@@ -380,3 +380,85 @@ fn ctrl_click_marks_a_row_shift_click_marks_up_to_it_and_a_click_leaves_them() {
     h.click_with(4, 3, KeyModifiers::CONTROL);
     assert_eq!(marked.get(), set(&[3, 4]));
 }
+
+fn vim() -> ListKeys {
+    let plain = |c| vec![(KeyCode::Char(c), KeyModifiers::empty())];
+    ListKeys {
+        up: plain('k'),
+        down: plain('j'),
+        first: plain('g'),
+        last: plain('G'),
+        half_page_up: vec![(KeyCode::Char('u'), KeyModifiers::CONTROL)],
+        half_page_down: vec![(KeyCode::Char('d'), KeyModifiers::CONTROL)],
+        ..ListKeys::default()
+    }
+}
+
+/// A twenty-row list under a box above it, given `provided` keys by context and `keys` as its
+/// prop.
+fn keyed(selected: Signal<usize>, provided: Option<ListKeys>, keys: Option<ListKeys>) -> Harness {
+    Harness::new(12, 6, move || {
+        install_theme(Theme::dark());
+        if let Some(provided) = provided.clone() {
+            tuidom_ui::provide_context(provided);
+        }
+        view! {
+            box {
+                style: column(),
+                box { test_id: "above", focusable: true, text("above") },
+                List {
+                    count: 20,
+                    selected: selected,
+                    render: move |i| text(format!("item {i}")).into(),
+                    keys: keys.clone(),
+                    style: sized(5),
+                },
+            }
+        }
+    })
+}
+
+#[test]
+fn provided_keys_move_the_selection_in_place_of_the_defaults() {
+    let selected = state(0);
+    let mut h = keyed(selected, Some(vim()), None);
+    focus_list(&mut h);
+    h.press(KeyCode::Char('j'));
+    h.press(KeyCode::Char('j'));
+    assert_eq!(selected.get(), 2);
+    h.press_with(KeyCode::Char('d'), KeyModifiers::CONTROL);
+    assert_eq!(selected.get(), 4);
+    h.press_with(KeyCode::Char('G'), KeyModifiers::SHIFT);
+    assert_eq!(selected.get(), 19);
+    assert_eq!(text_at(&mut h, 5), "item 19");
+    h.press_with(KeyCode::Char('u'), KeyModifiers::CONTROL);
+    assert_eq!(selected.get(), 17);
+    h.press(KeyCode::Char('g'));
+    assert_eq!(selected.get(), 0);
+    h.press(KeyCode::Down);
+    assert_eq!(selected.get(), 0);
+
+    // At the first row the move is left unhandled, so a `k` bound to focus too moves it on.
+    h.document().set_focus_keys(tuidom::event::FocusKeys {
+        up: vec![(KeyCode::Char('k'), KeyModifiers::empty())],
+        ..Default::default()
+    });
+    h.press(KeyCode::Char('k'));
+    let above = h.find_attr("test_id", "above").unwrap();
+    assert_eq!(h.document().focused(), Some(above));
+}
+
+#[test]
+fn a_keys_prop_wins_over_provided_keys() {
+    let selected = state(0);
+    let keys = ListKeys {
+        down: vec![(KeyCode::Char('n'), KeyModifiers::empty())],
+        ..ListKeys::default()
+    };
+    let mut h = keyed(selected, Some(vim()), Some(keys));
+    focus_list(&mut h);
+    h.press(KeyCode::Char('j'));
+    assert_eq!(selected.get(), 0);
+    h.press(KeyCode::Char('n'));
+    assert_eq!(selected.get(), 1);
+}

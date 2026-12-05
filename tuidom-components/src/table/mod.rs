@@ -3,7 +3,7 @@ mod tests;
 
 use std::collections::HashSet;
 
-use tuidom::event::{DragEvent, DragPhase, KeyCode, KeyModifiers, MouseButton};
+use tuidom::event::{DragEvent, DragPhase, MouseButton};
 use tuidom::style::{Border, Color, FlexDirection, Length, Overflow, ScrollbarShow, Sides, Style};
 use tuidom::virtualize::Window;
 use tuidom_ui::{
@@ -12,7 +12,8 @@ use tuidom_ui::{
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::list::{list_style, moved, row_style};
+use crate::keys::{ListKeys, matches, resolve};
+use crate::list::{list_style, row_style};
 use crate::marking::{GUTTER, Marking, gutter, gutter_style};
 use crate::popup_list::padded;
 use crate::theme::{Shape, use_shape};
@@ -79,6 +80,9 @@ pub struct Sort {
 /// `widths[i]` cells wide, or its own width while `widths` is shorter, and a drag writes the new
 /// width there.
 ///
+/// The keys named here are the defaults: `keys`, or a [`ListKeys`] provided by an enclosing
+/// scope, binds others.
+///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
 pub fn Table(
@@ -90,8 +94,10 @@ pub fn Table(
     #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
     #[prop(default)] sort: Option<Signal<Option<Sort>>>,
     #[prop(default)] widths: Option<Signal<Vec<u16>>>,
+    #[prop(default)] keys: Option<ListKeys>,
     #[prop(default)] style: Style,
 ) -> View {
+    let keys = resolve(keys);
     let shape = use_shape();
     let focused = state(false);
     let marking = Marking::new(marked);
@@ -204,12 +210,12 @@ pub fn Table(
         usize::from(body.map_or(1, |layout| layout.scrollport.height).max(1))
     };
     // Whether the rows moved, so a key that cannot scroll further is left to focus navigation.
-    let scroll_sideways = move |code: KeyCode| {
+    let scroll_sideways = move |step: Sideways| {
         let Some((doc, body)) = frame_ref.document().zip(grid.node()) else {
             return false;
         };
         let offset = doc.scroll_offset(body);
-        let Some(x) = spans.with(|spans| stepped(spans, offset.x, code)) else {
+        let Some(x) = spans.with(|spans| stepped(spans, offset.x, step)) else {
             return false;
         };
         if let Err(err) = doc.scroll_to(body, x, offset.y) {
@@ -288,14 +294,30 @@ pub fn Table(
             on_focus: move |_| focused.set(true),
             on_blur: move |_| focused.set(false),
             on_key_press: move |ev| {
-                if matches!(ev.code, KeyCode::Left | KeyCode::Right) {
-                    if scroll_sideways(ev.code) {
+                let keys = keys.get();
+                let (code, modifiers) = (ev.code, ev.modifiers);
+                let sideways = if matches(&keys.scroll_left, code, modifiers) {
+                    Some(Sideways::Left)
+                } else if matches(&keys.scroll_right, code, modifiers) {
+                    Some(Sideways::Right)
+                } else {
+                    None
+                };
+                if let Some(step) = sideways {
+                    if scroll_sideways(step) {
                         ev.prevent_default();
                         ev.stop_propagation();
                     }
                     return;
                 }
-                if let Some(change) = sort_key(ev.code, ev.modifiers) {
+                let change = if matches(&keys.sort_next, code, modifiers) {
+                    Some(SortChange::Next)
+                } else if matches(&keys.sort_flip, code, modifiers) {
+                    Some(SortChange::Flip)
+                } else {
+                    None
+                };
+                if let Some(change) = change {
                     if resort(change) {
                         ev.prevent_default();
                         ev.stop_propagation();
@@ -308,17 +330,18 @@ pub fn Table(
                 }
                 let last = count - 1;
                 let current = selected.get().min(last);
-                match moved(ev.code, current, last, page()) {
-                    Some(next) => {
-                        let extend = ev.modifiers.contains(KeyModifiers::SHIFT);
-                        marking.moved(current, next, extend, Some);
-                        select(next);
-                    }
-                    None if ev.code == KeyCode::Enter => on_activate.call(current),
-                    None if marking.key(ev.code, ev.modifiers, Some(current), || {
-                        (0..count).collect()
-                    }) => {}
-                    None => return,
+                if let Some((step, extend)) = keys.movement(code, modifiers) {
+                    let Some(next) = step.apply(current, last, page()) else {
+                        return;
+                    };
+                    marking.moved(current, next, extend, Some);
+                    select(next);
+                } else if matches(&keys.activate, code, modifiers) {
+                    on_activate.call(current);
+                } else if !keys.mark_key(code, modifiers).is_some_and(|key| {
+                    marking.key(key, Some(current), || (0..count).collect())
+                }) {
+                    return;
                 }
                 ev.prevent_default();
                 ev.stop_propagation();
@@ -385,17 +408,6 @@ enum SortChange {
     Flip,
 }
 
-fn sort_key(code: KeyCode, modifiers: KeyModifiers) -> Option<SortChange> {
-    if modifiers.contains(KeyModifiers::CONTROL) || modifiers.contains(KeyModifiers::ALT) {
-        return None;
-    }
-    match code {
-        KeyCode::Char('s') => Some(SortChange::Next),
-        KeyCode::Char('S') => Some(SortChange::Flip),
-        _ => None,
-    }
-}
-
 /// The sort after `change`, or `None` when it changes nothing.
 fn sorted_by(columns: &[Column], current: Option<Sort>, change: SortChange) -> Option<Sort> {
     let ascending = |column| Sort {
@@ -460,9 +472,16 @@ fn total_width(widths: &[u16]) -> u16 {
     widths.iter().fold(0, |sum, &w| sum.saturating_add(w))
 }
 
-/// Where Left or Right scrolls the rows from `x`: to the start of the column after the one at
-/// the left edge, or back to the start of that column when it is cut, else the one before.
-fn stepped(widths: &[u16], x: u16, code: KeyCode) -> Option<u16> {
+/// A column-wise scroll of the rows.
+#[derive(Clone, Copy)]
+enum Sideways {
+    Left,
+    Right,
+}
+
+/// Where a step scrolls the rows from `x`: right, to the start of the column after the one at
+/// the left edge; left, back to the start of that column when it is cut, else the one before.
+fn stepped(widths: &[u16], x: u16, step: Sideways) -> Option<u16> {
     let mut starts = Vec::with_capacity(widths.len());
     let mut start: u16 = 0;
     for &width in widths {
@@ -470,11 +489,10 @@ fn stepped(widths: &[u16], x: u16, code: KeyCode) -> Option<u16> {
         start = start.saturating_add(width);
     }
     let first = starts.iter().rposition(|&start| start <= x)?;
-    match code {
-        KeyCode::Right => starts.get(first + 1).copied(),
-        KeyCode::Left if starts[first] < x => Some(starts[first]),
-        KeyCode::Left => first.checked_sub(1).map(|previous| starts[previous]),
-        _ => None,
+    match step {
+        Sideways::Right => starts.get(first + 1).copied(),
+        Sideways::Left if starts[first] < x => Some(starts[first]),
+        Sideways::Left => first.checked_sub(1).map(|previous| starts[previous]),
     }
 }
 

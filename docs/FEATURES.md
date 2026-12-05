@@ -685,6 +685,7 @@ What stays true here regardless of the macro:
   - [x] Sorting a `Table` by a sortable column: a header click or `s` and Shift-`s`, with an arrow in the header; the app orders the rows
   - [x] Resizing a `Table`'s columns by dragging the lines in its header, into a widths signal the app keeps
   - [x] `Tree` nodes whose children are loaded when first expanded, through `on_expand`
+  - [x] `ListKeys`: every key of a `List`, `Table` or `Tree` rebindable, by context for a subtree or by a `keys` prop, half-page moves included
 - [x] `FilePicker`, a tree of folders read as they open, picking a file or a folder
 - [x] `CodeView`, virtualized numbered lines drawn from the caller's highlighted spans, scrolled
       sideways under a fixed gutter

@@ -3,13 +3,14 @@ mod tests;
 
 use std::collections::HashSet;
 
-use tuidom::event::{KeyCode, KeyModifiers, MouseButton};
+use tuidom::event::MouseButton;
 use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
     virtual_list_ref,
 };
 
+use crate::keys::{ListKeys, matches, resolve};
 use crate::marking::{Marking, gutter, gutter_style};
 
 /// A scrolling list of `count` rows, each built by `render` from its index, with one row
@@ -32,6 +33,9 @@ use crate::marking::{Marking, gutter, gutter_style};
 /// a row and Shift+click marks up to it, though many terminals keep Shift+click for their own text
 /// selection. A plain click leaves the marks as they are.
 ///
+/// The keys named here are the defaults: `keys`, or a [`ListKeys`] provided by an enclosing
+/// scope, binds others.
+///
 /// `style` is merged over the list's own and must bound its height for the list to scroll; see
 /// [`virtual_list`](tuidom_ui::virtual_list).
 #[component]
@@ -42,8 +46,10 @@ pub fn List(
     #[prop(default)] on_activate: Callback<usize>,
     #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
     #[prop(default = 1)] row_height: u16,
+    #[prop(default)] keys: Option<ListKeys>,
     #[prop(default)] style: Style,
 ) -> View {
+    let keys = resolve(keys);
     let focused = state(false);
     let marking = Marking::new(marked);
     let frame_ref = node_ref();
@@ -118,39 +124,27 @@ pub fn List(
                 if count == 0 {
                     return;
                 }
+                let keys = keys.get();
                 let last = count - 1;
                 let current = selected.get().min(last);
-                match moved(ev.code, current, last, page()) {
-                    Some(next) => {
-                        let extend = ev.modifiers.contains(KeyModifiers::SHIFT);
-                        marking.moved(current, next, extend, Some);
-                        select(next);
-                    }
-                    None if ev.code == KeyCode::Enter => on_activate.call(current),
-                    None if marking.key(ev.code, ev.modifiers, Some(current), || {
-                        (0..count).collect()
-                    }) => {}
-                    None => return,
+                if let Some((step, extend)) = keys.movement(ev.code, ev.modifiers) {
+                    let Some(next) = step.apply(current, last, page()) else {
+                        return;
+                    };
+                    marking.moved(current, next, extend, Some);
+                    select(next);
+                } else if matches(&keys.activate, ev.code, ev.modifiers) {
+                    on_activate.call(current);
+                } else if !keys.mark_key(ev.code, ev.modifiers).is_some_and(|key| {
+                    marking.key(key, Some(current), || (0..count).collect())
+                }) {
+                    return;
                 }
                 ev.prevent_default();
                 ev.stop_propagation();
             },
             { rows }
         }
-    }
-}
-
-/// Where a key moves a selection at `current` among rows `0..=last`, `page` rows to a screenful.
-/// `None` for a key that does not move it, including Up or Down at an end, so focus moves on.
-pub(crate) fn moved(code: KeyCode, current: usize, last: usize, page: usize) -> Option<usize> {
-    match code {
-        KeyCode::Up if current > 0 => Some(current - 1),
-        KeyCode::Down if current < last => Some(current + 1),
-        KeyCode::PageUp => Some(current.saturating_sub(page)),
-        KeyCode::PageDown => Some((current + page).min(last)),
-        KeyCode::Home => Some(0),
-        KeyCode::End => Some(last),
-        _ => None,
     }
 }
 

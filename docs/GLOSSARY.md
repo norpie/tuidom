@@ -348,6 +348,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Sort** — Which `Table` column the rows are ordered by, and whether descending, held in the `sort` signal the app binds. The table shows and changes it; the app orders the rows. Only a column built with `Column::sortable()` can be sorted by. See [data](components.md#data).
 
+**ListKeys** — The keys a `List`, `Table` or `Tree` acts on, each action bound to any number of keys, provided as context for a subtree or passed to one collection as `keys`. See [data](components.md#data).
+
 **Toaster** — The wrapper that shows the toasts components send through `use_toaster`, towered from a corner or edge of the screen, the top-right unless placed. See [feedback](components.md#feedback).
 
 ## Routing

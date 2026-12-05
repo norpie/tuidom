@@ -6,9 +6,11 @@
 use std::collections::HashSet;
 use std::hash::Hash;
 
-use tuidom::event::{KeyCode, KeyModifiers};
+use tuidom::event::KeyModifiers;
 use tuidom::style::{Color, Style};
 use tuidom_ui::{Signal, state};
+
+use crate::keys::MarkKey;
 
 /// Cells the mark column takes at the start of each row.
 pub(crate) const GUTTER: u16 = 2;
@@ -53,32 +55,29 @@ impl<K: Clone + Eq + Hash + Send + Sync + 'static> Marking<K> {
             .is_some_and(|marked| marked.with(|marked| marked.contains(key)))
     }
 
-    /// Space, Ctrl-A or Escape, when the collection's own keys did not take `code`. Returns
-    /// whether it was taken. Ctrl-A adds every row in `all` to the marks, keeping any on rows not
-    /// shown, and Escape is taken only while something is marked.
+    /// A mark key, when the collection's own keys did not take the press. Returns whether it was
+    /// taken. [`MarkKey::All`] adds every row in `all` to the marks, keeping any on rows not shown,
+    /// and [`MarkKey::Clear`] is taken only while something is marked.
     pub(crate) fn key(
         &self,
-        code: KeyCode,
-        modifiers: KeyModifiers,
+        key: MarkKey,
         current: Option<K>,
         all: impl FnOnce() -> Vec<K>,
     ) -> bool {
         let Some(marked) = self.marked.get() else {
             return false;
         };
-        match code {
-            KeyCode::Char(' ') if modifiers.is_empty() => {
+        match key {
+            MarkKey::Toggle => {
                 if let Some(key) = current {
                     toggle(marked, key);
                 }
             }
-            KeyCode::Char('a') if modifiers == KeyModifiers::CONTROL => {
-                marked.update(|marked| marked.extend(all()));
-            }
-            KeyCode::Esc if marked.with(|marked| !marked.is_empty()) => {
+            MarkKey::All => marked.update(|marked| marked.extend(all())),
+            MarkKey::Clear if marked.with(|marked| !marked.is_empty()) => {
                 marked.set(HashSet::new());
             }
-            _ => return false,
+            MarkKey::Clear => return false,
         }
         self.end_run();
         true

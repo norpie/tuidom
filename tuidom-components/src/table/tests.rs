@@ -617,3 +617,55 @@ fn without_widths_the_lines_do_not_drag() {
     h.drag((9, 0), &[(13, 0)]);
     assert_eq!(h.row(0), before);
 }
+
+#[test]
+fn rebound_keys_scroll_sideways_and_sort() {
+    let (sort, passed) = (state(None), state(Vec::new()));
+    let plain = |c| vec![(KeyCode::Char(c), KeyModifiers::empty())];
+    let keys = ListKeys {
+        scroll_left: plain('h'),
+        scroll_right: plain('l'),
+        sort_next: plain('o'),
+        sort_flip: plain('O'),
+        ..ListKeys::default()
+    };
+    let mut h = Harness::new(24, 6, move || {
+        install_theme(Theme::dark());
+        let mut style = Style::new();
+        style.width(Length::Cells(24));
+        style.height(Length::Cells(6));
+        let mut columns = sortable_columns();
+        columns.extend((0..10).map(|c| Column::new(format!("c{c}"), 4)));
+        view! {
+            box {
+                test_id: "host",
+                on_key_press: move |ev| passed.update(|k| k.push(ev.code)),
+                Table {
+                    columns: columns.clone(),
+                    count: 50,
+                    cell: move |(row, column): (usize, usize)| format!("{row}:{column}"),
+                    selected: state(0),
+                    sort: Some(sort),
+                    keys: Some(keys.clone()),
+                    style: style.clone(),
+                },
+            }
+        }
+    });
+    let (node, body) = (table(&mut h), parts(&mut h).1);
+    h.focus(node);
+
+    h.press(KeyCode::Char('l'));
+    assert_eq!(h.document().scroll_offset(body).x, 8);
+    h.press(KeyCode::Char('h'));
+    assert_eq!(h.document().scroll_offset(body).x, 0);
+    h.press(KeyCode::Char('o'));
+    assert_eq!(sort.get(), Some(Sort::default()));
+    h.press_with(KeyCode::Char('O'), KeyModifiers::SHIFT);
+    assert_eq!(sort.get().map(|s| s.descending), Some(true));
+    assert_eq!(passed.get(), Vec::new());
+
+    h.press(KeyCode::Right);
+    h.press(KeyCode::Char('s'));
+    assert_eq!(passed.get(), vec![KeyCode::Right, KeyCode::Char('s')]);
+}

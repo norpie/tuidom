@@ -3,14 +3,15 @@ mod tests;
 
 use std::collections::HashSet;
 
-use tuidom::event::{KeyCode, KeyModifiers, MouseButton};
+use tuidom::event::MouseButton;
 use tuidom::style::{Color, FlexDirection, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, node_ref, state, view, virtual_list,
     virtual_list_ref,
 };
 
-use crate::list::{list_style, moved, row_style};
+use crate::keys::{ListKeys, matches, resolve};
+use crate::list::{list_style, row_style};
 use crate::marking::{Marking, gutter, gutter_style};
 
 /// One node of a [`Tree`]: an `id` unique within the tree, the `label` shown, and its
@@ -72,6 +73,9 @@ impl TreeNode {
 /// Given `marked`, nodes are marked by id as a list's rows are, over the rows shown, with the
 /// mark column before the indentation. A marked node stays marked while its parent is collapsed.
 ///
+/// The keys named here are the defaults: `keys`, or a [`ListKeys`] provided by an enclosing
+/// scope, binds others.
+///
 /// `style` is merged over the tree's own and must bound its height, as a list's must.
 #[component]
 pub fn Tree(
@@ -81,8 +85,10 @@ pub fn Tree(
     #[prop(default)] on_activate: Callback<String>,
     #[prop(default)] on_expand: Callback<String>,
     #[prop(default)] marked: Option<Signal<HashSet<String>>>,
+    #[prop(default)] keys: Option<ListKeys>,
     #[prop(default)] style: Style,
 ) -> View {
+    let keys = resolve(keys);
     let focused = state(false);
     let marking = Marking::new(marked);
     let frame_ref = node_ref();
@@ -188,29 +194,32 @@ pub fn Tree(
                 let at = current().unwrap_or(0);
                 let row = &rows[at];
                 let id_at = |index: usize| rows.get(index).map(|row| row.id.clone());
-                if let Some(next) = moved(ev.code, at, last, page()) {
-                    let extend = ev.modifiers.contains(KeyModifiers::SHIFT);
+                let keys = keys.get();
+                let (code, modifiers) = (ev.code, ev.modifiers);
+                let expand = matches(&keys.expand, code, modifiers);
+                let collapse = matches(&keys.collapse, code, modifiers);
+                if let Some((step, extend)) = keys.movement(code, modifiers) {
+                    let Some(next) = step.apply(at, last, page()) else {
+                        return;
+                    };
                     marking.moved(at, next, extend, id_at);
                     select(next);
-                } else {
-                    match (ev.code, row.parent) {
-                        (KeyCode::Right, _) if row.branch && !row.open => toggle(row.id.clone()),
-                        (KeyCode::Right, _) if row.open => {
-                            marking.end_run();
-                            select(at + 1);
-                        }
-                        (KeyCode::Left, _) if row.open => toggle(row.id.clone()),
-                        (KeyCode::Left, Some(parent)) => {
-                            marking.end_run();
-                            select(parent);
-                        }
-                        (KeyCode::Enter, _) => on_activate.call(row.id.clone()),
-                        (code, _)
-                            if marking.key(code, ev.modifiers, Some(row.id.clone()), || {
-                                rows.iter().map(|row| row.id.clone()).collect()
-                            }) => {}
-                        _ => return,
-                    }
+                } else if expand && row.open {
+                    marking.end_run();
+                    select(at + 1);
+                } else if (expand && row.branch) || (collapse && row.open) {
+                    toggle(row.id.clone());
+                } else if let Some(parent) = row.parent.filter(|_| collapse) {
+                    marking.end_run();
+                    select(parent);
+                } else if matches(&keys.activate, code, modifiers) {
+                    on_activate.call(row.id.clone());
+                } else if !keys.mark_key(code, modifiers).is_some_and(|key| {
+                    marking.key(key, Some(row.id.clone()), || {
+                        rows.iter().map(|row| row.id.clone()).collect()
+                    })
+                }) {
+                    return;
                 }
                 ev.prevent_default();
                 ev.stop_propagation();

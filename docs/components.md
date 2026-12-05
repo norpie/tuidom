@@ -670,6 +670,32 @@ view exist, in the header as well as the rows, and a table can be as wide as it 
 and Right scroll it a column at a time. When it cannot scroll further that way, or its columns
 all fit, the key is left to focus navigation, as Up is on the first row.
 
+Every key named above for a list, tree or table is a default. A `ListKeys` binds others: each
+action, from `up` and `half_page_down` to `mark_all`, `sort_flip` and `expand`, takes a list of
+keys with the modifiers held. Provided with `provide_context`, it sets the keys of every list,
+tree and table mounted beneath, the `FilePicker`'s tree among them; passed as `keys`, it sets one
+collection's, winning over the context. Both are read when the collection mounts.
+
+```rust
+let plain = |c| vec![(KeyCode::Char(c), KeyModifiers::empty())];
+provide_context(ListKeys {
+    up: plain('k'),
+    down: plain('j'),
+    first: plain('g'),
+    last: plain('G'),
+    half_page_down: vec![(KeyCode::Char('d'), KeyModifiers::CONTROL)],
+    half_page_up: vec![(KeyCode::Char('u'), KeyModifiers::CONTROL)],
+    ..ListKeys::default()
+});
+```
+
+A binding needs exactly its modifiers, except that a character binding ignores Shift, since the
+letter's case already says whether it was held: `G` matches however the terminal reports it.
+Shift added to a move bound to any other key extends the marks, as Shift with Down does, unless
+another binding names that key with Shift. The default leaves the half-page moves unbound. A
+move at the first or last row is still left unhandled, so binding `j` and `k` in the document's
+[`FocusKeys`](focus-and-selection.md#keyboard-navigation) as well carries focus on past the ends.
+
 `CodeView` shows `count` lines of code with their numbers in a gutter, each drawn from the
 [spans](styling.md#text-in-several-styles) `line` returns for it. Highlighting is the caller's: a
 highlighter returns a line's tokens as spans in colors of its choosing, and plain code a single

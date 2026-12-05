@@ -28,6 +28,11 @@ struct Fixture {
 
 /// The tree with `src` expanded and `src` selected, focused, on a screen it fits.
 fn fixture() -> Fixture {
+    keyed(None)
+}
+
+/// [`fixture`], with `keys` for the tree's keys.
+fn keyed(keys: Option<ListKeys>) -> Fixture {
     let expanded = state(HashSet::from(["src".to_string()]));
     let selected = state(Some("src".to_string()));
     let activated = state(Vec::new());
@@ -44,6 +49,7 @@ fn fixture() -> Fixture {
                     expanded: expanded,
                     selected: selected,
                     on_activate: move |id| activated.update(|a| a.push(id)),
+                    keys: keys.clone(),
                     style: style.clone(),
                 },
             }
@@ -355,4 +361,23 @@ fn on_expand_is_called_on_expanding_only() {
     f.h.press(KeyCode::Left);
     f.h.press(KeyCode::Right);
     assert_eq!(f.expands.get(), vec!["dir".to_string(), "dir".to_string()]);
+}
+
+#[test]
+fn rebound_keys_expand_and_collapse() {
+    let plain = |c| vec![(KeyCode::Char(c), KeyModifiers::empty())];
+    let mut f = keyed(Some(ListKeys {
+        expand: plain('l'),
+        collapse: plain('h'),
+        ..ListKeys::default()
+    }));
+    f.h.press(KeyCode::Char('h'));
+    assert!(f.expanded.get().is_empty());
+    f.h.press(KeyCode::Left);
+    f.h.press(KeyCode::Right);
+    assert!(f.expanded.get().is_empty());
+    f.h.press(KeyCode::Char('l'));
+    assert!(f.expanded.get().contains("src"));
+    f.h.press(KeyCode::Char('l'));
+    assert_eq!(selected(&f).as_deref(), Some("main"));
 }
