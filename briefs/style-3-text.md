@@ -77,3 +77,9 @@ under its input, and has no groups or `esc` hint. Breadcrumbs draw ` › ` in `-
 Built by a `coder` (steps 1 to 3 write code; three steps go to a coder). Step 4 is mine.
 
 ## Findings
+
+- 12-05: lead agreed to drop `StatusBar`'s `--foreground` remap: plain text in the bar is bright, apps mute
+  secondary items themselves; the `--muted` fill stays. opencode's footer has no fill: it sits on the base
+  background. A fill-less bar is already one line for an app: `style` is merged over the bar's own, so
+  `background: Color::var("--background")` (or a transparent color) in it replaces the fill; a `Shape` or prop
+  switch would be a small addition if the guide (stage 4) wants it as the default.
