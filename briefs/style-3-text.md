@@ -90,3 +90,12 @@ Built by a `coder` (steps 1 to 3 write code; three steps go to a coder). Step 4 
   `KeyHelp` keys bold `--foreground`; breadcrumb separators `--faint-foreground`. Status bar tests that read
   resolved styles replaced by rendered-cell ones; new key help and breadcrumb separator tests. Components:
   450 + 9 passed. Two doc lines in `status_bar/mod.rs` run past 100 columns; rewrapped in step 2.
+
+### Step 2 (721a8a0, coder; reviewed)
+
+- `MenuItem.heading` and `.heading(..)`, `PopupRow.heading`; `ListBody` draws a blank line (left out on the
+  first row and after a separator line) and the heading in bold `--popover-foreground` on a `row_style` row.
+  Menus, the menu bar, context menus, select and suggestions get headings too, since they all draw through
+  `ListBody`. `line_count`/`line_of` go through `lines_above`. `FilteredList` and `Suggestions` drop headings
+  while filtering. The blank line needed `flex_shrink(0.0)`, or a capped list squeezed it to nothing.
+  4 new tests; components 454 + 9 passed.
