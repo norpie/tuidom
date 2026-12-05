@@ -19,6 +19,9 @@ const VISIBLE_ROWS: u16 = 10;
 /// `on_select` with the command's index in `commands`. Escape or a press outside closes it without
 /// one. Focus goes back to where it was either way. `placeholder` shows while the query is empty.
 ///
+/// A command with a [`heading`](MenuItem::heading) starts a group, shown while the query is
+/// empty, and an `esc` hint sits at the end of the input row.
+///
 /// The palette keeps its size as matches narrow, so its input stays put: 60 columns, and room for
 /// ten commands, scrolling past that. `style` is merged over the box holding the input and list,
 /// and can size it differently.
@@ -49,6 +52,7 @@ pub fn CommandPalette(
                 FilteredList {
                     rows: rows(&commands.get()),
                     placeholder: placeholder.get(),
+                    hint: "esc".to_string(),
                     max_rows: Some(VISIBLE_ROWS),
                     min_width: width.get(),
                     framed: false,
@@ -64,7 +68,7 @@ pub fn CommandPalette(
     }
 }
 
-/// Wide enough for most commands, and tall enough for the input, the line under it, and the
+/// Wide enough for most commands, and tall enough for the input, the blank row under it, and the
 /// visible rows.
 fn content_style() -> Style {
     let mut style = Style::new();

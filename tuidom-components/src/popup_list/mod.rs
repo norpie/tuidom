@@ -293,7 +293,7 @@ pub(crate) fn ListBody(
                             style: label_text(row.disabled, highlight.get() == Some(i))
                         },
                         text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
-                            style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i))
+                            style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i), &shape.get())
                         },
                     }
                 },
@@ -490,7 +490,7 @@ pub(crate) fn separator(shape: &Shape) -> Style {
     style
 }
 
-fn blank_line() -> Style {
+pub(crate) fn blank_line() -> Style {
     let mut style = Style::new();
     style.height(Length::Cells(1));
     style.flex_shrink(0.0);
@@ -522,8 +522,10 @@ fn label_text(disabled: bool, highlighted: bool) -> Style {
     style
 }
 
-fn detail_text(disabled: bool, muted: bool, highlighted: bool) -> Style {
-    if muted && !highlighted {
+/// A muted detail stays muted on the highlighted row under the bar look, where the text keeps its
+/// colors; under the fill look the highlight recolors it.
+fn detail_text(disabled: bool, muted: bool, highlighted: bool, shape: &Shape) -> Style {
+    if muted && (!highlighted || shape.row == RowHighlight::Bar) {
         let mut style = Style::new();
         style.color(Color::var("--muted-foreground"));
         return style;

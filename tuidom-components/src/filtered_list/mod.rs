@@ -7,8 +7,8 @@ use tuidom_ui::{Callback, View, component, derived, effect, node_ref, state, unt
 
 use crate::fuzzy::rank;
 use crate::popup_list::{
-    ListBody, ListBodyProps, PopupRow, first_enabled, list_width, muted, row_style, separator,
-    step_highlight,
+    ListBody, ListBodyProps, PopupRow, blank_line, first_enabled, list_width, muted, row_style,
+    separator, step_highlight,
 };
 use crate::theme::use_shape;
 
@@ -23,11 +23,16 @@ use crate::theme::use_shape;
 /// Separators show only while the query is empty, and "No matches" when nothing matches. The list
 /// is at least `min_width` columns wide and as wide as its widest row, matched or not. `framed`
 /// is passed on to the list.
+///
+/// `hint` is drawn after the input in `--muted-foreground`, ending where the rows' details end.
+/// Under `framed: false` a blank row, not a line, separates the input from the rows; a caller
+/// fixing the list's height leaves a row for it.
 #[component]
 pub(crate) fn FilteredList(
     rows: Vec<PopupRow>,
     #[prop(default)] initial_query: String,
     #[prop(default)] placeholder: String,
+    #[prop(default)] hint: String,
     initial: Option<usize>,
     max_rows: Option<u16>,
     #[prop(default)] min_width: u16,
@@ -143,13 +148,26 @@ pub(crate) fn FilteredList(
                                     },
                                 },
                             },
+                            if !hint.with(String::is_empty) {
+                                text(hint.get()) { style: hint_style() }
+                            },
                         },
-                        box { style: separator(&shape.get()) },
+                        if framed.get() {
+                            box { style: separator(&shape.get()) }
+                        } else {
+                            box { style: blank_line() }
+                        },
                     }
                 },
             },
         }
     }
+}
+
+fn hint_style() -> Style {
+    let mut style = muted();
+    style.flex_shrink(0.0);
+    style
 }
 
 fn column() -> Style {

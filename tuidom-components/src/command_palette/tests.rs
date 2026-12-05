@@ -167,3 +167,93 @@ fn the_highlighted_row_draws_the_bar_in_the_left_padding_and_the_text_does_not_m
     assert_eq!(h.cell(x - 1, y).unwrap().text.trim(), "");
     assert_eq!(h.cell(x - 1, save_y).unwrap().text, "\u{258E}");
 }
+
+const CONTENT_WIDTH: u16 = 60;
+
+fn grouped_commands() -> Vec<MenuItem> {
+    vec![
+        MenuItem::new("Open file")
+            .hint("Ctrl+O")
+            .heading("Suggested"),
+        MenuItem::new("Save").hint("Ctrl+S"),
+        MenuItem::new("Close").hint("Ctrl+W").heading("Session"),
+        MenuItem::new("Quit").hint("Ctrl+Q"),
+    ]
+}
+
+fn grouped() -> Harness {
+    let mut h = Harness::new(80, 24, move || {
+        install_theme(Theme::dark());
+        view! {
+            CommandPalette {
+                open: state(true),
+                commands: grouped_commands(),
+                placeholder: "Type a command".to_string(),
+            }
+        }
+    });
+    let _ = h.screen();
+    h
+}
+
+#[test]
+fn esc_is_muted_and_ends_where_the_shortcuts_end() {
+    let mut h = grouped();
+    let theme = Theme::dark();
+    let (ex, ey) = h.find_text("esc").unwrap();
+    let (sx, _) = h.find_text("Ctrl+O").unwrap();
+    assert_eq!(ex + 2, sx + 5);
+    assert_eq!(
+        h.cell(ex, ey).unwrap().fg,
+        Some(shown(&theme, "--muted-foreground"))
+    );
+    let card = panel(&mut h).unwrap();
+    let rect = h.document().screen_rect(card).unwrap();
+    let right = rect.x + i32::from(rect.width) - 1;
+    // The panel is 64 wide for 60 columns of content: 2 of panel padding, then the row's 1.
+    let content = i32::from(CONTENT_WIDTH);
+    let panel_padding = (i32::from(rect.width) - content) / 2;
+    assert_eq!(panel_padding, 2);
+    assert_eq!(ex + 2, right - panel_padding - 1);
+}
+
+#[test]
+fn headings_are_bold_foreground_above_their_items_with_blank_rows_between() {
+    let mut h = grouped();
+    let theme = Theme::dark();
+    let (ix, iy) = h.find_text("Type a command").unwrap();
+    let (hx, hy) = h.find_text("Suggested").unwrap();
+    assert_eq!(hx, ix);
+    assert_eq!(hy, iy + 2);
+    assert_eq!(h.row(u16::try_from(iy + 1).unwrap()).trim(), "");
+    let cell = h.cell(hx, hy).unwrap();
+    assert!(cell.bold);
+    assert_eq!(cell.fg, Some(shown(&theme, "--popover-foreground")));
+    let (ox, oy) = h.find_text("Open file").unwrap();
+    assert_eq!((ox, oy), (hx, hy + 1));
+    let (_, sy) = h.find_text("Save").unwrap();
+    let (sx, gy) = h.find_text("Session").unwrap();
+    assert_eq!(sx, hx);
+    assert_eq!(gy, sy + 2);
+    assert_eq!(h.row(u16::try_from(sy + 1).unwrap()).trim(), "");
+    assert!(h.cell(sx, gy).unwrap().bold);
+    assert_eq!(h.find_text("Close").unwrap().1, gy + 1);
+}
+
+#[test]
+fn the_highlighted_rows_shortcut_stays_muted() {
+    let mut h = grouped();
+    let theme = Theme::dark();
+    let (x, y) = h.find_text("Ctrl+O").unwrap();
+    let cell = h.cell(x, y).unwrap();
+    assert_eq!(cell.bg, Some(shown(&theme, "--accent")));
+    assert_eq!(cell.fg, Some(shown(&theme, "--muted-foreground")));
+}
+
+#[test]
+fn filtering_drops_the_headings() {
+    let mut h = grouped();
+    h.type_text("q");
+    assert!(h.find_text("Suggested").is_none());
+    assert!(h.find_text("Session").is_none());
+}
