@@ -41,4 +41,23 @@ Findings.
 
 ## Steps
 
+1. **Palettes.** Replace `Palette::dark()` and `Palette::light()` with the native values; add a
+   `faint_foreground` field and `--faint-foreground` variable (third text level), declared in both and
+   listed in `vars()`; drop the shadcn palettes. Touches `tuidom-components/src/theme/palette.rs`,
+   `theme/tests.rs` (a contrast test over both palettes: muted text, primary text on the accent, faint
+   text above a floor) and any component test that asserted an old color by literal. Check: workspace
+   tests pass.
+2. **Flat default shape; backdrop.** `Shape::default()` gets `Surface::Flat` for button, field and
+   container (density and focus as they are). Fix the component tests that relied on half-block buttons or
+   containers by default (assert the flat result, or set the shape explicitly where the test is about
+   half-blocks). Measure the modal backdrop's dim on the new background from a test; change the alpha in
+   `modal/mod.rs` only if the numbers say so. Touches `theme/shape.rs`, `tuidom-components/src/**/tests.rs`,
+   `modal/mod.rs`. Check: workspace lint and tests pass.
+3. **Docs.** `docs/components.md` theme section (palette roles, values' intent, flat default, the new
+   variable, why the shadcn palettes are gone) and `docs/GLOSSARY.md` Palette, Shape, Surface. Check: the
+   docs name 26 variables and the flat default, matching the code.
+
+Builder: me. Two steps write code and they are small and mostly value tuning and test runs, so a coder
+would add handoff cost for nothing.
+
 ## Findings
