@@ -158,3 +158,7 @@ Steps 1 to 7 write code, so they go to one `coder`, resumed per step; step 8 is 
   reads the summary's count: the "Created" toast doesn't show in it because toasts animate in and the harness
   clock isn't advanced, and the new row is below the visible rows. Workspace: tuidom 929, charts 70,
   components 480, showcase 3, tracker 11, 0 failed. Step 5 (engine) to the coder.
+- 22:58 Step 5 landed (918518c): `BackgroundClip::{BorderBox, PaddingBox}`, `LayoutRect::background_box`, fill
+  and half-block edges inside it; the frame-clear hoist is refused for a `PaddingBox` node with a border (its
+  fill no longer covers the grid). `cargo test -p tuidom`: 931, 0 failed. Guide corrections committed
+  (0d6969f) ahead of the bar steps.
