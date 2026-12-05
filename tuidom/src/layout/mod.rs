@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
+use taffy::compute_leaf_layout;
 use taffy::prelude::*;
 use unicode_width::UnicodeWidthStr;
 
@@ -273,8 +274,14 @@ impl LayoutEngine {
             self.taffy.compute_layout_with_measure(
                 taffy_root,
                 available,
-                |known, available, _, context, style| {
-                    measure_fn(known, available, context, style, cell)
+                // The `calc` resolver is never called: no tuidom length becomes a `calc()`.
+                |inputs, _, context, style| {
+                    compute_leaf_layout(
+                        inputs,
+                        style,
+                        |_, _| 0.0,
+                        |known, available| measure_fn(known, available, context, style, cell),
+                    )
                 },
             )
         })?;
@@ -900,12 +907,12 @@ fn to_taffy_style(resolved: &ResolvedStyle) -> Style {
             height: to_dimension(resolved.height),
         },
         min_size: Size {
-            width: to_dimension(resolved.min_width),
-            height: to_dimension(resolved.min_height),
+            width: to_length_auto(resolved.min_width),
+            height: to_length_auto(resolved.min_height),
         },
         max_size: Size {
-            width: to_dimension(resolved.max_width),
-            height: to_dimension(resolved.max_height),
+            width: to_length_auto(resolved.max_width),
+            height: to_length_auto(resolved.max_height),
         },
         margin: to_taffy_margin(resolved.margin),
         padding: to_taffy_padding(resolved.padding),
@@ -917,9 +924,9 @@ fn to_taffy_style(resolved: &ResolvedStyle) -> Style {
         flex_shrink: resolved.flex_shrink,
         gap: to_taffy_gap(resolved.gap),
         align_self: resolved.align_self.map(to_align_items),
-        align_items: Some(to_align_items(resolved.align_items)),
-        align_content: Some(to_align_content(resolved.align_content)),
-        justify_content: Some(to_justify_content(resolved.justify_content)),
+        align_items: to_align_items(resolved.align_items),
+        align_content: to_align_content(resolved.align_content),
+        justify_content: to_justify_content(resolved.justify_content),
         position: to_taffy_position(resolved.position),
         inset: to_taffy_inset(resolved.position),
         overflow: taffy::geometry::Point {
@@ -974,6 +981,14 @@ fn to_dimension(length: Length) -> Dimension {
         Length::Cells(n) => Dimension::length(n as f32),
         Length::Percent(p) => Dimension::percent(p as f32 / 100.0),
         Length::Auto => Dimension::auto(),
+    }
+}
+
+fn to_length_auto(length: Length) -> LengthPercentageAuto {
+    match length {
+        Length::Cells(n) => LengthPercentageAuto::length(n as f32),
+        Length::Percent(p) => LengthPercentageAuto::percent(p as f32 / 100.0),
+        Length::Auto => LengthPercentageAuto::auto(),
     }
 }
 
@@ -2277,5 +2292,35 @@ mod tests {
         assert_eq!((root_layout.x, root_layout.y), (0, 0));
         assert_eq!((parent_layout.x, parent_layout.y), (25, 10));
         assert_eq!((child_layout.x, child_layout.y), (45, 18));
+    }
+
+    /// taffy before 0.13 floored a growing item's content size by its container's padding, so a
+    /// column sized by its content came out taller by that padding, and the item grew into it.
+    #[test]
+    fn a_padded_column_sized_by_a_growing_child_adds_only_its_padding() {
+        for ((top, bottom), frame_height) in [((1, 1), 3), ((2, 2), 5), ((0, 2), 3)] {
+            let doc = Document::new().unwrap();
+            let mut root_style = DomStyle::new();
+            root_style.flex_direction(FlexDirection::Column);
+            doc.set_style(doc.root(), &root_style).unwrap();
+
+            let frame = doc.create_box().unwrap();
+            let mut frame_style = DomStyle::new();
+            frame_style.flex_direction(FlexDirection::Column);
+            frame_style.padding(EdgeInsets::new(top, 2, bottom, 2));
+            doc.set_style(frame, &frame_style).unwrap();
+            doc.append_child(doc.root(), frame).unwrap();
+
+            let area = doc.create_box().unwrap();
+            let mut area_style = DomStyle::new();
+            area_style.min_height(Length::Cells(1));
+            area_style.flex_grow(1.0);
+            doc.set_style(area, &area_style).unwrap();
+            doc.append_child(frame, area).unwrap();
+
+            compute_layout(&doc, 12, 10).unwrap();
+            assert_eq!(size_of(&doc, frame).1, frame_height, "({top}, {bottom})");
+            assert_eq!(size_of(&doc, area).1, 1, "({top}, {bottom})");
+        }
     }
 }
