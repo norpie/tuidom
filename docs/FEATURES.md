@@ -360,6 +360,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
       selected and hit-tested by row
   - [x] Breaks after whitespace, which stays on the upper row, else between graphemes; never
         through a wide glyph
+  - [x] `spans::wrap`, the rows a wrapping node shows at a width, as spans, for an app's own
+        viewport
   - [x] Copying across a soft break inserts no newline
 - [x] Changed cells flush as runs: a cursor move only where the next cell is elsewhere, colors only when they change
 - [x] Terminal resize handling:

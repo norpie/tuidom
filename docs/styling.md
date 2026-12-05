@@ -384,6 +384,10 @@ The rows are only how a line is drawn. The text holds no break where a row ends,
 selection across one gives the line back whole, and a selection, a click or a cursor offset
 always means the same place in the content whatever width it was laid out at.
 
+`tuidom::spans::wrap(&spans, width)` gives the rows a wrapping node would show, each as the spans
+it holds, cut where it breaks. It is for text drawn through a viewport the app keeps itself, such
+as a transcript laid out one row per line, which then wraps exactly as a Text node would.
+
 A single-line Input ignores the property: it has one row by definition, and scrolls sideways
 instead. `text_wrap` does not inherit unless set to `Inherit`, like every property.
 

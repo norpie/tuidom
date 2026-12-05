@@ -9,6 +9,7 @@
 use std::ops::Range;
 
 use crate::style::Color;
+use crate::text::{lines, rows};
 
 /// A piece of a Text node's content and the style it is drawn in.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -133,6 +134,36 @@ pub(crate) fn join(spans: impl IntoIterator<Item = Span>) -> (String, Vec<TextRu
         }
     }
     (content, runs)
+}
+
+/// The rows a Text node holding `spans` shows at `width` cells with `text_wrap: Wrap`, each as the
+/// spans it holds, cut where the rows break. A `width` of 0 breaks only at line ends.
+///
+/// Rows break as the node's do, by the same rules: a line ends at a `\n`, which no row holds, and
+/// breaks after a run of whitespace, which stays at the end of the upper row even where it runs
+/// past `width`. For drawing text through a viewport the app keeps itself, one row per line, where
+/// a single wrapping node cannot be used. Empty spans are dropped; an empty line is a row with
+/// none.
+pub fn wrap(spans: &[Span], width: u16) -> Vec<Vec<Span>> {
+    let content: String = spans.iter().map(|span| span.text.as_str()).collect();
+    let mut bounds = Vec::with_capacity(spans.len());
+    let mut at = 0;
+    for span in spans {
+        bounds.push((at, at + span.text.len(), &span.style));
+        at += span.text.len();
+    }
+    rows(lines(&content), Some(width))
+        .map(|row| {
+            let (from, to) = (row.start, row.start + row.text.len());
+            bounds
+                .iter()
+                .filter(|&&(start, end, _)| start < end && start < to && end > from)
+                .map(|&(start, end, style)| {
+                    Span::new(&content[start.max(from)..end.min(to)], style.clone())
+                })
+                .collect()
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -293,6 +324,89 @@ mod tests {
                 range: 4..5,
                 style: SpanStyle::default().bold()
             }]
+        );
+    }
+
+    /// The rows a wrapping Text node `width` cells wide paints `spans` in, trimmed, beside the
+    /// rows `wrap` gives, joined and trimmed.
+    fn painted_and_wrapped(spans: Vec<Span>, width: u16) -> (Vec<String>, Vec<String>) {
+        let doc = Document::new().unwrap();
+        let text = doc.create_text("").unwrap();
+        let mut style = Style::new();
+        style.width(Length::Cells(width));
+        style.text_wrap(TextWrap::Wrap);
+        doc.set_style(text, &style).unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        doc.set_text_spans(text, spans.clone()).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, width, 10);
+        runtime.render().unwrap();
+        let wrapped: Vec<String> = wrap(&spans, width)
+            .iter()
+            .map(|row| {
+                let joined: String = row.iter().map(|span| span.text.as_str()).collect();
+                joined.trim_end().to_string()
+            })
+            .collect();
+        let painted = (0..wrapped.len() as i32 + 1)
+            .map(|y| {
+                let region = runtime.get_screen_region(0, y, width, 1);
+                let row: String = region
+                    .cells
+                    .iter()
+                    .filter(|cell| !cell.is_wide_continuation)
+                    .map(|cell| cell.text.as_str())
+                    .collect();
+                row.trim_end().to_string()
+            })
+            .collect::<Vec<_>>();
+        (painted, wrapped)
+    }
+
+    #[test]
+    fn wrapped_rows_are_the_rows_a_wrapping_text_node_paints() {
+        let cases: Vec<Vec<Span>> = vec![
+            vec![Span::plain("the quick brown fox jumps over")],
+            vec![Span::plain("abcdefghijklmnop qr")],
+            vec![Span::plain("日本語のテキスト")],
+            vec![Span::plain("one\n\ntwo three four")],
+            vec![
+                Span::plain("a styled "),
+                Span::new("word that runs", red()),
+                Span::plain(" on"),
+            ],
+        ];
+        for spans in cases {
+            let (mut painted, wrapped) = painted_and_wrapped(spans.clone(), 8);
+            assert_eq!(painted.pop().as_deref(), Some(""), "{spans:?}");
+            assert_eq!(painted, wrapped, "{spans:?}");
+        }
+    }
+
+    #[test]
+    fn a_span_broken_across_rows_keeps_its_style_on_both() {
+        let rows = wrap(
+            &[
+                Span::plain("ab "),
+                Span::new("cd ef", red()),
+                Span::plain(""),
+            ],
+            5,
+        );
+        assert_eq!(
+            rows,
+            [
+                vec![Span::plain("ab "), Span::new("cd ", red())],
+                vec![Span::new("ef", red())],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_newline_ends_a_row_and_an_empty_line_has_no_spans() {
+        let rows = wrap(&[Span::plain("a\n"), Span::new("\nb", red())], 0);
+        assert_eq!(
+            rows,
+            [vec![Span::plain("a")], vec![], vec![Span::new("b", red())]]
         );
     }
 }
