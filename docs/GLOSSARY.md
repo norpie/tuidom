@@ -358,6 +358,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Suggestions** — A list of items ranked against a query the app passes, floating under an input the app owns. The input keeps focus; while the list is open, its Up, Down, Enter and Escape are the list's. See [containers](components.md#containers).
 
+**Markdown Line** — One row of Markdown laid out at a width by `markdown_lines`: its spans, and the links on it with their number in the document. For drawing Markdown through a viewport the app keeps. See [data](components.md#data).
+
 **Toaster** — The wrapper that shows the toasts components send through `use_toaster`, towered from a corner or edge of the screen, the top-right unless placed. See [feedback](components.md#feedback).
 
 ## Routing

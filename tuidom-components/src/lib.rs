@@ -88,7 +88,7 @@ pub use label::{Label, LabelProps, LabelTone};
 pub use list::{List, ListProps};
 pub use log_view::{LogView, LogViewProps};
 #[cfg(feature = "markdown")]
-pub use markdown_view::{MarkdownView, MarkdownViewProps};
+pub use markdown_view::{LineLink, MarkdownLine, MarkdownView, MarkdownViewProps, markdown_lines};
 pub use menu::{Menu, MenuItem, MenuProps};
 pub use menu_bar::{MenuBar, MenuBarMenu, MenuBarProps};
 pub use modal::{Modal, ModalProps};

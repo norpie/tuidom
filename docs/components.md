@@ -783,6 +783,15 @@ links are not focusable nodes, since a link is a span inside a paragraph's one T
 view keeps track of which one the keyboard is on and forgets it when focus leaves.
 The whole document is laid out, which suits a page of notes or a README rather than a book.
 
+`markdown_lines(source, width)` gives the same document as the rows it takes at a width, each a
+`MarkdownLine` of spans, for an app drawing Markdown through a viewport of its own, such as a
+transcript whose messages are Markdown. Paragraphs wrap as a wrapping Text node would, through
+the engine's [`spans::wrap`](styling.md#wrapping-text), and quotes and lists become a prefix on
+each row of what they hold. Each line also carries its links: their bytes in the line's text,
+their destination, and their number in the document, which a link wrapped onto a second row keeps,
+so a click found with `link_at` and keyboard movement between links both work from the lines alone.
+The rows are worked out again for a new width, since wrapping depends on it.
+
 `LogView` shows `count` lines, each `line(i)`, one row apiece, with nothing selected. It keeps
 the newest line in view through the engine's
 [`scroll_follow_end`](scrolling.md#following-the-end), so it follows while scrolled to the bottom

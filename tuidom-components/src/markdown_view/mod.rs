@@ -1,3 +1,4 @@
+mod lines;
 mod parse;
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::divider::{Divider, DividerProps};
 use crate::scrollable::{Scrollable, ScrollableProps};
 use crate::theme::{FocusMark, use_shape};
+pub use lines::{LineLink, MarkdownLine, markdown_lines};
 use parse::{Block, Inline, Item, Parsed, parse};
 
 /// `source` as Markdown, laid out for the terminal and scrolled when it is taller than the view.
