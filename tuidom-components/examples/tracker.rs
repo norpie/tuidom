@@ -1,17 +1,17 @@
-//! A small task tracker built from `tuidom-components`, under the default theme. The tasks are
-//! generated at start and kept in memory.
+//! A small task tracker built from `tuidom-components`, laid out in the native style of
+//! `docs/look-and-feel.md`: the projects in a sidebar, the tasks on the base, a footer of hints.
+//! The tasks are generated at start and kept in memory.
 //!
-//! Tab / Shift-Tab   — move focus (hovering focuses too)
-//! Up / Down, PageUp / PageDown, Home / End — move through the projects or the tasks
-//! Left / Right      — collapse or expand a project group; switch tabs while the tab strip is focused
-//! Enter             — open the highlighted task in Details
-//! Right press, Shift-F10 — open, finish or delete a task from its row; deleting asks first
-//! Space, Shift+arrows — mark tasks, which the row menu can mark done together
-//! Ctrl-A / Escape   — mark every task in view, or clear the marks
-//! s / Shift-S, click a header — sort the tasks by the next column or that one, or flip the order
-//! Drag a header line — resize the column before it
-//! Mouse drag        — move the divider between the projects and the tasks
-//! Ctrl-P            — the command palette: tasks, projects to show, keys, quit
+//! tab / shift+tab   — move focus (hovering focuses too)
+//! up / down, pgup / pgdn, home / end — move through the projects or the tasks
+//! left / right      — collapse or expand a project group; switch tabs while the tab strip is focused
+//! enter             — open the highlighted task in Details
+//! right press, shift+f10 — open, finish or delete a task from its row; deleting asks first
+//! space, shift+arrows — mark tasks, which the row menu can mark done together
+//! ctrl+a / esc      — mark every task in view, or clear the marks
+//! s / shift+s, click a header — sort the tasks by the next column or that one, or flip the order
+//! drag a header line — resize the column before it
+//! ctrl+p            — the command palette: tasks, projects to show, keys, quit
 //! n                 — new task (outside a text field)
 //! ?                 — the key list (outside a text field)
 //! q                 — quit (outside a text field)
@@ -21,16 +21,16 @@ use std::collections::HashSet;
 use std::iter;
 use tuidom::Document;
 use tuidom::event::{KeyCode, KeyModifiers};
-use tuidom::style::{AlignItems, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Style};
+use tuidom::style;
+use tuidom::style::{Length, Style};
 use tuidom_components::{
     Button, ButtonProps, ButtonVariant, Checkbox, CheckboxProps, Column, CommandPalette,
-    CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu, ContextMenuProps, KeyHint,
-    KeyHintProps, Label, LabelProps, LabelTone, MenuBar, MenuBarMenu, MenuBarProps, MenuItem,
-    Modal, ModalProps, Panel, PanelProps, ProgressBar, ProgressBarProps, RadioGroup,
-    RadioGroupProps, Select, SelectProps, Side, Sort, Split, SplitProps, StatusBar, StatusBarProps,
-    Table, TableProps, Tabs, TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster,
-    ToasterHandle, ToasterProps, Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps,
-    install_theme, use_toaster,
+    CommandPaletteProps, ConfirmDialog, ConfirmDialogProps, ContextMenu, ContextMenuProps, Fact,
+    FactLine, FactLineProps, KeyHelp, KeyHelpProps, KeyHint, KeyHintProps, Label, LabelProps,
+    LabelTone, MenuItem, Modal, ModalProps, ProgressBar, ProgressBarProps, RadioGroup,
+    RadioGroupProps, Select, SelectProps, Side, Sort, StatusBar, StatusBarProps, Table, TableProps,
+    Tabs, TabsProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterHandle, ToasterProps,
+    Tone, Tooltip, TooltipProps, Tree, TreeNode, TreeProps, install_theme, use_toaster,
 };
 use tuidom_ui::{
     App, Callback, Derived, Signal, View, component, derived, effect, fragment, state,
@@ -268,7 +268,6 @@ struct Tracker {
     confirming: Signal<bool>,
     help: Signal<bool>,
     palette: Signal<bool>,
-    ratio: Signal<f64>,
     toaster: Option<ToasterHandle>,
 }
 
@@ -330,7 +329,6 @@ impl Tracker {
             confirming: state(false),
             help: state(false),
             palette: state(false),
-            ratio: state(0.22),
             toaster,
         }
     }
@@ -352,6 +350,26 @@ impl Tracker {
             3 => PRIORITIES[task.priority].to_string(),
             _ => PEOPLE[task.assignee].to_string(),
         }
+    }
+
+    /// Done rows step back to muted; blocked ones, which say so in their title, take the warning.
+    fn tone(&self, row: usize) -> LabelTone {
+        match self.task_at(row) {
+            Some(task) if task.status == DONE => LabelTone::Muted,
+            Some(task) if task.blocked => LabelTone::Warning,
+            _ => LabelTone::Default,
+        }
+    }
+
+    fn project_name(&self, id: u32) -> String {
+        self.tasks
+            .with(|tasks| {
+                tasks
+                    .iter()
+                    .find(|t| t.id == id)
+                    .map(|t| name_of(&t.project))
+            })
+            .unwrap_or_default()
     }
 
     fn notify(&self, title: String, tone: Tone) {
@@ -474,91 +492,66 @@ impl Tracker {
         self.notify(format!("Created T-{id}"), Tone::Success);
     }
 }
-
 fn screen() -> Style {
-    let mut style = Style::new();
-    style.width(Length::Percent(100.0));
-    style.height(Length::Percent(100.0));
-    style.flex_direction(FlexDirection::Column);
-    style
+    style! { width: 100%, height: 100%, flex_direction: row }
 }
 
-fn menu_bar() -> Style {
-    let mut style = Style::new();
-    style.flex_shrink(0.0);
-    style
+/// The projects beside the tasks, on a surface of their own. Fixed in width: the names are short,
+/// and a `Split` would add a divider line only to resize them.
+fn sidebar() -> Style {
+    style! {
+        width: 28,
+        flex_shrink: 0,
+        flex_direction: column,
+        background: --card,
+        padding: 1 2,
+        gap: 1 0,
+    }
 }
 
-fn body() -> Style {
-    let mut style = Style::new();
-    style.flex_grow(1.0);
-    style.flex_basis(Length::Cells(0));
-    style.overflow(Overflow::Clip);
-    style
-}
-
-fn pane() -> Style {
-    let mut style = grow();
-    style.flex_direction(FlexDirection::Column);
-    style.padding(EdgeInsets::new(1, 1, 0, 1));
-    style.gap(FlexGap::new(1, 0));
-    style
-}
-
-fn column() -> Style {
-    let mut style = Style::new();
-    style.flex_direction(FlexDirection::Column);
-    style
-}
-
-fn row() -> Style {
-    let mut style = Style::new();
-    style.gap(FlexGap::new(0, 2));
-    style.align_items(AlignItems::FlexStart);
-    style
-}
-
-fn sized(width: u16) -> Style {
-    let mut style = Style::new();
-    style.width(Length::Cells(width));
-    style
-}
-
-/// The look of a field's own label, for the radio group, which draws none.
-fn bold() -> Style {
-    let mut style = Style::new();
-    style.bold(true);
-    style
+fn main_column() -> Style {
+    style! {
+        flex_grow: 1,
+        min_width: 0,
+        min_height: 0,
+        flex_direction: column,
+        padding: 1 2 0 2,
+        gap: 1 0,
+    }
 }
 
 /// Grows into the space its column has left, and no further. A column item otherwise floors at
 /// its content, and the task table would be as tall as every task it holds.
 fn grow() -> Style {
-    let mut style = Style::new();
-    style.flex_grow(1.0);
-    style.min_height(Length::Cells(0));
-    style
+    style! { flex_grow: 1, min_height: 0 }
 }
 
-fn grow_column() -> Style {
-    let mut style = grow();
-    style.flex_direction(FlexDirection::Column);
-    style
+fn pane() -> Style {
+    style! { ..grow(), flex_direction: column, gap: 1 0 }
 }
 
-fn file_items() -> Vec<MenuItem> {
-    vec![
-        MenuItem::new("New task").hint("n"),
-        MenuItem::new("Quit").hint("q").separated(),
-    ]
+fn column() -> Style {
+    style! { flex_direction: column }
 }
 
-fn task_items(editing: bool) -> Vec<MenuItem> {
-    let item = |label: &str| {
-        let item = MenuItem::new(label);
-        if editing { item } else { item.disabled() }
-    };
-    vec![item("Save"), item("Delete")]
+fn row() -> Style {
+    style! { gap: 0 2, align_items: flex_start }
+}
+
+fn sized(width: u16) -> Style {
+    style! { width: (Length::Cells(width)) }
+}
+
+fn bold() -> Style {
+    style! { bold: true }
+}
+
+fn muted() -> Style {
+    style! { color: --muted-foreground }
+}
+
+fn empty_state() -> Style {
+    style! { ..grow(), flex_direction: column, justify_content: center, align_items: center }
 }
 
 /// The actions on a task row, none when no task was pressed, with one for the marked tasks
@@ -592,27 +585,68 @@ fn scopes() -> Vec<Option<String>> {
         .collect()
 }
 
-/// The palette's commands: the task actions, a "Show" for each scope, then keys and quit.
+/// The palette's commands in three groups: the task actions, a "Show" for each scope, then keys
+/// and quit.
 fn palette_commands(editing: bool) -> Vec<MenuItem> {
-    let mut commands = vec![MenuItem::new("New task").hint("n")];
-    commands.extend(task_items(editing).into_iter().map(|item| {
-        let label = format!("{} task", item.label);
-        MenuItem { label, ..item }
-    }));
+    let open_task = |label: &str| {
+        let item = MenuItem::new(label);
+        if editing { item } else { item.disabled() }
+    };
+    let mut commands = vec![
+        MenuItem::new("New task").hint("n").heading("Tasks"),
+        open_task("Save task"),
+        open_task("Delete task"),
+    ];
     for (i, scope) in scopes().iter().enumerate() {
         let item = MenuItem::new(format!(
             "Show {}",
             name_of(&scope.clone().unwrap_or_default())
         ));
-        commands.push(if i == 0 { item.separated() } else { item });
+        commands.push(if i == 0 { item.heading("Show") } else { item });
     }
-    commands.push(MenuItem::new("Keys").hint("?").separated());
+    commands.push(MenuItem::new("Keys").hint("?").heading("App"));
     commands.push(MenuItem::new("Quit").hint("q"));
     commands
 }
 
-fn help_items() -> Vec<MenuItem> {
-    vec![MenuItem::new("Keys").hint("?")]
+fn key_groups() -> Vec<(String, Vec<(String, String)>)> {
+    let group = |title: &str, keys: &[(&str, &str)]| {
+        (
+            title.to_string(),
+            keys.iter()
+                .map(|(key, action)| (key.to_string(), action.to_string()))
+                .collect(),
+        )
+    };
+    vec![
+        group(
+            "Move",
+            &[
+                ("tab / shift+tab", "move focus"),
+                ("up / down", "move through projects or tasks"),
+                ("pgup / pgdn", "move a page"),
+                ("home / end", "go to the first or last"),
+                ("left / right", "collapse or expand a group, or switch tabs"),
+            ],
+        ),
+        group(
+            "Tasks",
+            &[
+                ("enter", "open the highlighted task"),
+                ("right press", "task actions, or shift+f10"),
+                ("space", "mark a task, or shift+arrows"),
+                ("ctrl+a / esc", "mark every task, or clear the marks"),
+                ("s / shift+s", "sort by the next column, or flip it"),
+                ("click a header", "sort by that column"),
+                ("drag a header line", "resize the column before it"),
+                ("n", "new task"),
+            ],
+        ),
+        group(
+            "App",
+            &[("ctrl+p", "commands"), ("?", "keys"), ("q", "quit")],
+        ),
+    ]
 }
 
 fn form(form: Form) -> View {
@@ -652,20 +686,21 @@ fn form(form: Form) -> View {
     }
 }
 
+fn summary(app: Tracker) -> Vec<Fact> {
+    let (done, total) = app.progress.get();
+    vec![
+        Fact::new(name_of(&app.scope.get().unwrap_or_default())).tone(LabelTone::Default),
+        Fact::new(format!("{total} tasks")),
+        Fact::new(format!("{done} done")),
+    ]
+}
+
 fn tasks_pane(app: Tracker) -> View {
     let actions = state(Vec::new());
     view! {
         box {
             style: pane(),
-            Label {
-                text: format!(
-                    "{} · {} tasks, {} done",
-                    name_of(&app.scope.get().unwrap_or_default()),
-                    app.progress.get().1,
-                    app.progress.get().0,
-                ),
-                tone: LabelTone::Muted,
-            },
+            FactLine { facts: summary(app) },
             // A right press selects its row before the menu opens, so the actions use `app.row`.
             ContextMenu {
                 items: actions.get(),
@@ -687,7 +722,7 @@ fn tasks_pane(app: Tracker) -> View {
                         }
                     }
                 },
-                style: grow_column(),
+                style: style! { ..grow(), flex_direction: column },
                 Table {
                     columns: task_columns(),
                     count: app.visible.get().len(),
@@ -697,6 +732,7 @@ fn tasks_pane(app: Tracker) -> View {
                     sort: Some(app.sort),
                     widths: Some(app.widths),
                     on_activate: move |row: usize| app.open(row),
+                    row_tone: move |row: usize| app.tone(row),
                     style: grow(),
                 },
             },
@@ -709,12 +745,21 @@ fn details_pane(app: Tracker) -> View {
         box {
             style: pane(),
             match app.editing.get() {
-                None => Label {
-                    text: "Press Enter on a task in Tasks to edit it here.".to_string(),
-                    tone: LabelTone::Muted,
+                None => box {
+                    style: empty_state(),
+                    Label { text: "No task open".to_string(), tone: LabelTone::Muted },
+                    KeyHint {
+                        key: "enter".to_string(),
+                        label: "on a task opens it here".to_string(),
+                    },
                 },
-                Some(id) => Panel {
-                    title: format!("T-{id}"),
+                Some(id) => box {
+                    style: style! { flex_direction: column, gap: 1 0 },
+                    box {
+                        style: row(),
+                        Label { text: format!("T-{id}"), style: bold() },
+                        Label { text: app.project_name(id), tone: LabelTone::Muted },
+                    },
                     { form(app.details) },
                     box {
                         style: row(),
@@ -746,16 +791,24 @@ fn new_task_modal(app: Tracker) -> View {
             title: "New task".to_string(),
             { form(app.draft) },
             box {
-                style: row(),
-                Button {
-                    label: "Create".to_string(),
-                    disabled: app.draft.title.get().trim().is_empty(),
-                    on_press: move |_| app.create(),
+                style: style! { justify_content: space_between, align_items: center, margin: 1 0 0 0 },
+                box {
+                    style: style! { gap: 0 2 },
+                    KeyHint { key: "tab".to_string(), label: "next".to_string() },
+                    KeyHint { key: "esc".to_string(), label: "cancel".to_string() },
                 },
-                Button {
-                    label: "Cancel".to_string(),
-                    variant: ButtonVariant::Secondary,
-                    on_press: move |_| app.creating.set(false),
+                box {
+                    style: row(),
+                    Button {
+                        label: "Cancel".to_string(),
+                        variant: ButtonVariant::Secondary,
+                        on_press: move |_| app.creating.set(false),
+                    },
+                    Button {
+                        label: "Create".to_string(),
+                        disabled: app.draft.title.get().trim().is_empty(),
+                        on_press: move |_| app.create(),
+                    },
                 },
             },
         }
@@ -784,30 +837,6 @@ fn delete_dialog(app: Tracker) -> View {
     }
 }
 
-fn help_modal(app: Tracker) -> View {
-    let lines = [
-        "Tab / Shift-Tab   move focus",
-        "Up / Down         move through projects or tasks",
-        "Left / Right      collapse or expand a group, or switch tabs",
-        "Enter             open the highlighted task",
-        "Right press       task actions, or Shift-F10",
-        "s / Shift-S       sort the tasks by the next column, or flip it",
-        "n                 new task",
-        "Ctrl-P            the command palette",
-        "q                 quit",
-    ];
-    view! {
-        Modal {
-            open: app.help,
-            title: "Keys".to_string(),
-            each _, line in lines {
-                Label { text: line.to_string() }
-            },
-            Button { label: "Close".to_string(), on_press: move |_| app.help.set(false) },
-        }
-    }
-}
-
 fn command_palette(app: Tracker, doc: Document) -> View {
     let scopes = scopes();
     let first_scope = 3;
@@ -830,13 +859,13 @@ fn command_palette(app: Tracker, doc: Document) -> View {
         CommandPalette {
             open: app.palette,
             commands: palette_commands(app.editing.get().is_some()),
-            placeholder: "Type a command".to_string(),
+            placeholder: "Search commands".to_string(),
             on_select: Callback::new(run),
         }
     }
 }
 
-/// The key hints, and the share of tasks in scope that are done.
+/// The share of tasks in scope that are done at the left, the screen's keys at the right.
 #[component(reactive)]
 fn StatusLine(progress: (usize, usize)) -> View {
     let done = derived!(progress.0);
@@ -849,16 +878,15 @@ fn StatusLine(progress: (usize, usize)) -> View {
     view! {
         StatusBar {
             left: fragment([
-                view! { KeyHint { key: "tab".to_string(), label: "focus".to_string() } },
-                view! { KeyHint { key: "enter".to_string(), label: "open".to_string() } },
-                view! { KeyHint { key: "n".to_string(), label: "new".to_string() } },
-                view! { KeyHint { key: "?".to_string(), label: "keys".to_string() } },
-                view! { KeyHint { key: "q".to_string(), label: "quit".to_string() } },
+                view! { ProgressBar { value: share, tone: Tone::Success, style: sized(20) } },
+                view! { text("{done}/{total} done") { style: muted() } },
             ]),
             right: fragment([
-                view! { ProgressBar { value: share, tone: Tone::Success, style: sized(20) } },
-                view! { text("{done}/{total} done") },
+                view! { KeyHint { key: "n".to_string(), label: "new".to_string() } },
+                view! { KeyHint { key: "?".to_string(), label: "keys".to_string() } },
+                view! { KeyHint { key: "ctrl+p".to_string(), label: "commands".to_string() } },
             ]),
+            style: style! { padding: 0 },
         }
     }
 }
@@ -899,66 +927,37 @@ fn Screen() -> View {
         }
     })
     .expect("registering the key handler");
-    let quit = doc.clone();
 
     view! {
         box {
             style: screen(),
             box {
-                style: menu_bar(),
-                MenuBar {
-                    menus: vec![
-                        MenuBarMenu::new("File", file_items()),
-                        MenuBarMenu::new("Task", task_items(app.editing.get().is_some())),
-                        MenuBarMenu::new("Help", help_items()),
-                    ],
-                    on_select: move |pick: (usize, usize)| match pick {
-                        (0, 0) => app.start_new(),
-                        (0, _) => quit.quit(),
-                        (1, 0) => app.save(),
-                        (1, _) => {
-                            if let Some(id) = app.editing.get() {
-                                app.ask_delete(id);
-                            }
-                        }
-                        _ => app.help.set(true),
-                    },
+                style: sidebar(),
+                Label { text: "Projects".to_string(), style: bold() },
+                Tree {
+                    nodes: project_tree(),
+                    expanded: app.expanded,
+                    selected: app.scope,
+                    on_activate: move |_: String| app.tab.set(0),
+                    style: grow(),
                 },
             },
             box {
-                style: body(),
-                Split {
-                    ratio: app.ratio,
-                    first: view! {
-                        Panel {
-                            title: "Projects".to_string(),
-                            style: grow(),
-                            Tree {
-                                nodes: project_tree(),
-                                expanded: app.expanded,
-                                selected: app.scope,
-                                on_activate: move |_: String| app.tab.set(0),
-                                style: grow(),
-                            },
-                        }
-                    },
-                    second: view! {
-                        Tabs {
-                            tabs: options(&["Tasks", "Details"]),
-                            selected: app.tab,
-                            style: grow(),
-                            match app.tab.get() {
-                                0 => { tasks_pane(app) },
-                                _ => { details_pane(app) },
-                            }
-                        }
-                    },
+                style: main_column(),
+                Tabs {
+                    tabs: options(&["Tasks", "Details"]),
+                    selected: app.tab,
+                    style: style! { ..grow(), gap: 1 0 },
+                    match app.tab.get() {
+                        0 => { tasks_pane(app) },
+                        _ => { details_pane(app) },
+                    }
                 },
+                StatusLine { progress: app.progress },
             },
-            StatusLine { progress: app.progress },
             { new_task_modal(app) },
             { delete_dialog(app) },
-            { help_modal(app) },
+            KeyHelp { open: app.help, groups: key_groups() },
             { command_palette(app, doc.clone()) },
         }
     }
@@ -980,23 +979,29 @@ async fn main() -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use tuidom::headless::ScreenColor;
     use tuidom::style::Color;
     use tuidom_ui::testing::Harness;
 
     use super::*;
 
+    /// How the default theme draws `color` when it is set as a background.
+    fn swatch(color: &'static str) -> Option<ScreenColor> {
+        let mut swatch = Harness::new(1, 1, move || {
+            install_theme(Theme::default());
+            let mut fill = Style::new();
+            fill.background(Color::var(color));
+            view! { box { style: fill.clone(), text(" ") } }
+        });
+        swatch.cell(0, 0).and_then(|c| c.bg)
+    }
+
     /// The row's text and how many cells the progress fill covers, told apart by its
     /// `--success` background.
     fn status(h: &mut Harness) -> (String, usize) {
-        let mut swatch = Harness::new(1, 1, || {
-            install_theme(Theme::default());
-            let mut fill = Style::new();
-            fill.background(Color::var("--success"));
-            view! { box { style: fill.clone(), text(" ") } }
-        });
-        let success = swatch.cell(0, 0).map(|c| c.bg);
+        let success = swatch("--success");
         let filled = (0..100)
-            .filter(|&x| h.cell(x, 0).map(|c| c.bg) == success)
+            .filter(|&x| h.cell(x, 0).and_then(|c| c.bg) == success)
             .count();
         (h.row(0), filled)
     }
@@ -1008,15 +1013,36 @@ mod tests {
             install_theme(Theme::default());
             view! { StatusLine { progress: progress } }
         });
-        let hints = "  tab focus  enter open  n new  ? keys  q quit";
-        let gap = " ".repeat(44);
-        assert_eq!(status(&mut h), (format!("{hints}{gap}1/4 done"), 5));
+        let bar = " ".repeat(22);
+        let gap = " ".repeat(40);
+        let hints = "n new  ? keys  ctrl+p commands";
+        assert_eq!(status(&mut h), (format!("{bar}1/4 done{gap}{hints}"), 5));
 
         progress.set((3, 4));
-        assert_eq!(status(&mut h), (format!("{hints}{gap}3/4 done"), 15));
+        assert_eq!(status(&mut h), (format!("{bar}3/4 done{gap}{hints}"), 15));
 
         progress.set((0, 0));
-        assert_eq!(status(&mut h), (format!("{hints}{gap}0/0 done"), 0));
+        assert_eq!(status(&mut h), (format!("{bar}0/0 done{gap}{hints}"), 0));
+    }
+
+    #[test]
+    fn done_tasks_are_muted_and_blocked_ones_warn() {
+        let mut h = Harness::new(200, 40, || {
+            install_theme(Theme::default());
+            view! { Toaster { Screen {} } }
+        });
+        let color_of = |h: &mut Harness, text: &str| {
+            let (x, y) = h.find_text(text).expect(text);
+            h.cell(x, y).and_then(|c| c.fg)
+        };
+        // The selected row stays bright whatever its tone, so select one apart from these.
+        h.click_text("T-3 ");
+        let muted = swatch("--muted-foreground");
+        let warning = swatch("--warning");
+        assert_eq!(color_of(&mut h, "Review the release notes"), muted);
+        assert_eq!(color_of(&mut h, "Fix the layout cache (blocked)"), warning);
+        let plain = color_of(&mut h, "Remove border charsets");
+        assert!(plain != muted && plain != warning, "{plain:?}");
     }
 
     #[test]
