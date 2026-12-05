@@ -35,9 +35,11 @@ At the end:
    starting in the next column and the text two columns into the fill; ours is `▎` drawn on the fill. The
    user's message in the transcript has the same bar and full rows top and bottom (no half row). Make the
    prompt (a `TextArea` under `FocusMark::Bar`, as the prompt uses it) match: a half-block bottom edge
-   through the engine's half-block edge if it composes with the left border, the bar ending in `╹`. Decide,
-   with a test, whether `accent_bar()` moves to `┃` on a base column for everything (rows included) or only
-   for boxes, and record why. If half-block edges and the left-border bar don't compose in the engine,
+   through the engine's half-block edge if it composes with the left border, the bar ending in `╹`. **User
+   decision (22:10, plan decision 11): the bar moves to `┃` everywhere** (focused fields and buttons, selected
+   rows, tabs, `accent_bar()` boxes), in its own column on what is behind the box rather than on its fill,
+   ending in `╹` where a half-block bottom edge sits. For a selected row in a popup the bar column's background
+   is whatever the row sits on. If half-block edges and the left-border bar don't compose in the engine,
    message the lead before changing the engine.
 
 ## What a good answer looks like

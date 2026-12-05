@@ -34,6 +34,10 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
 9. **Tracker's menu bar (user, 12-05).** Dropped; the grouped command palette replaces it.
 10. **Showcase prompt section (user, 12-05).** A new section with a short transcript, a user message with the
     bar, and the prompt box with a status line.
+11. **The bar is `┃` everywhere (user, 12-05).** Focused fields and buttons, selected rows, tabs and
+    `accent_bar()` boxes, placed as opencode's: a centered `┃` in its own column on whatever is behind the box,
+    not on its fill, ending in `╹` where a half-block bottom edge sits. The prompt's fill is opencode's: a
+    full blank row on top, text, blank row, status row, and a bottom half row (`▀`).
 
 ## Stages
 
@@ -75,7 +79,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
    - [ ] facts in parts
    - [ ] segmented control keeps its width when shrunk
    - [ ] guide corrections
-   - [ ] prompt edge as opencode's: half-block bottom row, bar `┃` on a base column ending in `╹` (user)
+   - [ ] the bar as decision 11, and the prompt's half-block bottom row
 5. **Examples remade** (done). `tuidom-components/examples/showcase.rs` and `tracker.rs` rebuilt in the style: their
    layout and patterns as well as their colors, following the guide. The engine demo gets the palette where it
    shows components.
