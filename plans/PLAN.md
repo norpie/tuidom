@@ -10,6 +10,6 @@ build; a milestone with stages has its own file here (`<id>.md`), and `../STATUS
   on making things look good with it.
 - **Exit**: `Theme::dark()` is the native style, the components draw with it, `docs/` has the guide, and the
   showcase and tracker examples are remade in it, layout and patterns included.
-- **State**: draft.
+- **State**: active.
 - **Needs**: none.
 - **Optional**: none.

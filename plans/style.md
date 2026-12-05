@@ -30,7 +30,7 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
 
 ## Stages
 
-1. **Palette and shape.** Native dark palette: background levels (base, surface, elevated), text levels
+1. **Palette and shape** (in progress). Native dark palette: background levels (base, surface, elevated), text levels
    (primary, secondary, faint), one accent, status colors; a light counterpart; `Shape` defaults to flat fills.
    Checked by the components' tests, updated where they assert the old colors.
    - [ ] palette values and any new variables (a third text level, an elevated surface)
@@ -62,3 +62,4 @@ PLAN.md's `style`: a default look for `tuidom-components` after opencode and dat
 
 - 2026-12-05 20:49 Dataverse read by a chore: `briefs/style-dataverse.md` (6093717). Milestone drafted.
 - 2026-12-05 20:51 Stage 5 added: showcase and tracker remade in the style, layout and patterns included (user).
+- 2026-12-05 20:54 Stage 1 to a worker: `briefs/style-1-palette.md`.
