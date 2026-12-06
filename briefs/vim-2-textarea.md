@@ -4,7 +4,7 @@ Role: worker. Branch: `worktree-vim-2-textarea` from `main`. Files it may touch:
 (sources, tests, examples), `docs/components.md`, `docs/FEATURES.md`, and, only after rebasing onto `main`
 with stage 1 landed, `docs/GLOSSARY.md` and `docs/code.md`. This brief.
 
-Plan: `plans/vim.md`, stage 2; read its Decisions, which are the spec. Stage 1 (`briefs/vim-1-engine.md`)
+Plan: `plans/vim.md`, stage 2; read its Decisions, which are the spec. Stage 1 (`briefs/done/vim-1-engine.md`)
 adds `doc.copy_to_clipboard` and an end-of-drag event for Inputs in the engine, at the same time. Build vim
 mode first with yanks going to an internal register; the lead tells you when stage 1 lands, and then you
 rebase onto `main` and wire yanks/deletes to the clipboard and add `copy_on_select`. Don't touch `tuidom/`;

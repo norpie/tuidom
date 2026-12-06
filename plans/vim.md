@@ -37,10 +37,10 @@ ends, and the clipboard both need.
 
 ## Stages
 
-1. **Engine: clipboard and copy-on-select** (`briefs/vim-1-engine.md`). Exit: both exist with tests
+1. **Engine: clipboard and copy-on-select** (done) (`briefs/done/vim-1-engine.md`). Exit: both exist with tests
    through headless flush output and simulated drags, and the docs and glossary describe them.
-   - [ ] `doc.copy_to_clipboard`, OSC 52 on the next flush
-   - [ ] a document copy-on-select setting, and an `App` option for it
+   - [x] `doc.copy_to_clipboard`, OSC 52 on the next flush
+   - [x] a document copy-on-select setting, and an `App` option for it
 2. **Components: vim mode** (`briefs/vim-2-textarea.md`). Exit: the decisions above
    hold in `Harness` tests, `docs/components.md` describes it, and the showcase has a vim text area.
    - [ ] vim mode with undo
@@ -55,3 +55,7 @@ ends, and the clipboard both need.
   `tuidom-components/` until it rebases onto stage 1.
 - 2026-12-06 19:30 The user corrected copy-on-select: it is for the document selection, not the text area
   (decision 6). Both workers told; the Input drag-end event and `TextArea`'s `copy_on_select` are dropped.
+- 2026-12-06 19:45 Stage 1 landed (e565aab..36063cb): `Document::copy_to_clipboard`, `set_copy_on_select` /
+  `copy_on_select`, `App::copy_on_select`. Reuses the base64 encoder in `image.rs`. Copy happens after the
+  `on_selection_end` listeners. 1841 tests pass. `Harness` has no copy-on-select option; tests set it on the
+  document.

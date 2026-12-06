@@ -5,15 +5,14 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker `vim-1-engine`: OSC 52 clipboard and document copy-on-select, `briefs/vim-1-engine.md` (19:20)
 - worker `vim-2-textarea`: vim mode for `TextArea`, `briefs/vim-2-textarea.md` (19:20)
 
 ## Next
 
-- `vim-2-textarea` rebases onto stage 1 when it lands, then sends yanks to the clipboard.
+- `vim-2-textarea` rebases onto main (stage 1 landed), then sends yanks to the clipboard.
 - `style` closes after the user's look at the showcase and tracker.
 
 ## Milestones
 
 - `style` (active): all stages done; waits on the user's look at the examples, `plans/style.md`.
-- `vim` (active): stages 1 and 2 running, `plans/vim.md`.
+- `vim` (active): stage 1 done, stage 2 running, `plans/vim.md`.
