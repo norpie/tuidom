@@ -13,3 +13,12 @@ build; a milestone with stages has its own file here (`<id>.md`), and `../STATUS
 - **State**: active.
 - **Needs**: none.
 - **Optional**: none.
+
+## `vim`: vim mode and copy-on-select for the text area
+
+- **For**: an opt-in vim mode for `TextArea`, copying a mouse selection on release, and an OSC 52 clipboard
+  in the engine for both.
+- **Exit**: the decisions in `plans/vim.md` hold in tests, with docs and a showcase entry.
+- **State**: active.
+- **Needs**: none.
+- **Optional**: none.

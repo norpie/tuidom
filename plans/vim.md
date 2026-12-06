@@ -1,0 +1,52 @@
+# Plan: `vim`, vim mode and copy-on-select for the text area (2026-12-06)
+
+PLAN.md's `vim`: an opt-in vim mode for `TextArea`, an option to copy a mouse selection on release, and the
+clipboard both need.
+
+## Where it starts
+
+- `TextArea` (`tuidom-components/src/text_area/mod.rs`) is a thin wrapper over `text_field`
+  (`text_input/mod.rs`); all editing is the engine Input's default actions (`tuidom/src/document/input.rs`).
+- The engine has no clipboard and says so on purpose (`docs/focus-and-selection.md`, "no built-in clipboard
+  keybinds"), and no undo.
+- `on_selection_end` fires for document text only; a drag inside an Input fires nothing at its end.
+- What vim needs that exists: `set_input_value`, `set_input_cursor`, `set_input_selection`, the
+  `cursor_shape` style, and `prevent_default` on key presses to take a key from the Input.
+
+## Decisions
+
+1. **Clipboard (user, 12-06).** The engine writes the clipboard itself with OSC 52, sent with the next flush
+   like the bell: `doc.copy_to_clipboard(text)`. The text area uses it. No `on_copy` callback for now.
+2. **Vim scope (user, 12-06).** Core editing: normal, insert, visual and visual-line modes; `h j k l w b e 0
+   ^ $ gg G`; counts; `i a I A o O`; `x d c y` with motions, `dd cc yy D C`; `p P`; `r`; undo and redo
+   (`u`, Ctrl-r) on a history the component keeps. No text objects, `f/t`, or `.`.
+3. **Registers (user, 12-06).** Yank, delete, change and `x` write the system clipboard, as with
+   `clipboard=unnamedplus`. `p` pastes from an internal copy, since a terminal clipboard can't be read back
+   reliably.
+4. **Mode display (user, 12-06).** Block cursor in normal and visual, bar in insert; the mode is a two-way
+   signal prop the app can draw (in the footer, say) and write.
+5. **Defaults until the user says otherwise.** `vim` is off by default. With it on, the area mounts in normal
+   mode. `j`/`k` move by logical line (vim's default; `gj`/`gk` left out). Esc in insert mode goes to normal
+   and does not reach a `Modal`; Esc in normal mode passes on as today. Enter in normal mode submits when
+   `submit_on_enter` is set, and otherwise moves to the next line's first non-blank. Copy-on-select is a
+   `copy_on_select` prop on `TextArea` only.
+
+## Stages
+
+1. **Engine: clipboard and Input selection end** (`briefs/vim-1-engine.md`). Exit: both exist with tests
+   through headless flush output and simulated drags, and the docs and glossary describe them.
+   - [ ] `doc.copy_to_clipboard`, OSC 52 on the next flush
+   - [ ] an event at the end of a drag inside an Input with a selection
+2. **Components: vim mode and copy-on-select** (`briefs/vim-2-textarea.md`). Exit: the decisions above
+   hold in `Harness` tests, `docs/components.md` describes both, and the showcase has a vim text area.
+   - [ ] vim mode with undo
+   - [ ] yanks and deletes to the clipboard (after stage 1 lands)
+   - [ ] `copy_on_select` (after stage 1 lands)
+
+## Left open
+
+## Log
+
+- 2026-12-06 19:20 Milestone opened from the user's request; decisions 1-4 from the user. Stage 1 and the
+  vim part of stage 2 start in parallel: stage 1 touches only `tuidom/` and the engine guides, stage 2 only
+  `tuidom-components/` until it rebases onto stage 1.
