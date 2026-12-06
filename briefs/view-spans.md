@@ -44,4 +44,37 @@ message. The existing snake spinner and spinner tests pass unchanged. Lint and w
 
 ## Steps
 
+Written 19:02. Branch `worktree-agent-a45417ef2197286f1`. Each step is one commit and ends with the lint from
+`CLAUDE.md` and the named tests passing.
+
+Dispatch: autoref/autoderef method probing. A borrowed value `&(expr)` calls a method two hidden traits both
+provide: one implemented for `T: ToString + ?Sized`, one for `T: SpanFrame + ?Sized`, where `SpanFrame` is a
+hidden trait with explicit impls for `[Span]`, `[Span; N]`, `Vec<Span>` and `&F: SpanFrame`. No type is both,
+so at most one candidate survives each probe step, and autoderef reaches `&Vec<Span>` and the like. Borrowing
+keeps today's `ToString::to_string(&(expr))` semantics (a captured `String` is not moved out of the `Fn`
+closure); the cost is that spans are cloned out of the borrowed list. Frames use the same probe over the list:
+items `ToString` give plain frames, items `SpanFrame` give span frames.
+
+1. **Template dispatch for `text(..)` and `frames(..)`.** Files: `tuidom-ui/src/view/template.rs` (new: the
+   traits), `tuidom-ui/src/view/mod.rs` (hidden builders `__dyn_text_content`/`__dyn_frames_content` taking
+   closures returning `TextContent`/`FramesContent`, made `pub` and `#[doc(hidden)]`), `tuidom-ui/src/lib.rs`
+   (`__private` re-exports), `tuidom-ui-macros/src/lib.rs` (lowering and the `view!` doc comment),
+   `tuidom-ui/src/view/tests.rs`, `tuidom-ui/tests/ui/` (a case for a value that is neither).
+   - `text("lit")` stays `text(..)`; any other `text(expr)` lowers to
+     `__dyn_text_content(move || { use traits as _; (&(expr)).__tuidom_text_content() })`.
+   - `frames(list, interval)`: a list that is an array (or `&` array) of string literals lowers to static
+     `frames(list, ..)`; any other list to `__dyn_frames_content(move || ..)`. The interval is a `Duration`,
+     never a literal, so it always binds through `.dyn_interval(move || interval)`.
+   - Tests (Harness): `text(..)` with a number signal, a `String`, a `&str`, a `Vec<Span>` signal (patched in
+     place: same node id) and a captured `Vec<Span>` (not moved); `frames(..)` with literal strings, a const
+     `&[&str]`, span frames, and a signal list and signal interval changing on the same node.
+   - Check: lint, `nix develop -c cargo test -p tuidom-ui -p tuidom-ui-macros`.
+2. **`SnakeSpinner` through `view!`.** Files: `tuidom-components/src/snake_spinner/mod.rs`. `box { style:
+   style.get(), frames(cycle(..), step.get()) }`, the builder-API comment dropped. Check: lint, the unchanged
+   snake spinner and spinner tests, `nix develop -c cargo test --workspace`.
+3. **Docs.** Files: `docs/reactive-ui.md` (templates), `docs/animation.md` (frames in `view!`),
+   `docs/FEATURES.md`. Check: none.
+
+Who builds: two code steps and a docs step, so I build them myself.
+
 ## Findings
