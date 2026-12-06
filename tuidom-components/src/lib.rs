@@ -113,7 +113,7 @@ pub use suggestions::{Suggestions, SuggestionsProps};
 pub use switch::{Switch, SwitchProps};
 pub use table::{Column, Sort, Table, TableProps};
 pub use tabs::{Tabs, TabsProps};
-pub use text_area::{TextArea, TextAreaProps};
+pub use text_area::{TextArea, TextAreaProps, VimMode};
 pub use text_input::{TextInput, TextInputProps};
 pub use theme::{
     Density, FocusMark, Palette, RootBackground, RowHighlight, Shape, Surface, Theme, ThemeScope,

@@ -1,8 +1,12 @@
 #[cfg(test)]
 mod tests;
+// Nothing but its tests uses the vim core until the text area wires it in.
+#[allow(dead_code)]
+mod vim;
 
 use tuidom::style::Style;
 use tuidom_ui::{Callback, Children, Signal, View, component, state};
+pub use vim::VimMode;
 
 use crate::field::FieldText;
 use crate::text_input::{Submit, TextField, text_field};
