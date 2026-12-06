@@ -258,6 +258,10 @@ Setting the frames a node already has is a no-op, and so is setting its interval
 reactive binding can call either whenever it reruns. Frames that only restyle the same text
 repaint without a relayout. Replacing the frames, plain or in spans, keeps the cycle's phase.
 
+In a `view!` template, `frames(list, interval)` takes either kind of list, and a list or
+interval read from signals sets new frames or a new pace on the same node; see
+[templates](reactive-ui.md#templates).
+
 ## The animation tick
 
 Transitions and keyframe animations render on a document-wide tick, ~60fps by default:

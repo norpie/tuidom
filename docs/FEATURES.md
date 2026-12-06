@@ -639,6 +639,8 @@ What stays true here regardless of the macro:
 - [x] `view!` template macro
   - [x] Literal values applied once, other expressions bound reactively
   - [x] `if`, `match`, keyed and unkeyed `each`, view holes, `frames`, `portal`
+  - [x] `text(..)` and `frames(..)` taking spans as well as anything `ToString`, picked by type;
+        a frames list and interval bound reactively like any other value
   - [x] `canvas` with a reactive `buffer:`, and `on_size_change` on every element
   - [x] `image` with reactive `source:` and `fit:`
   - [x] `ref:` and `trap_focus:` attributes

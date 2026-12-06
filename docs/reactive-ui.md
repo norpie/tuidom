@@ -192,9 +192,9 @@ let ui = view! {
 ```
 
 Inside braces sit attributes (`key: value`) and children, separated by commas. The elements
-are `box`, `input`, `canvas` and `image`; `text(..)` is a text node, `frames(..)` cycles text for a spinner, and
-`{ expr }` drops in anything that converts to a `View`. `fragment` turns several views into
-one with no wrapper node. The macro's rustdoc has the full grammar.
+are `box`, `input`, `canvas` and `image`; `text(..)` is a text node, `frames(..)` cycles text
+for a spinner, and `{ expr }` drops in anything that converts to a `View`. `fragment` turns
+several views into one with no wrapper node. The macro's rustdoc has the full grammar.
 
 What a value does depends on how it is written. A literal is applied once. Any other
 expression becomes its own effect, so it reapplies whenever a signal it read changes. Above,
@@ -238,22 +238,36 @@ view! {
 An image takes no children either, and `source:` or `fit:` on another element is a compile
 error.
 
-A text node drawn in several styles is built with `spans(...)`, or `dyn_spans(...)` for spans
-computed from signals, and placed in a hole. A change that only restyles the text patches the
-node in place, as `dyn_text` does, so a selection in it survives:
+`text(..)` takes spans too: given a `Vec`, array or slice of `Span`s instead of something
+`ToString`, the node is drawn in several styles. A change that only restyles the text patches
+the node in place, so a selection in it survives:
 
 ```rust
 view! {
     box {
-        { dyn_spans(move || highlight(&line.get())) }
+        text(highlight(&line.get())),
     }
 }
 ```
 
-Frames go the same way: `span_frames(...)` cycles frames drawn in spans, and `dyn_frames(...)`
-and `dyn_span_frames(...)` compute the frame list from signals, setting new frames on the same
-node when one changes. `dyn_interval(...)` on any of them binds the interval too. The cycle
-keeps its phase across both.
+Frames take spans the same way, as a list of span lists, and follow the same rule: an array of
+string literals is fixed, and any other list binds, setting new frames on the same node when a
+signal it read changes. The interval is a `Duration`, never a literal, so it always binds. The
+cycle keeps its phase across both:
+
+```rust
+view! {
+    box {
+        frames(snake(width.get()), step.get()),
+    }
+}
+```
+
+Both values are borrowed, as `ToString::to_string(&value)` would borrow them, so a list kept in
+a variable is not moved out of the binding. The type picks plain text or spans; one that is
+neither is a compile error at the value. The builders `spans(...)`, `dyn_spans(...)`,
+`span_frames(...)`, `dyn_frames(...)`, `dyn_span_frames(...)` and `dyn_interval(...)` do the same
+from code that builds views without the macro.
 
 An attribute key the macro does not know becomes a string attribute on the node, which is
 how tests tag nodes (`test_id: "save"`). A misspelled typed key lands there too, silently;
