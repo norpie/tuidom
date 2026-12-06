@@ -168,3 +168,8 @@ can build and test while I review each step.
 - 20:50 Step 4 taken (29b52c4): `apply` calls `doc.copy_to_clipboard` for `Action.copied`; tests read the
   OSC 52 payloads from the flush for `yw yy x cw dd`, and `w p u` write nothing; 546 crate lib tests pass.
   A write rides the next flush, so a test flushes after each key sequence.
+- 21:20 Step 3 taken (bd11352 docs, c3f2867 showcase): `components.md` "Vim mode" section, a FEATURES line,
+  a GLOSSARY **Vim Mode** entry, the showcase's Notes area in vim mode with the mode in its footer. I
+  rewrapped the doc comment and dropped an inaccurate "as if the key had been pressed" (0c21d32).
+  `docs/code.md` maps the crates only, with no per-component lines, so it needs nothing. Not checked by eye:
+  the showcase (never run, per the Verification rules); the user's look at it is open.
