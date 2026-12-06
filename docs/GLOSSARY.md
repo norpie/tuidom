@@ -338,6 +338,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Native Style** — The look the default theme draws and an app keeps by laying itself out the same way, after opencode's: flat fills on a near-black base, colors chosen by role, one purple accent, three text levels, no box borders. See [look and feel](look-and-feel.md).
 
+**Vim Mode** — A `TextArea` setting, `vim: true`, that makes it edit like vim: normal, insert, visual and visual-line modes with counts, operators, a register and undo, and the current mode in a two-way `vim_mode` signal. See [vim mode](components.md#vim-mode).
+
 **Popover** — A themed floating surface mounted while open, placed against a node or screen cell, with optional focus trapping and dismissal on Escape or an outside press. See [popups and the palette](components.md#popups-and-the-palette).
 
 **Theme** — A palette, a shape, and whether the root is painted. Installed once with `install_theme`, whose returned signal switches it in place. See [installing a theme](components.md#installing-a-theme).

@@ -410,6 +410,42 @@ lines do, wrapped lines counted, up to `max_rows`, then scrolls; deleting shrink
 comfortable density, so a status line or hints share the field's surface and its focus bar. With
 both, it is opencode's prompt box, as [the guide](look-and-feel.md#the-prompt-box) shows.
 
+#### Vim mode
+
+With `vim: true` a `TextArea` edits the way vim does. It mounts in normal mode, where keys are
+commands and printable keys never type, and `vim_mode`, a `Signal<VimMode>`, is two-way: it shows
+the current mode (`Normal`, `Insert`, `Visual` or `VisualLine`) for the app to draw, say in the
+`footer`, and writing it switches the mode as if the key had been pressed. Tab and Shift-Tab
+still move focus.
+
+Normal mode has the motions `h j k l`, `w b e`, `0 ^ $`, `gg` and `G`, and Enter or `+` for the
+first non-blank of the next line. `j` and `k` move by logical line, not by wrapped row, and keep
+their column across short lines. The arrow keys, Home, End and Backspace act as `h j k l`, `0`,
+`$` and `h`, and Delete as `x`. A count goes in front of a motion or a command (`3w`, `2dd`), and
+a count before an operator multiplies the motion's own (`2d3w` takes six words). `d`, `c` and `y`
+take a motion, and doubled (`dd`, `cc`, `yy`) work on whole lines; `D` and `C` go to the line's
+end, and `x` deletes the character under the cursor. `i a I A o O` start inserting, `r` replaces
+characters, `p` and `P` paste, `u` undoes and Ctrl-r redoes, and `v` and `V` start a character or
+line selection that the motions extend and `d`, `y` or `c` act on. Text objects, `f` and `t`,
+the `.` repeat and `gj` and `gk` are not there.
+
+Yanks, deletes and changes, `x` included, write the system clipboard through
+`copy_to_clipboard`, so what is cut in the area can be pasted elsewhere in the terminal. `p` and
+`P` paste from a copy the area keeps itself, since a terminal's clipboard cannot be read back
+reliably. A copy taken by a line command pastes as whole lines, below or above the current
+one, and any other pastes after or before the cursor.
+
+The area keeps its own undo history: each normal-mode command is one step, and so is each
+stretch of typing in insert mode, together with the `c`, `o` or `O` that began it. The cursor is
+a block in normal and visual mode and a bar in insert mode, and in normal mode it rests on a
+character and never past the end of a line.
+
+Escape leaves insert and visual mode. In insert mode the area takes it, so a
+[`Modal`](#containers) around it stays open; in normal mode with nothing pending it is left
+alone and closes the modal as it would without vim. Enter in normal mode submits when
+`submit_on_enter` is set and otherwise moves to the next line, and in insert mode it is as in
+any area.
+
 `TextInput`, `TextArea`, `Select` and `Combobox` take an optional `label`, drawn in bold on the
 row above the field and muted while it is disabled. A click on the label focuses the field.
 Below the field they take a `description` in `--muted-foreground` and an `error` in

@@ -700,6 +700,7 @@ What stays true here regardless of the macro:
   - [x] `TextArea` scrolls with the wheel and shows a bar in a column kept for it
   - [x] `TextArea` grows with its lines up to `max_rows`
   - [x] `TextArea` `footer` drawn inside its fill under the text
+  - [x] `TextArea` `vim` mode with a two-way `vim_mode` signal, counts, operators, visual modes, undo and the system clipboard
   - [x] `TextInput` `on_submit` on Enter; `TextArea` `submit_on_enter`, Alt+Enter breaking a line
   - [x] `SegmentedControl` keeps its width in a row too narrow for it
 - [x] `Calendar`, a month of days moved through by key, with `min`, `max`, `today` and a chosen
