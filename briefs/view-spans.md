@@ -78,3 +78,16 @@ items `ToString` give plain frames, items `SpanFrame` give span frames.
 Who builds: two code steps and a docs step, so I build them myself.
 
 ## Findings
+- 19:30: step 1 landed as a172c95. The dispatch works as specced: `(&(expr)).__tuidom_text_content()` with
+  `TextFromString` (`T: ToString`) and `TextFromSpans` (`T: SpanFrame`) in scope, in
+  `tuidom-ui/src/view/template.rs`; frames the same with `FramesFromStrings`/`FramesFromSpans` over
+  `for<'a> &'a T: IntoIterator<Item: ToString | SpanFrame>`. Autoderef reaches a `const FRAMES: &[&str]`
+  (the spinner's) and `&Vec<Span>`. A value that is neither gets rustc's E0599 naming `ToString` and
+  `SpanFrame`, pinned in `tuidom-ui/tests/ui/text_neither_string_nor_spans.stderr`; it points at the
+  value's first token. Limits: iterator expressions are not accepted (they can't be iterated by
+  reference), and span lists are cloned out of the borrowed value each run. Test note: after an interval
+  change the phase still counts from the node's start (200ms in at a 1s interval is frame 0), as the engine
+  documents. `cargo test -p tuidom-ui -p tuidom-ui-macros` passed (292 lib tests).
+- 19:35: step 2 landed as 6df888e: `SnakeSpinner` is `view! { box { style: style.get(), frames(cycle(..),
+  step.get()) } }`; its tests (including "the box holds one frames node") pass unchanged. Step 3 landed as
+  cf1eaa6. Lint clean; `cargo test --workspace` 1832 passed, 0 failed, 14 ignored.
