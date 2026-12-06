@@ -44,7 +44,8 @@ use tuidom_components::{
     Side, Slider, SliderProps, Spinner, SpinnerProps, Split, SplitProps, StatusBar, StatusBarProps,
     Suggestions, SuggestionsProps, Switch, SwitchProps, Table, TableProps, Tabs, TabsProps,
     TextArea, TextAreaProps, TextInput, TextInputProps, Theme, Toast, Toaster, ToasterProps, Tone,
-    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, accent_bar, install_theme, use_toaster,
+    Tooltip, TooltipProps, Tree, TreeNode, TreeProps, VimMode, accent_bar, install_theme,
+    use_toaster,
 };
 
 use tuidom_ui::{
@@ -582,6 +583,15 @@ struct Fields {
 }
 
 /// Today in UTC, which is as close as the standard library gets without a time zone database.
+fn mode_name(mode: VimMode) -> &'static str {
+    match mode {
+        VimMode::Normal => "-- NORMAL --",
+        VimMode::Insert => "-- INSERT --",
+        VimMode::Visual => "-- VISUAL --",
+        VimMode::VisualLine => "-- VISUAL LINE --",
+    }
+}
+
 fn today() -> Date {
     let days = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -603,6 +613,7 @@ fn inputs(fields: Fields) -> View {
         seats,
         due,
     } = fields;
+    let notes_mode = state(VimMode::Normal);
     let summary = move || {
         let name = match name.get() {
             name if name.is_empty() => "No name".to_string(),
@@ -683,6 +694,11 @@ fn inputs(fields: Fields) -> View {
                         value: state(String::new()),
                         label: "Notes".to_string(),
                         placeholder: "Anything else".to_string(),
+                        vim: true,
+                        vim_mode: notes_mode,
+                        footer: view! {
+                            Label { text: mode_name(notes_mode.get()).to_string(), tone: LabelTone::Muted }
+                        },
                     },
                 },
                 SlashField {},
