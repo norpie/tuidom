@@ -258,6 +258,9 @@ pub(crate) struct DocumentInner {
     /// flush wins, since each would replace the one before it anyway.
     pub pending_clipboard: Mutex<Option<String>>,
 
+    /// Whether a released document selection drag copies its text to the clipboard.
+    pub copy_on_select: AtomicBool,
+
     /// Wakeup for render-task resize handling.
     pub resize_notify: Notify,
 

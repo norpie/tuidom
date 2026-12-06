@@ -436,6 +436,11 @@ fn handle_runtime_event(doc: &Document, event: RuntimeEvent, state: &mut Runtime
                     y: mouse.y,
                     modifiers: mouse.modifiers,
                 });
+                if doc.copy_on_select()
+                    && let Some(text) = doc.get_selection()
+                {
+                    doc.copy_to_clipboard(text);
+                }
             }
 
             let matched = state

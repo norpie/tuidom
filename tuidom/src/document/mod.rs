@@ -146,6 +146,7 @@ impl Document {
                 pending_resize: Mutex::new(None),
                 pending_bell: AtomicBool::new(false),
                 pending_clipboard: Mutex::new(None),
+                copy_on_select: AtomicBool::new(false),
                 resize_notify: Notify::new(),
                 shutdown_notify: Arc::new(Notify::new()),
                 animation: Arc::new(Mutex::new(AnimationDriver::new())),

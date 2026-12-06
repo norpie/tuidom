@@ -2847,6 +2847,78 @@ mod tests {
         assert_eq!(ends.lock().unwrap().len(), 1);
     }
 
+    /// A line of text and an Input under it, rendered and flushed once so later flushes hold
+    /// only what changed.
+    fn text_over_input(copy_on_select: bool) -> (HeadlessRuntime, NodeId) {
+        let doc = Document::new().unwrap();
+        let mut column = Style::new();
+        column.flex_direction(FlexDirection::Column);
+        doc.set_style(doc.root(), &column).unwrap();
+        let text = doc.create_text("hello world").unwrap();
+        let input = doc.create_input("typed").unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        doc.append_child(doc.root(), input).unwrap();
+        doc.set_copy_on_select(copy_on_select);
+        let mut runtime = HeadlessRuntime::new(doc, 20, 3);
+        runtime.render_flushed().unwrap();
+        (runtime, input)
+    }
+
+    #[test]
+    fn copy_on_select_copies_a_released_drag() {
+        let (mut runtime, _) = text_over_input(true);
+
+        runtime.simulate_mouse_drag((1, 0), (4, 0));
+        runtime.render_flushed().unwrap();
+
+        // "ello"
+        assert_eq!(clipboard_writes_in(runtime.flush_output()), ["ZWxsbw=="]);
+    }
+
+    #[test]
+    fn copy_on_select_copies_what_the_selection_end_listeners_left() {
+        let (mut runtime, _) = text_over_input(true);
+        let doc = runtime.document().clone();
+        let d = doc.clone();
+        doc.on_selection_end(move |_| d.clear_selection());
+
+        runtime.simulate_mouse_drag((1, 0), (4, 0));
+        runtime.render_flushed().unwrap();
+
+        assert!(clipboard_writes_in(runtime.flush_output()).is_empty());
+    }
+
+    #[test]
+    fn without_copy_on_select_a_released_drag_copies_nothing() {
+        let (mut runtime, _) = text_over_input(false);
+
+        runtime.simulate_mouse_drag((1, 0), (4, 0));
+        runtime.render_flushed().unwrap();
+
+        assert_eq!(runtime.document().get_selection().as_deref(), Some("ello"));
+        assert!(clipboard_writes_in(runtime.flush_output()).is_empty());
+    }
+
+    #[test]
+    fn copy_on_select_leaves_clicks_input_drags_and_keyboard_extension_alone() {
+        let (mut runtime, input) = text_over_input(true);
+
+        runtime.simulate_click(2, 0);
+        runtime.simulate_mouse_drag((0, 1), (3, 1));
+        assert!(runtime.document().input_selection(input).unwrap().is_some());
+        runtime.simulate_mouse_down(1, 0, MouseButton::Left);
+        runtime.simulate_mouse_up(1, 0, MouseButton::Left);
+        runtime.render_flushed().unwrap();
+        assert!(clipboard_writes_in(runtime.flush_output()).is_empty());
+
+        runtime.simulate_mouse_drag((1, 0), (2, 0));
+        runtime.render_flushed().unwrap();
+        runtime.simulate_key_with_modifiers(KeyCode::Right, KeyModifiers::SHIFT);
+        assert_eq!(runtime.document().get_selection().as_deref(), Some("ell"));
+        runtime.render_flushed().unwrap();
+        assert!(clipboard_writes_in(runtime.flush_output()).is_empty());
+    }
+
     /// Two Text lines in a column, the second starting with a wide glyph, with "ello" and
     /// the wide glyph selected.
     fn selected_lines() -> (HeadlessRuntime, NodeId, NodeId) {

@@ -1,9 +1,10 @@
 //! Document-level text selection: model, runtime state, and screen-cell mapping.
 
-use std::cmp::Ordering;
+use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -98,6 +99,23 @@ impl Document {
     /// Clear the document selection, if any.
     pub fn clear_selection(&self) {
         self.set_selection_state(None);
+    }
+
+    /// Copy the document selection to the clipboard whenever a selection drag ends.
+    ///
+    /// Off by default. When on, the release of a drag over document text that left a
+    /// selection copies it with [`copy_to_clipboard`](Self::copy_to_clipboard), after the
+    /// [`on_selection_end`](Self::on_selection_end) listeners have run, so one that clears
+    /// the selection copies nothing. A drag inside an Input, keyboard extension and
+    /// programmatic selection copy nothing.
+    pub fn set_copy_on_select(&self, enabled: bool) {
+        self.inner.copy_on_select.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Whether a finished selection drag copies the selection; see
+    /// [`set_copy_on_select`](Self::set_copy_on_select).
+    pub fn copy_on_select(&self) -> bool {
+        self.inner.copy_on_select.load(Ordering::Relaxed)
     }
 
     /// Whether the cell at `(x, y)` shows a selected glyph.
@@ -674,7 +692,7 @@ impl Document {
         state: &SelectionState,
     ) -> Option<(SelectionPoint, SelectionPoint)> {
         let (start, end) = match self.compare_points(state.anchor, state.focus)? {
-            Ordering::Greater => (state.focus, state.anchor),
+            CmpOrdering::Greater => (state.focus, state.anchor),
             _ => (state.anchor, state.focus),
         };
         Some((start, self.extend_to_grapheme_end(end)))
@@ -683,7 +701,7 @@ impl Document {
     /// Compare two selection points in document order.
     ///
     /// Returns `None` when either node no longer exists in the tree.
-    fn compare_points(&self, a: SelectionPoint, b: SelectionPoint) -> Option<Ordering> {
+    fn compare_points(&self, a: SelectionPoint, b: SelectionPoint) -> Option<CmpOrdering> {
         if a.node == b.node {
             if !self.inner.nodes.contains_key(&a.node) {
                 return None;
