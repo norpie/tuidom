@@ -173,3 +173,5 @@ can build and test while I review each step.
   rewrapped the doc comment and dropped an inaccurate "as if the key had been pressed" (0c21d32).
   `docs/code.md` maps the crates only, with no per-component lines, so it needs nothing. Not checked by eye:
   the showcase (never run, per the Verification rules); the user's look at it is open.
+- 21:35 Lint clean; `cargo test --workspace` 1900 passed, 0 failed, 14 ignored (the doc examples). Coder
+  worktree and branch removed. Stage 2's items are done; open: the user's look at the showcase's vim area.
