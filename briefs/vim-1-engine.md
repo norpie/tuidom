@@ -74,3 +74,11 @@ more handoff than it saves.
   dependency, no second encoder. The bell lives in `docs/events.md`, not `rendering.md`.
 - 19:40 Scope change: the Input drag-end event was built and tested, then dropped from the branch unpushed
   (reset, not reverted) on the lead's message. Copy-on-select replaces it.
+- 20:05 Steps 2 and 3 done. Copy-on-select runs after the `on_selection_end` listeners and reads
+  `get_selection()` then, so a listener that clears the selection copies nothing (tested).
+  `App::copy_on_select(true)` only ever turns the document setting on, so leaving it off keeps a setting
+  made on the document directly. `docs/code.md` needed no change: no new files. Lint clean; full workspace
+  tests 1841 passed, 0 failed, 14 ignored.
+- Public names for stage 2: `Document::copy_to_clipboard(text: impl Into<String>)`,
+  `Document::set_copy_on_select(bool)`, `Document::copy_on_select() -> bool`,
+  `tuidom_ui::App::copy_on_select(self, bool) -> Self`.
