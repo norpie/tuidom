@@ -258,6 +258,8 @@ pub(crate) enum NodeKind {
     /// Text content cycling on a timer.
     Frames {
         frames: Arc<[String]>,
+        /// The runs of each frame, indexed as `frames`; empty for a plain frame.
+        runs: Arc<[Vec<TextRun>]>,
         interval: Duration,
         /// When the cycle started. The current frame is computed from elapsed
         /// time, so cycling needs no per-flip mutation.
@@ -390,10 +392,16 @@ impl NodeData {
     }
 
     /// Create a new frames node starting its cycle at `started`.
-    pub fn frames(frames: Vec<String>, interval: Duration, started: Instant) -> Self {
+    pub fn frames(
+        frames: Vec<String>,
+        runs: Vec<Vec<TextRun>>,
+        interval: Duration,
+        started: Instant,
+    ) -> Self {
         Self {
             kind: NodeKind::Frames {
                 frames: frames.into(),
+                runs: runs.into(),
                 interval,
                 started,
             },
@@ -461,6 +469,9 @@ pub enum NodeKindView {
     Frames {
         /// The frame contents, cycled in order.
         frames: Arc<[String]>,
+        /// The runs of each frame drawn in a style of their own, indexed as `frames`: empty
+        /// for a plain frame.
+        runs: Arc<[Vec<TextRun>]>,
         /// Time each frame is shown.
         interval: Duration,
         /// Index of the frame showing at the time of this snapshot.
@@ -502,10 +513,12 @@ impl NodeKind {
             },
             NodeKind::Frames {
                 frames,
+                runs,
                 interval,
                 started,
             } => NodeKindView::Frames {
                 frames: frames.clone(),
+                runs: runs.clone(),
                 interval: *interval,
                 current: frames_index(frames.len(), *interval, *started, now),
             },

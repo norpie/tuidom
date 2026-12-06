@@ -1465,6 +1465,108 @@ mod tests {
         assert_eq!(doc.current_frame(frozen).unwrap(), 0);
     }
 
+    fn span_frames() -> [Vec<crate::spans::Span>; 2] {
+        let red = crate::spans::SpanStyle::default().color(crate::style::Color::red());
+        let blue = crate::spans::SpanStyle::default().color(crate::style::Color::blue());
+        [
+            vec![
+                crate::spans::Span::new("a", red.clone()),
+                crate::spans::Span::new("b", blue.clone()),
+            ],
+            vec![
+                crate::spans::Span::new("a", blue),
+                crate::spans::Span::new("b", red),
+            ],
+        ]
+    }
+
+    #[test]
+    fn span_frames_paint_each_cell_in_its_run_color_and_flip() {
+        let doc = Document::new().unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 10, 3);
+        let doc = runtime.document().clone();
+        let node = doc
+            .create_frames_spans(span_frames(), Duration::from_millis(100))
+            .unwrap();
+        doc.append_child(doc.root(), node).unwrap();
+        runtime.render().unwrap();
+        let fg = |runtime: &HeadlessRuntime, x| runtime.get_cell(x, 0).unwrap().fg.unwrap();
+        assert!(fg(&runtime, 0).r > 200 && fg(&runtime, 1).b > 200);
+
+        runtime.advance_time(Duration::from_millis(100));
+        runtime.render().unwrap();
+        assert!(fg(&runtime, 0).b > 200 && fg(&runtime, 1).r > 200);
+    }
+
+    #[test]
+    fn setting_identical_frames_requests_no_frame() {
+        let doc = Document::new().unwrap();
+        let node = doc
+            .create_frames_spans(span_frames(), Duration::from_millis(100))
+            .unwrap();
+        let plain = doc
+            .create_frames(["a", "b"], Duration::from_millis(100))
+            .unwrap();
+        let requests = || {
+            doc.inner
+                .frame_requests
+                .load(std::sync::atomic::Ordering::Relaxed)
+        };
+        let before = requests();
+        doc.set_frames_spans(node, span_frames()).unwrap();
+        doc.set_frames(plain, ["a", "b"]).unwrap();
+        doc.set_frames_interval(plain, Duration::from_millis(100))
+            .unwrap();
+        assert_eq!(requests(), before);
+
+        doc.set_frames_interval(plain, Duration::from_millis(50))
+            .unwrap();
+        assert!(requests() > before);
+    }
+
+    #[test]
+    fn restyling_frames_repaints_without_a_relayout() {
+        let doc = Document::new().unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 10, 3);
+        let doc = runtime.document().clone();
+        let node = doc
+            .create_frames_spans(span_frames(), Duration::from_millis(100))
+            .unwrap();
+        doc.append_child(doc.root(), node).unwrap();
+        runtime.render().unwrap();
+
+        let before = doc
+            .inner
+            .frame_requests
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let [first, second] = span_frames();
+        doc.set_frames_spans(node, [second, first]).unwrap();
+        assert!(!crate::lock::mutex(&doc.inner.layout).needs_compute(10, 3));
+        assert_eq!(
+            doc.inner
+                .frame_requests
+                .load(std::sync::atomic::Ordering::Relaxed),
+            before + 1
+        );
+        runtime.render().unwrap();
+        assert!(runtime.get_cell(0, 0).unwrap().fg.unwrap().b > 200);
+    }
+
+    #[test]
+    fn string_frames_report_empty_runs_per_frame() {
+        let doc = Document::new().unwrap();
+        let node = doc
+            .create_frames(["a", "b", "c"], Duration::from_millis(100))
+            .unwrap();
+        let crate::NodeKindView::Frames { frames, runs, .. } = doc.get_node(node).unwrap().kind
+        else {
+            panic!("not frames");
+        };
+        assert_eq!(frames.len(), 3);
+        assert_eq!(runs.len(), 3);
+        assert!(runs.iter().all(Vec::is_empty));
+    }
+
     #[test]
     fn frames_apis_reject_non_frames_nodes() {
         let doc = Document::new().unwrap();
@@ -1476,6 +1578,10 @@ mod tests {
         ));
         assert!(matches!(
             doc.set_frames(text, ["a"]),
+            Err(crate::TuidomError::NodeNotFrames { .. })
+        ));
+        assert!(matches!(
+            doc.set_frames_spans(text, [[crate::spans::Span::plain("a")]]),
             Err(crate::TuidomError::NodeNotFrames { .. })
         ));
     }

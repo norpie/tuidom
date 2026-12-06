@@ -25,7 +25,7 @@ use crate::performance::{
     Allocations, EventCounters, FrameMetrics, PerformanceDetail, PerformanceSnapshot,
     PerformanceState, RenderMetrics, StyleCounters,
 };
-use crate::spans::{self, Span};
+use crate::spans::{self, Span, TextRun};
 use crate::style::Color;
 use crate::terminal::TerminalInfo;
 
@@ -99,6 +99,13 @@ impl fmt::Debug for Document {
             )
             .finish_non_exhaustive()
     }
+}
+
+/// Each frame's spans joined: the frames' text, and the runs of each.
+fn join_frames(
+    frames: impl IntoIterator<Item = impl IntoIterator<Item = Span>>,
+) -> (Vec<String>, Vec<Vec<TextRun>>) {
+    frames.into_iter().map(spans::join).unzip()
 }
 
 impl Document {
@@ -312,11 +319,34 @@ impl Document {
         interval: Duration,
     ) -> Result<NodeId> {
         let frames: Vec<String> = frames.into_iter().map(Into::into).collect();
+        let runs = vec![Vec::new(); frames.len()];
+        self.create_frames_with_runs(frames, runs, interval)
+    }
+
+    /// Create a frames node whose frames are each drawn in spans, like
+    /// [`set_text_spans`](Self::set_text_spans) does for text. See [`create_frames`](Self::create_frames).
+    ///
+    /// Returns the [`NodeId`] of the created node.
+    pub fn create_frames_spans(
+        &self,
+        frames: impl IntoIterator<Item = impl IntoIterator<Item = Span>>,
+        interval: Duration,
+    ) -> Result<NodeId> {
+        let (frames, runs) = join_frames(frames);
+        self.create_frames_with_runs(frames, runs, interval)
+    }
+
+    fn create_frames_with_runs(
+        &self,
+        frames: Vec<String>,
+        runs: Vec<Vec<TextRun>>,
+        interval: Duration,
+    ) -> Result<NodeId> {
         let count = frames.len();
         let started = self.now();
         let id = self
             .inner
-            .alloc(NodeData::frames(frames, interval, started));
+            .alloc(NodeData::frames(frames, runs, interval, started));
         if let Err(err) = self.register_layout_node(id) {
             self.inner.nodes.remove(&id);
             return Err(err);
@@ -330,7 +360,8 @@ impl Document {
     /// Replace a frames node's frame list.
     ///
     /// The cycle keeps its phase: the current index still counts from the
-    /// original start instant, modulo the new frame count.
+    /// original start instant, modulo the new frame count. Setting the frames a
+    /// node already has is a no-op.
     ///
     /// # Errors
     ///
@@ -340,17 +371,83 @@ impl Document {
         node: NodeId,
         frames: impl IntoIterator<Item = impl Into<String>>,
     ) -> Result<()> {
-        let new_frames: Vec<String> = frames.into_iter().map(Into::into).collect();
-        self.update_frames(node, |frames, _, _| *frames = new_frames.into())
+        let frames: Vec<String> = frames.into_iter().map(Into::into).collect();
+        let runs = vec![Vec::new(); frames.len()];
+        self.replace_frames(node, frames, runs)
+    }
+
+    /// Replace a frames node's frame list with frames drawn in spans.
+    ///
+    /// Like [`set_frames`](Self::set_frames), and a no-op for the frames the node already has.
+    /// Frames that restyle the same text repaint without a relayout or a change to the
+    /// node's schedule.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `node` does not exist or is not a frames node.
+    pub fn set_frames_spans(
+        &self,
+        node: NodeId,
+        frames: impl IntoIterator<Item = impl IntoIterator<Item = Span>>,
+    ) -> Result<()> {
+        let (frames, runs) = join_frames(frames);
+        self.replace_frames(node, frames, runs)
+    }
+
+    fn replace_frames(
+        &self,
+        node: NodeId,
+        new_frames: Vec<String>,
+        new_runs: Vec<Vec<TextRun>>,
+    ) -> Result<()> {
+        {
+            let mut data = self
+                .inner
+                .nodes
+                .get_mut(&node)
+                .ok_or(TuidomError::NodeNotFound { id: node })?;
+            let NodeKind::Frames { frames, runs, .. } = &mut data.kind else {
+                return Err(TuidomError::NodeNotFrames { id: node });
+            };
+            let same_text = **frames == *new_frames;
+            if same_text && **runs == *new_runs {
+                return Ok(());
+            }
+            if same_text {
+                *runs = new_runs.into();
+                drop(data);
+                self.request_frame();
+                return Ok(());
+            }
+        }
+        self.update_frames(node, |frames, runs, _, _| {
+            *frames = new_frames.into();
+            *runs = new_runs.into();
+        })
     }
 
     /// Change a frames node's flip interval.
+    ///
+    /// Setting the interval the node has is a no-op.
     ///
     /// # Errors
     ///
     /// Returns an error if `node` does not exist or is not a frames node.
     pub fn set_frames_interval(&self, node: NodeId, new_interval: Duration) -> Result<()> {
-        self.update_frames(node, |_, interval, _| *interval = new_interval)
+        {
+            let data = self
+                .inner
+                .nodes
+                .get(&node)
+                .ok_or(TuidomError::NodeNotFound { id: node })?;
+            let NodeKind::Frames { interval, .. } = &data.kind else {
+                return Err(TuidomError::NodeNotFrames { id: node });
+            };
+            if *interval == new_interval {
+                return Ok(());
+            }
+        }
+        self.update_frames(node, |_, _, interval, _| *interval = new_interval)
     }
 
     /// The frame index a frames node is currently showing.
@@ -368,6 +465,7 @@ impl Document {
             frames,
             interval,
             started,
+            ..
         } = &data.kind
         else {
             return Err(TuidomError::NodeNotFrames { id: node });
@@ -384,7 +482,7 @@ impl Document {
     fn update_frames(
         &self,
         node: NodeId,
-        mutate: impl FnOnce(&mut Arc<[String]>, &mut Duration, &mut Instant),
+        mutate: impl FnOnce(&mut Arc<[String]>, &mut Arc<[Vec<TextRun>]>, &mut Duration, &mut Instant),
     ) -> Result<()> {
         let (interval, started, count) = {
             let mut data = self
@@ -394,13 +492,14 @@ impl Document {
                 .ok_or(TuidomError::NodeNotFound { id: node })?;
             let NodeKind::Frames {
                 frames,
+                runs,
                 interval,
                 started,
             } = &mut data.kind
             else {
                 return Err(TuidomError::NodeNotFrames { id: node });
             };
-            mutate(frames, interval, started);
+            mutate(frames, runs, interval, started);
             (*interval, *started, frames.len())
         };
 

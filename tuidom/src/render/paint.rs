@@ -310,10 +310,19 @@ fn paint_entry(
         }
 
         NodeKindView::Frames {
-            frames, current, ..
+            frames,
+            runs,
+            current,
+            ..
         } => {
             if let Some(content) = frames.get(*current) {
-                paint_text(grid, node, fg_rgb, alpha, content, (0, 0), &[], profile);
+                let runs = paint_runs(
+                    node,
+                    runs.get(*current).map_or(&[], Vec::as_slice),
+                    rgb_cache,
+                    profile,
+                );
+                paint_text(grid, node, fg_rgb, alpha, content, (0, 0), &runs, profile);
             }
             None
         }
