@@ -505,3 +505,297 @@ fn a_plain_area_breaks_the_line_and_never_submits() {
     assert_eq!(value.get(), "one\ntwo");
     assert_eq!(submitted.get(), 0);
 }
+
+mod vim_mode {
+    use tuidom::event::KeyModifiers;
+    use tuidom::style::CursorShape;
+
+    use super::*;
+    use crate::modal::{Modal, ModalProps};
+
+    struct Vimmed {
+        h: Harness,
+        value: Signal<String>,
+        mode: Signal<VimMode>,
+        submitted: Signal<u32>,
+        input: NodeId,
+    }
+
+    fn vimmed(text: &str, wrap: bool, submit_on_enter: bool) -> Vimmed {
+        let value = state(text.to_string());
+        let mode = state(VimMode::Insert);
+        let submitted = state(0);
+        let mut h = Harness::new(12, 10, move || {
+            install_theme(bordered());
+            view! {
+                box {
+                    TextArea {
+                        value: value,
+                        rows: 4,
+                        wrap: wrap,
+                        vim: true,
+                        vim_mode: mode,
+                        submit_on_enter: submit_on_enter,
+                        on_submit: move |_| submitted.update(|n| *n += 1),
+                    },
+                    box { test_id: "after", focusable: true, text("after") },
+                }
+            }
+        });
+        let input = input(&mut h);
+        h.focus(input);
+        h.document().set_input_cursor(input, 0).unwrap();
+        Vimmed {
+            h,
+            value,
+            mode,
+            submitted,
+            input,
+        }
+    }
+
+    impl Vimmed {
+        fn keys(&mut self, keys: &str) {
+            for c in keys.chars() {
+                match c {
+                    '\u{1b}' => self.h.press(KeyCode::Esc),
+                    '\r' => self.h.press(KeyCode::Enter),
+                    '\u{12}' => self.h.press_with(KeyCode::Char('r'), KeyModifiers::CONTROL),
+                    c if c.is_uppercase() => {
+                        self.h.press_with(KeyCode::Char(c), KeyModifiers::SHIFT)
+                    }
+                    c => self.h.press(KeyCode::Char(c)),
+                }
+            }
+        }
+
+        fn cursor(&mut self) -> usize {
+            self.h.document().input_cursor(self.input).unwrap()
+        }
+
+        fn selection(&mut self) -> Option<std::ops::Range<usize>> {
+            self.h.document().input_selection(self.input).unwrap()
+        }
+
+        fn shape(&mut self) -> CursorShape {
+            self.h
+                .document()
+                .resolved_style(self.input)
+                .unwrap()
+                .cursor_shape
+        }
+    }
+
+    const ESC: &str = "\u{1b}";
+    const CR: &str = "\r";
+    const CTRL_R: &str = "\u{12}";
+
+    #[test]
+    fn it_mounts_in_normal_mode_where_printable_keys_do_not_type() {
+        let mut v = vimmed("abc", true, false);
+        assert_eq!(v.mode.get(), VimMode::Normal);
+        v.keys("zq");
+        assert_eq!(v.value.get(), "abc");
+        v.keys("Z");
+        assert_eq!(v.value.get(), "abc");
+        v.keys("x");
+        assert_eq!(v.value.get(), "bc");
+    }
+
+    #[test]
+    fn each_mode_change_shows_in_the_signal() {
+        let mut v = vimmed("abc", true, false);
+        v.keys("i");
+        assert_eq!(v.mode.get(), VimMode::Insert);
+        v.keys("xy");
+        assert_eq!(v.value.get(), "xyabc");
+        v.keys(ESC);
+        assert_eq!(v.mode.get(), VimMode::Normal);
+        v.keys("v");
+        assert_eq!(v.mode.get(), VimMode::Visual);
+        v.keys("V");
+        assert_eq!(v.mode.get(), VimMode::VisualLine);
+        v.keys(ESC);
+        assert_eq!(v.mode.get(), VimMode::Normal);
+        v.keys("cc");
+        assert_eq!(v.mode.get(), VimMode::Insert);
+    }
+
+    #[test]
+    fn the_app_writing_the_mode_switches_it() {
+        let mut v = vimmed("abc", true, false);
+        v.mode.set(VimMode::Insert);
+        v.h.screen();
+        v.keys("X");
+        assert_eq!(v.value.get(), "Xabc");
+        v.mode.set(VimMode::Normal);
+        v.h.screen();
+        assert_eq!(v.cursor(), 0);
+        v.keys("x");
+        assert_eq!(v.value.get(), "abc");
+        v.mode.set(VimMode::Visual);
+        v.h.screen();
+        assert_eq!(v.selection(), Some(0..1));
+        v.mode.set(VimMode::Normal);
+        v.h.screen();
+        assert_eq!(v.selection(), None);
+    }
+
+    #[test]
+    fn motions_and_operators_take_counts() {
+        let mut v = vimmed("one two three four", true, false);
+        v.keys("w");
+        assert_eq!(v.cursor(), 4);
+        v.keys("dw");
+        assert_eq!(v.value.get(), "one three four");
+        v.keys("2dw");
+        assert_eq!(v.value.get(), "one ");
+        v.keys("0");
+        assert_eq!(v.cursor(), 0);
+        v.keys("3l");
+        assert_eq!(v.cursor(), 3);
+    }
+
+    #[test]
+    fn undo_and_redo_span_inserts_and_operators() {
+        let mut v = vimmed("one two", true, false);
+        v.keys("dw");
+        v.keys("iabc");
+        v.keys(ESC);
+        assert_eq!(v.value.get(), "abctwo");
+        v.keys("u");
+        assert_eq!(v.value.get(), "two");
+        v.keys("u");
+        assert_eq!(v.value.get(), "one two");
+        v.keys(CTRL_R);
+        assert_eq!(v.value.get(), "two");
+        v.keys(CTRL_R);
+        assert_eq!(v.value.get(), "abctwo");
+    }
+
+    #[test]
+    fn linewise_yanks_paste_whole_lines() {
+        let mut v = vimmed("one\ntwo", true, false);
+        v.keys("yyp");
+        assert_eq!(v.value.get(), "one\none\ntwo");
+        v.keys("ddP");
+        assert_eq!(v.value.get(), "one\none\ntwo");
+    }
+
+    #[test]
+    fn charwise_yanks_paste_after_the_cursor() {
+        let mut v = vimmed("ab", true, false);
+        v.keys("ylp");
+        assert_eq!(v.value.get(), "aab");
+        v.keys("P");
+        assert_eq!(v.value.get(), "aaab");
+    }
+
+    #[test]
+    fn visual_modes_select_through_the_input() {
+        let mut v = vimmed("one two\nthree", true, false);
+        v.keys("vl");
+        assert_eq!(v.selection(), Some(0..2));
+        v.keys("w");
+        assert_eq!(v.selection(), Some(0..5));
+        v.keys(ESC);
+        v.keys("V");
+        assert_eq!(v.selection(), Some(0..8));
+        v.keys("d");
+        assert_eq!(v.value.get(), "three");
+        assert_eq!(v.mode.get(), VimMode::Normal);
+    }
+
+    fn modal_with_area(open: Signal<bool>, mode: Signal<VimMode>) -> Harness {
+        Harness::new(20, 12, move || {
+            install_theme(bordered());
+            view! {
+                Modal {
+                    open: open,
+                    TextArea { value: state(String::new()), vim: true, vim_mode: mode },
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn escape_in_insert_does_not_close_a_modal_but_in_normal_it_does() {
+        let (open, mode) = (state(true), state(VimMode::Normal));
+        let mut h = modal_with_area(open, mode);
+        let input = input(&mut h);
+        h.focus(input);
+        h.press(KeyCode::Char('i'));
+        assert_eq!(mode.get(), VimMode::Insert);
+        h.press(KeyCode::Esc);
+        assert!(open.get());
+        assert_eq!(mode.get(), VimMode::Normal);
+        h.press(KeyCode::Esc);
+        assert!(!open.get());
+    }
+
+    #[test]
+    fn tab_still_leaves_the_area() {
+        let mut v = vimmed("abc", true, false);
+        v.h.press(KeyCode::Tab);
+        let after = v.h.find_attr("test_id", "after").unwrap();
+        assert_eq!(v.h.document().focused(), Some(after));
+    }
+
+    #[test]
+    fn enter_submits_in_normal_mode_with_submit_on_enter() {
+        let mut v = vimmed("a\nb", true, true);
+        v.keys(CR);
+        assert_eq!(v.submitted.get(), 1);
+        assert_eq!(v.cursor(), 0);
+        v.keys("i");
+        v.keys(CR);
+        assert_eq!(v.submitted.get(), 2);
+    }
+
+    #[test]
+    fn enter_moves_to_the_next_line_without_submit_on_enter() {
+        let mut v = vimmed("a\n  b", true, false);
+        v.keys(CR);
+        assert_eq!(v.submitted.get(), 0);
+        assert_eq!(v.cursor(), 4);
+    }
+
+    #[test]
+    fn the_cursor_is_a_block_except_in_insert() {
+        let mut v = vimmed("abc", true, false);
+        assert_eq!(v.shape(), CursorShape::Block);
+        v.keys("i");
+        v.h.screen();
+        assert_eq!(v.shape(), CursorShape::Bar);
+        v.keys(ESC);
+        v.h.screen();
+        assert_eq!(v.shape(), CursorShape::Block);
+        v.keys("v");
+        v.h.screen();
+        assert_eq!(v.shape(), CursorShape::Block);
+    }
+
+    #[test]
+    fn j_and_dollar_follow_logical_lines_on_a_wrapped_line() {
+        let long = "aaaa bbbb cccc dddd";
+        let mut v = vimmed(&format!("{long}\nxyz"), true, false);
+        v.keys("$");
+        assert_eq!(v.cursor(), long.len() - 1);
+        v.keys("j");
+        assert_eq!(v.cursor(), long.len() + 1 + 2);
+        v.keys("k");
+        assert_eq!(v.cursor(), long.len() - 1);
+    }
+
+    #[test]
+    fn the_same_keys_work_with_wrapping_off() {
+        let long = "aaaa bbbb cccc dddd";
+        let mut v = vimmed(&format!("{long}\nxyz"), false, false);
+        v.keys("$");
+        assert_eq!(v.cursor(), long.len() - 1);
+        v.keys("j");
+        assert_eq!(v.cursor(), long.len() + 1 + 2);
+        v.keys("ggdw");
+        assert_eq!(v.value.get(), "bbbb cccc dddd\nxyz");
+    }
+}

@@ -73,6 +73,7 @@ pub fn NumberInput(
             submit: None,
             disabled,
             style,
+            vim: None,
         })
     });
 

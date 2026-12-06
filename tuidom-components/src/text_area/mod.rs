@@ -1,15 +1,13 @@
 #[cfg(test)]
 mod tests;
-// Nothing but its tests uses the vim core until the text area wires it in.
-#[allow(dead_code)]
-mod vim;
+pub(crate) mod vim;
 
 use tuidom::style::Style;
 use tuidom_ui::{Callback, Children, Signal, View, component, state};
 pub use vim::VimMode;
 
 use crate::field::FieldText;
-use crate::text_input::{Submit, TextField, text_field};
+use crate::text_input::{Submit, TextField, VimField, text_field};
 
 /// A multiline text field bound to `value`, `rows` tall, framed like a
 /// [`TextInput`](crate::TextInput) and taking its `label`, `description`, `error`, `placeholder`
@@ -31,6 +29,14 @@ use crate::text_input::{Submit, TextField, text_field};
 /// [`Modal`](crate::Modal) the area is in, and is not typed; Enter with alt, or shift where the
 /// terminal reports it, still breaks a line. Without it the area never submits.
 ///
+/// With `vim`, the area edits like vim: it mounts in normal mode, where keys are commands and
+/// printable keys never type, with the usual motions, counts, `d`, `c` and `y` operators, `p`,
+/// `r`, `u` and Ctrl-r, and the visual modes. `vim_mode` is a two-way signal of the current
+/// [`VimMode`]: reading it shows the mode, and writing it switches mode. Escape leaves insert
+/// and visual modes without reaching an enclosing [`Modal`](crate::Modal); in normal mode it is
+/// left to it. With `submit_on_enter`, Enter in normal mode submits; otherwise it moves to the
+/// next line.
+///
 /// `style` is merged over the field's frame.
 #[component]
 pub fn TextArea(
@@ -45,6 +51,8 @@ pub fn TextArea(
     #[prop(default)] disabled: bool,
     #[prop(default)] footer: Children,
     #[prop(default)] submit_on_enter: bool,
+    #[prop(default)] vim: bool,
+    #[prop(default = state(VimMode::Normal))] vim_mode: Signal<VimMode>,
     #[prop(default)] on_submit: Callback<()>,
     #[prop(default)] style: Style,
 ) -> View {
@@ -67,5 +75,9 @@ pub fn TextArea(
         }),
         disabled,
         style,
+        vim: Some(VimField {
+            enabled: vim,
+            mode: vim_mode,
+        }),
     })
 }

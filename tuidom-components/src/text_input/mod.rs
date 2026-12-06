@@ -1,18 +1,23 @@
 #[cfg(test)]
 mod tests;
 
-use tuidom::event::KeyCode;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use tuidom::event::{KeyCode, KeyEvent, KeyModifiers};
 use tuidom::style::{
-    AlignItems, Color, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Position, Style,
-    TextWrap,
+    AlignItems, Color, CursorShape, EdgeInsets, FlexDirection, FlexGap, Length, Overflow, Position,
+    Style, TextWrap,
 };
 use tuidom_ui::{
-    Callback, Children, Signal, View, component, derived, node_ref, state, use_context, view,
+    Callback, Children, NodeRef, Signal, View, component, derived, effect, node_ref, state,
+    untracked, use_context, view,
 };
 
 use crate::field::{FieldLook, FieldText, field_column};
 use crate::modal::FormSubmit;
 use crate::scrollable::bar_colors;
+use crate::text_area::VimMode;
+use crate::text_area::vim::{Action, Key, Outcome, Vim};
 use crate::theme::{Density, use_shape};
 
 /// A single-line text field bound to `value`: typing writes the caller's signal, and writing the
@@ -66,6 +71,7 @@ pub fn TextInput(
         }),
         disabled,
         style,
+        vim: None,
     })
 }
 
@@ -94,6 +100,28 @@ pub(crate) struct TextField {
     pub(crate) submit: Option<Submit>,
     pub(crate) disabled: Signal<bool>,
     pub(crate) style: Signal<Style>,
+    /// `None` for a field that has no vim mode.
+    pub(crate) vim: Option<VimField>,
+}
+
+/// The signals a text area's vim mode is driven by.
+#[derive(Clone, Copy)]
+pub(crate) struct VimField {
+    pub(crate) enabled: Signal<bool>,
+    pub(crate) mode: Signal<VimMode>,
+}
+
+/// The vim state of one mounted field, and the mode vim last acted in, which tells an app's write
+/// to the mode signal from vim's own.
+struct VimRuntime {
+    vim: Vim,
+    mode: VimMode,
+}
+
+type SharedVim = Arc<Mutex<VimRuntime>>;
+
+fn lock(vim: &SharedVim) -> std::sync::MutexGuard<'_, VimRuntime> {
+    vim.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub(crate) fn text_field(field: TextField) -> View {
@@ -109,6 +137,7 @@ pub(crate) fn text_field(field: TextField) -> View {
         submit,
         disabled,
         style,
+        vim,
     } = field;
     let form = use_context::<FormSubmit>();
     let shape = use_shape();
@@ -140,6 +169,18 @@ pub(crate) fn text_field(field: TextField) -> View {
     });
     let growing = derived(move || rows.is_some_and(|rows| max_rows.get() > rows.get()));
     let area = derived(move || area(rows.map(|rows| rows.get())));
+    let vim = vim.map(|field| {
+        if untracked(|| field.enabled.get()) {
+            field.mode.set(VimMode::Normal);
+        }
+        let shared = Arc::new(Mutex::new(VimRuntime {
+            vim: Vim::default(),
+            mode: VimMode::Normal,
+        }));
+        mode_effect(field, input, value, shared.clone());
+        (field, shared)
+    });
+    let shape_of_cursor = vim.as_ref().map(|(field, _)| *field);
     let input_style = derived(move || {
         let look = look.get();
         let mut style = look.text();
@@ -159,10 +200,19 @@ pub(crate) fn text_field(field: TextField) -> View {
         if wrap.get() {
             style.text_wrap(TextWrap::Wrap);
         }
+        if let Some(field) = shape_of_cursor
+            && field.enabled.get()
+        {
+            style.cursor_shape(match field.mode.get() {
+                VimMode::Insert => CursorShape::Bar,
+                _ => CursorShape::Block,
+            });
+        }
         style
     });
 
     let field = Children::new(move || {
+        let vim = vim.clone();
         view! {
             box {
                 style: frame.get(),
@@ -186,6 +236,11 @@ pub(crate) fn text_field(field: TextField) -> View {
                         on_focus: move |_| focused.set(true),
                         on_blur: move |_| focused.set(false),
                         on_key_press: move |ev| {
+                            if let Some((field, shared)) = &vim
+                                && vim_key(*field, shared, input, value, submit.as_ref(), ev)
+                            {
+                                return;
+                            }
                             let Some(submit) = &submit else { return };
                             if ev.code != KeyCode::Enter
                                 || !ev.modifiers.is_empty()
@@ -207,6 +262,113 @@ pub(crate) fn text_field(field: TextField) -> View {
         }
     });
     field_column(text, disabled, input, full_width(), field)
+}
+
+/// Runs a key through vim while it is on. Returns whether vim took it; a key it passes carries on to
+/// submitting.
+fn vim_key(
+    field: VimField,
+    shared: &SharedVim,
+    input: NodeRef,
+    value: Signal<String>,
+    submit: Option<&Submit>,
+    ev: &mut KeyEvent,
+) -> bool {
+    if !field.enabled.get() {
+        return false;
+    }
+    let mode = field.mode.get();
+    let submits = ev.code == KeyCode::Enter
+        && ev.modifiers.is_empty()
+        && mode == VimMode::Normal
+        && submit.is_some_and(|submit| submit.enabled.get());
+    if submits {
+        return false;
+    }
+    let (Some(node), Some(doc)) = (input.node(), input.document()) else {
+        return false;
+    };
+    let (Ok(text), Ok(cursor)) = (doc.input_value(node), doc.input_cursor(node)) else {
+        return false;
+    };
+    let key = Key {
+        code: ev.code,
+        mods: ev.modifiers,
+        edits_input: ev.edits_input(),
+    };
+    let outcome = lock(shared).vim.key(mode, &text, cursor, key);
+    match outcome {
+        Outcome::Pass => false,
+        Outcome::Swallow => {
+            ev.prevent_default();
+            let chord = ev.modifiers.contains(KeyModifiers::CONTROL)
+                || ev.modifiers.contains(KeyModifiers::ALT);
+            if !chord {
+                ev.stop_propagation();
+            }
+            true
+        }
+        Outcome::Act(action) => {
+            ev.prevent_default();
+            ev.stop_propagation();
+            apply(&action, field, shared, input, value);
+            true
+        }
+    }
+}
+
+/// Writes what vim decided to the input, the value signal and the mode signal, in that order. No
+/// lock is held across a write, since writes run effects.
+fn apply(
+    action: &Action,
+    field: VimField,
+    shared: &SharedVim,
+    input: NodeRef,
+    value: Signal<String>,
+) {
+    let (Some(node), Some(doc)) = (input.node(), input.document()) else {
+        return;
+    };
+    if let Some(text) = &action.text {
+        let _ = doc.set_input_value(node, text.as_str());
+        value.set(text.clone());
+    }
+    let _ = doc.set_input_cursor(node, action.cursor);
+    if let Some(range) = &action.selection {
+        let _ = doc.set_input_selection(node, range.clone());
+    }
+    lock(shared).mode = action.mode;
+    if field.mode.get() != action.mode {
+        field.mode.set(action.mode);
+    }
+}
+
+/// Brings vim along when the app writes the mode signal itself.
+fn mode_effect(field: VimField, input: NodeRef, value: Signal<String>, shared: SharedVim) {
+    effect(move || {
+        let mode = field.mode.get();
+        if !untracked(|| field.enabled.get()) {
+            return;
+        }
+        let acted = lock(&shared).mode;
+        if mode == acted {
+            return;
+        }
+        let (Some(node), Some(doc)) = (input.node(), input.document()) else {
+            return;
+        };
+        let (Ok(text), Ok(cursor)) = (doc.input_value(node), doc.input_cursor(node)) else {
+            return;
+        };
+        let action = {
+            let mut guard = lock(&shared);
+            guard.mode = mode;
+            guard.vim.enter(acted, mode, &text, cursor)
+        };
+        if let Some(action) = action {
+            apply(&action, field, &shared, input, value);
+        }
+    });
 }
 
 fn full_width() -> Style {
