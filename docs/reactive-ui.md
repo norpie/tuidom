@@ -250,6 +250,11 @@ view! {
 }
 ```
 
+Frames go the same way: `span_frames(...)` cycles frames drawn in spans, and `dyn_frames(...)`
+and `dyn_span_frames(...)` compute the frame list from signals, setting new frames on the same
+node when one changes. `dyn_interval(...)` on any of them binds the interval too. The cycle
+keeps its phase across both.
+
 An attribute key the macro does not know becomes a string attribute on the node, which is
 how tests tag nodes (`test_id: "save"`). A misspelled typed key lands there too, silently;
 only `on_*` names are checked.

@@ -230,6 +230,34 @@ doc.set_frames_interval(spinner, Duration::from_millis(120))?;
 doc.current_frame(spinner)?;      // which frame is showing right now
 ```
 
+### Frames in spans
+
+A frame can be drawn in several styles, as a text node's [spans](styling.md#text-in-several-styles)
+are, for a spinner whose cells each have their own color:
+
+```rust
+use tuidom::spans::{Span, SpanStyle};
+
+let head = SpanStyle::default().color(Color::var("--primary"));
+let track = SpanStyle::default().color(Color::var("--primary").darken(0.5));
+let bar = doc.create_frames_spans(
+    [
+        vec![Span::new("■", head.clone()), Span::new("⬝⬝", track.clone())],
+        vec![Span::new("⬝", track.clone()), Span::new("■", head.clone()), Span::new("⬝", track)],
+    ],
+    Duration::from_millis(60),
+)?;
+doc.set_frames_spans(bar, new_frames)?;
+```
+
+Each frame's spans join into its text, which is what the node is measured on, and their
+colors are evaluated when the frame is painted, so they follow a theme change with no new
+frames set. Plain frames from `create_frames` are frames with no styled spans.
+
+Setting the frames a node already has is a no-op, and so is setting its interval again, so a
+reactive binding can call either whenever it reruns. Frames that only restyle the same text
+repaint without a relayout. Replacing the frames, plain or in spans, keeps the cycle's phase.
+
 ## The animation tick
 
 Transitions and keyframe animations render on a document-wide tick, ~60fps by default:

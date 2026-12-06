@@ -14,6 +14,8 @@
     - [x] Current frame is a function of elapsed time — no per-flip mutation
     - [x] Measured on the largest frame, so cycling never reflows surrounding content
     - [x] Self-paced: a lone frames node renders at its interval, not the animation tick
+    - [x] Frames in spans, each frame drawn in several styles (`create_frames_spans`,
+          `set_frames_spans`); setting the same frames or interval again is a no-op
   - [x] Canvas (cells the app draws itself)
     - [x] The app pushes a `CanvasBuffer` with `set_canvas`; nothing calls back during
           paint, and an equal buffer schedules nothing
@@ -627,6 +629,8 @@ What stays true here regardless of the macro:
 - [x] View layer binding signals to engine nodes, one effect per bound property
   - [x] Dynamic blocks rebuild their content in place on a change
   - [x] Keyed lists move surviving items' nodes, keeping their runtime state
+  - [x] Frames nodes from plain or span frames (`span_frames`, `dyn_frames`, `dyn_span_frames`),
+        with a reactive interval (`dyn_interval`)
   - [x] Portals mount content under the root while keeping the declaring scope
   - [x] Virtual lists, uniform and measured, mounting only the window in view
   - [x] `VirtualListRef::scroll_into_view`
@@ -699,7 +703,7 @@ What stays true here regardless of the macro:
   - [x] `Modal` `on_submit`: Enter in a text field inside it submits the form
   - [x] `Tabs` with the active tab on a lighter fill and the others muted, on no fill of their own
   - [x] `CommandPalette` groups under headings, with right-aligned muted shortcuts and an `esc` hint
-- [x] Feedback: `Spinner`, `ProgressBar`, `Badge`, `Toaster` and toasts, `Tooltip`
+- [x] Feedback: `Spinner`, `SnakeSpinner`, `ProgressBar`, `Badge`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items, separators and headings; `MenuBar`;
       `ContextMenu`; `StatusBar` (no fill of its own) and `KeyHint` (bright key, muted action); `Breadcrumbs`; `Pagination`
   - [x] A menu bar moving between menus from the keyboard and pointer

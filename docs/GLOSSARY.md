@@ -224,7 +224,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Keyframe Animation** — Multi-step animation started with `doc.animate`: typed values at percentages, played for an iteration count in a direction. See [keyframe animations](animation.md#keyframe-animations).
 
-**Frames Node** — Node type cycling through text content on a timer. The current frame is a function of elapsed time, not stored state. See [frames nodes](animation.md#frames-nodes).
+**Frames Node** — Node type cycling through text content on a timer, each frame plain or in spans. The current frame is a function of elapsed time, not stored state. See [frames nodes](animation.md#frames-nodes).
 
 **AnimatableProperty** — Typed keyframe value, one variant per animatable property. A non-animatable property is unrepresentable. See [typed values](animation.md#typed-values).
 

@@ -550,7 +550,12 @@ Tab or an arrow focuses is scrolled into view, through the engine's
 
 ### Feedback
 
-`Spinner` turns on the engine clock while mounted. `ProgressBar` fills a track to a `value`
+`Spinner` turns on the engine clock while mounted. `SnakeSpinner` is a snake of `snake_len`
+cells sliding along a track of `track_width`, one step every `step`, waiting `right_pause` steps
+at the right and `left_pause` at the left, with a gradient from a dim tail to a head in `color`
+(`--primary`). It is one frames node holding the whole cycle as span frames, so it repaints at
+its step pace only while mounted, and a changed prop sets new frames on the same node.
+`ProgressBar` fills a track to a `value`
 from 0 to 1, in a `tone`. `Badge` is a short label on a fill of its `tone`, with its text in
 whichever of black or white reads better there; it takes no focus. `Tooltip` shows a line of text beside its children while focus is
 inside them.
