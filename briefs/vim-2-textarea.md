@@ -149,3 +149,6 @@ can build and test while I review each step.
   Step 1 started with a coder.
 - 19:35 Scope change from the lead (plans/vim.md at 792c4a0, decision 6): `copy_on_select` dropped from
   `TextArea`; copy-on-select is a document setting built by stage 1. Step 4 is the clipboard only.
+- 19:50 Stage 1 landed (main da8dbde); branch rebased onto it. For step 4's tests: `h.runtime().render_flushed()`
+  then `h.runtime().flush_output()`, splitting on `\x1b]52;c;` up to BEL as `tuidom/src/headless.rs`'s
+  `clipboard_writes_in` does; the payload is base64.
