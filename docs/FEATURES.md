@@ -347,6 +347,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] Selection press event: targets the Text node under a press on a selected glyph and
         bubbles; `prevent_default()` on a left press keeps the selection
   - [x] `doc.selection_contains(x, y)` — whether a cell is painted as selected
+  - [x] `doc.set_copy_on_select(bool)` — copy the selection when a drag over document text
+        ends, after the selection end listeners; off by default, Inputs not covered
 - [x] Rendering: selected characters use `selection_bg`/`selection_fg` colors (inherited via style system)
   - [x] Unset colors mean reverse video: selected cells swap fg/bg
   - [x] Focused inputs highlight their selection the same way; masked inputs highlight mask glyphs
@@ -524,6 +526,10 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] Emitted by the next flush, never written from the calling thread
   - [x] Schedules a frame, so it rings when nothing on screen changed
   - [x] Coalesced: several bells before one frame ring once
+- [x] `doc.copy_to_clipboard(text)` — OSC 52 clipboard write
+  - [x] Emitted by the next flush, after any bell and before the frame, and schedules a frame
+  - [x] The last call before a flush wins
+  - [x] Write only: the clipboard is never read
 
 ## DSL / Node Macro
 
@@ -660,7 +666,7 @@ What stays true here regardless of the macro:
 - [x] `on_mount` and `use_document`
 - [x] `use_selection()`, the document selection as a `Derived`; `on_selection_end` for the
       calling scope; `on_selection_press` on elements
-- [x] `App` with `on_quit`, and `mount_on` / `AppSession` for wiring without a terminal
+- [x] `App` with `on_quit` and `copy_on_select`, and `mount_on` / `AppSession` for wiring without a terminal
 - [x] `Harness` for headless component tests, behind the `testing` feature
   - [x] Settles before and after every action and before every read
   - [x] Finds nodes by on-screen text or by attribute

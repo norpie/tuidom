@@ -229,7 +229,8 @@ reached a boundary. See [animation](animation.md).
 
 **`on_selection_end`** — a selection drag was released with text selected. It fires once per
 drag, after the release's mouse up, and carries the selection and the release cell. It is
-document-level, like `on_selection_change`, which reports every step of the same drag. See
+document-level, like `on_selection_change`, which reports every step of the same drag. With
+`set_copy_on_select(true)` the selection is copied to the clipboard after its listeners run. See
 [text selection](focus-and-selection.md#acting-on-a-finished-selection).
 
 ## Blocked nodes swallow events
@@ -536,6 +537,11 @@ Ringing schedules a frame, so a bell still reaches the terminal when nothing on 
 changed. Several bells before that frame produce one — which is all a terminal can make of
 them anyway. What a bell *does* is the terminal's choice: a sound, a visual flash, or
 nothing at all.
+
+`doc.copy_to_clipboard(text)` travels the same way: an OSC 52 sequence
+(`ESC ] 52 ; c ; <base64> BEL`) written by the next flush, after any bell and before the
+frame, and scheduling a frame. The last call before a flush wins. See
+[copying to the clipboard](focus-and-selection.md#copying-to-the-clipboard).
 
 ## Panics and terminal restore
 

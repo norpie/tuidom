@@ -693,6 +693,10 @@ The root closure runs once, like a component body, and everything it creates bel
 root scope, disposed together after the loop returns. `on_quit` runs before that disposal, so
 it can still read the app's signals.
 
+`.copy_on_select(true)` turns on the document's
+[copy-on-select](focus-and-selection.md#copying-to-the-clipboard): a drag over text copies the
+selection to the clipboard on release. It is off by default.
+
 `App` also connects the runtime to the document, so writes from spawned tasks reach the
 screen. `mount_on` does that wiring onto a document you provide, without the terminal loop,
 and returns an `AppSession` that tears everything down when dropped. That is the piece tests

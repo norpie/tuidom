@@ -270,6 +270,23 @@ doc.selection();         // Option<(SelectionPoint, SelectionPoint)>
 doc.clear_selection();
 ```
 
+### Copying to the clipboard
+
+`doc.copy_to_clipboard(text)` puts text on the system clipboard. It is an OSC 52 sequence
+sent with the next flush, like [the bell](events.md#the-bell), so it needs no clipboard crate
+and works over SSH, as far as the terminal allows: most accept OSC 52, some only once
+configured to, and some cap how much they take. Several calls before a flush send only the
+last. Inside tmux it reaches the outer terminal when tmux has `set-clipboard on`.
+
+The engine only writes the clipboard. It never reads it back: a terminal that answers an
+OSC 52 query at all may ask the user first, and many never answer.
+
+`doc.set_copy_on_select(true)` copies the selection whenever a drag over document text is
+released with text selected, the way many terminals do. It is off by default. The copy runs
+after the [`on_selection_end`](#acting-on-a-finished-selection) listeners, as a default action
+would, so one that clears the selection copies nothing. A drag inside an Input selects in the
+input's own value and is not copied, and neither is a selection extended from the keyboard.
+
 There are **no built-in clipboard keybinds**. Bind one yourself:
 
 ```rust
@@ -277,14 +294,14 @@ let d = doc.clone();
 doc.on_key_press(doc.root(), move |key| {
     if key.code == KeyCode::Char('c') {
         if let Some(text) = d.get_selection() {
-            clipboard.set(text);
+            d.copy_to_clipboard(text);
         }
     }
 })?;
 ```
 
-The engine has no business deciding that Ctrl+C means copy rather than interrupt, and no
-way to know which clipboard crate you use.
+The engine has no business deciding that Ctrl+C means copy rather than interrupt, so which
+key copies stays the app's.
 
 ### Selection boundaries
 
@@ -433,17 +450,17 @@ doc.on_selection_change(|event| {
 
 `on_selection_change` fires on every drag move, which is too often to copy or open anything
 from. `on_selection_end` fires once, when a drag over document text is released with text
-selected, so copying on release is one listener:
+selected, so a menu or toolbar at the release is one listener:
 
 ```rust
-let d = doc.clone();
 doc.on_selection_end(move |event| {
     // event.selection, and the release cell in event.x and event.y
-    if let Some(text) = d.get_selection() {
-        clipboard.set(text);
-    }
+    open_menu_at(event.x, event.y);
 });
 ```
+
+Copying on release needs no listener: that is
+[`set_copy_on_select`](#copying-to-the-clipboard).
 
 It fires after the release's mouse up, so a mouse up listener that clears the selection ends
 nothing. A press that only clears the selection fires nothing, and neither does a drag inside

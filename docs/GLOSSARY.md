@@ -214,6 +214,10 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Selection Press** — A press of any button on a cell painted as selected, reported by `on_selection_press` on the Text node under the pointer and bubbling. Its default action is the left press's clear-and-drag, which `prevent_default()` skips. See [pressing on the selection](focus-and-selection.md#pressing-on-the-selection).
 
+**Clipboard Write** — `doc.copy_to_clipboard(text)`, sent as OSC 52 by the next flush like the bell; the last call before a flush wins. The engine writes the clipboard and never reads it. See [copying to the clipboard](focus-and-selection.md#copying-to-the-clipboard).
+
+**Copy on Select** — `doc.set_copy_on_select(true)`, copying the document selection to the clipboard when a selection drag is released, after the selection end listeners. Off by default; drags inside an Input are not copied. `App::copy_on_select` turns it on. See [copying to the clipboard](focus-and-selection.md#copying-to-the-clipboard).
+
 **Selection Colors** — `selection_bg` / `selection_fg`; unset means reverse video. See [selection colors](focus-and-selection.md#selection-colors).
 
 ## Animation
