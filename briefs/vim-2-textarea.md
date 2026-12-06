@@ -112,7 +112,8 @@ is measured with `unicode-width`.
      }>` (`None` from `TextInput` and `NumberInput`). The `Vim` lives in an `Arc<Mutex<Vim>>` in the field,
      locked with `unwrap_or_else(PoisonError::into_inner)` and never held while a signal is written.
    - At mount with vim on, write `Normal` to the mode signal. The input's key handler runs vim first while
-     `enabled`: `Pass` falls through to the submit code as today; `Swallow` calls `prevent_default`; `Act`
+     `enabled`: `Pass` falls through to the submit code as today; `Swallow` calls `prevent_default`, and
+   `stop_propagation` too unless the key is a Ctrl or Alt chord (a pending `d` or digit is vim's); `Act`
      calls `prevent_default` and `stop_propagation` and applies the action: a new text through
      `doc.set_input_value` and then `value.set`, then `set_input_cursor`, then `set_input_selection` for a
      visual range, then the mode signal. Plain Enter in normal mode with `submit_on_enter` set is `Pass` (it
@@ -152,3 +153,10 @@ can build and test while I review each step.
 - 19:50 Stage 1 landed (main da8dbde); branch rebased onto it. For step 4's tests: `h.runtime().render_flushed()`
   then `h.runtime().flush_output()`, splitting on `\x1b]52;c;` up to BEL as `tuidom/src/headless.rs`'s
   `clipboard_writes_in` does; the payload is base64.
+- 20:05 Step 1 reviewed and taken (1e503a6 dependency and `Cargo.lock`, 472826e the core, cherry-picked onto
+  the rebased branch): 42 unit tests over `Vim::key`, crate tests and lint clean per the coder. Its choices
+  where the spec was open, kept: `Swallow` also for pending-only keys and failed motions; `c` over an empty
+  range still inserts; `dw` on a line's last word stops at the first line break; undo restores the
+  before-command cursor; history capped at 1000; `$` sets the goal to the line end; `Vim::enter` into insert
+  keeps the cursor. Step 2's `Swallow` now also stops propagation except for chords, since a pending `d`
+  reaching an ancestor shortcut would be wrong. `mod vim;` carries `#[allow(dead_code)]` until step 2.
