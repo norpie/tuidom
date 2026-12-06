@@ -337,6 +337,9 @@ fn apply(
     if let Some(range) = &action.selection {
         let _ = doc.set_input_selection(node, range.clone());
     }
+    if let Some(copied) = &action.copied {
+        doc.copy_to_clipboard(copied.as_str());
+    }
     lock(shared).mode = action.mode;
     if field.mode.get() != action.mode {
         field.mode.set(action.mode);

@@ -787,6 +787,59 @@ mod vim_mode {
         assert_eq!(v.cursor(), long.len() - 1);
     }
 
+    fn base64(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
+            for i in 0..4 {
+                if i <= chunk.len() {
+                    out.push(char::from(ALPHABET[(n >> (18 - 6 * i) & 63) as usize]));
+                } else {
+                    out.push('=');
+                }
+            }
+        }
+        out
+    }
+
+    /// The payloads of the clipboard writes in the next flush, after `keys`.
+    fn copied_by(v: &mut Vimmed, keys: &str) -> Vec<String> {
+        v.keys(keys);
+        v.h.runtime().render_flushed().unwrap();
+        String::from_utf8_lossy(v.h.runtime().flush_output())
+            .split("\x1b]52;c;")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('\x07').map(|(p, _)| p.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn yanks_deletes_and_changes_write_the_clipboard() {
+        let mut v = vimmed("one two\nthree\nfour", true, false);
+        v.h.runtime().render_flushed().unwrap();
+        assert_eq!(copied_by(&mut v, "yw"), [base64(b"one ")]);
+        assert_eq!(copied_by(&mut v, "yy"), [base64(b"one two\n")]);
+        assert_eq!(copied_by(&mut v, "x"), [base64(b"o")]);
+        assert_eq!(copied_by(&mut v, "cw"), [base64(b"ne")]);
+        assert_eq!(copied_by(&mut v, "Z\u{1b}"), Vec::<String>::new());
+        assert_eq!(copied_by(&mut v, "dd"), [base64(b"Z two\n")]);
+        assert_eq!(v.value.get(), "three\nfour");
+    }
+
+    #[test]
+    fn motions_and_paste_write_nothing() {
+        let mut v = vimmed("one two", true, false);
+        assert_eq!(copied_by(&mut v, "yw"), [base64(b"one ")]);
+        assert!(copied_by(&mut v, "w").is_empty());
+        assert!(copied_by(&mut v, "p").is_empty());
+        assert!(copied_by(&mut v, "u").is_empty());
+    }
+
     #[test]
     fn the_same_keys_work_with_wrapping_off() {
         let long = "aaaa bbbb cccc dddd";
