@@ -415,7 +415,7 @@ both, it is opencode's prompt box, as [the guide](look-and-feel.md#the-prompt-bo
 With `vim: true` a `TextArea` edits the way vim does. It mounts in normal mode, where keys are
 commands and printable keys never type, and `vim_mode`, a `Signal<VimMode>`, is two-way: it shows
 the current mode (`Normal`, `Insert`, `Visual` or `VisualLine`) for the app to draw, say in the
-`footer`, and writing it switches the mode as if the key had been pressed. Tab and Shift-Tab
+`footer`, and writing it switches the mode. Tab and Shift-Tab
 still move focus.
 
 Normal mode has the motions `h j k l`, `w b e`, `0 ^ $`, `gg` and `G`, and Enter or `+` for the

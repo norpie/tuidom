@@ -32,11 +32,10 @@ use crate::text_input::{Submit, TextField, VimField, text_field};
 /// With `vim`, the area edits like vim: it mounts in normal mode, where keys are commands and
 /// printable keys never type, with the usual motions, counts, `d`, `c` and `y` operators, `p`,
 /// `r`, `u` and Ctrl-r, and the visual modes. Yanks, deletes and changes also write the system
-/// clipboard. `vim_mode` is a two-way signal of the current
-/// [`VimMode`]: reading it shows the mode, and writing it switches mode. Escape leaves insert
-/// and visual modes without reaching an enclosing [`Modal`](crate::Modal); in normal mode it is
-/// left to it. With `submit_on_enter`, Enter in normal mode submits; otherwise it moves to the
-/// next line.
+/// clipboard. `vim_mode` is a two-way signal of the current [`VimMode`]: reading it shows the
+/// mode, and writing it switches mode. Escape leaves insert and visual modes without reaching an
+/// enclosing [`Modal`](crate::Modal); in normal mode it is left to it. With `submit_on_enter`,
+/// Enter in normal mode submits; otherwise it moves to the next line.
 ///
 /// `style` is merged over the field's frame.
 #[component]
