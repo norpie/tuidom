@@ -4707,3 +4707,132 @@ fn a_dyn_interval_changes_the_pace_of_the_same_node() {
     h.advance(Duration::from_millis(1000));
     assert_ne!(h.row(0), before);
 }
+
+// ---- text(..) and frames(..) in templates ---------------------------------------------------
+
+fn row_style() -> Style {
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Row);
+    style
+}
+
+/// The only child of the root's only child: the node a `box { .. }` template holds.
+fn only_grandchild(doc: &Document) -> NodeId {
+    let outer = doc.get_children(doc.root())[0];
+    let children = doc.get_children(outer);
+    assert_eq!(children.len(), 1);
+    children[0]
+}
+
+#[test]
+fn template_text_takes_a_number_a_string_and_a_str() {
+    let count = state(7);
+    let name = String::from("ann");
+    let mut h = Harness::new(12, 1, move || {
+        let borrowed: &str = "x";
+        crate::view! {
+            box {
+                style: row_style(),
+                text(count.get()),
+                text(name),
+                text(borrowed),
+            }
+        }
+    });
+    assert_eq!(h.row(0).trim_end(), "7annx");
+    count.set(42);
+    assert_eq!(h.row(0).trim_end(), "42annx");
+}
+
+#[test]
+fn template_text_takes_spans_and_patches_them_in_place() {
+    let red = SpanStyle::default().color(Color::red());
+    let blue = SpanStyle::default().color(Color::blue());
+    let line = state(vec![
+        Span::new("a", red.clone()),
+        Span::new("b", blue.clone()),
+    ]);
+    let mut h = Harness::new(4, 1, move || crate::view! { box { text(line.get()) } });
+    let doc = h.document().clone();
+    let node = only_grandchild(&doc);
+    assert_eq!(h.row(0).trim_end(), "ab");
+    assert_eq!(
+        h.cell(0, 0).unwrap().fg,
+        Some(ScreenColor::from_rgb(255, 0, 0))
+    );
+
+    line.set(vec![Span::new("a", blue), Span::new("b", red)]);
+    assert_eq!(h.row(0).trim_end(), "ab");
+    assert!(h.cell(0, 0).unwrap().fg.unwrap().b > 200);
+    assert_eq!(only_grandchild(&doc), node);
+}
+
+#[test]
+fn template_text_borrows_a_captured_span_list() {
+    let mut h = Harness::new(4, 1, || {
+        let spans = vec![Span::new("hi", SpanStyle::default().color(Color::red()))];
+        let array = [Span::plain("!")];
+        crate::view! {
+            box {
+                style: row_style(),
+                text(spans),
+                text(&array),
+            }
+        }
+    });
+    assert_eq!(h.row(0).trim_end(), "hi!");
+    assert_eq!(
+        h.cell(0, 0).unwrap().fg,
+        Some(ScreenColor::from_rgb(255, 0, 0))
+    );
+}
+
+#[test]
+fn template_frames_take_a_const_slice_of_strings() {
+    const FRAMES: &[&str] = &["a", "b"];
+    let mut h = Harness::new(4, 1, || {
+        crate::view! { box { frames(FRAMES, Duration::from_millis(100)) } }
+    });
+    assert_eq!(h.row(0).trim_end(), "a");
+    h.advance(Duration::from_millis(100));
+    assert_eq!(h.row(0).trim_end(), "b");
+}
+
+#[test]
+fn template_frames_take_span_frames() {
+    let mut h = Harness::new(4, 1, || {
+        crate::view! { box { frames(color_frames(), Duration::from_millis(100)) } }
+    });
+    assert_eq!(
+        h.cell(0, 0).unwrap().fg,
+        Some(ScreenColor::from_rgb(255, 0, 0))
+    );
+    h.advance(Duration::from_millis(100));
+    assert!(h.cell(0, 0).unwrap().fg.unwrap().b > 200);
+}
+
+#[test]
+fn template_frames_follow_a_list_and_an_interval_on_the_same_node() {
+    let letters = state(vec!["a", "b"]);
+    let step = state(Duration::from_millis(100));
+    let mut h = Harness::new(4, 1, move || {
+        crate::view! { box { frames(letters.get(), step.get()) } }
+    });
+    let doc = h.document().clone();
+    let node = only_grandchild(&doc);
+    assert_eq!(h.row(0).trim_end(), "a");
+    h.advance(Duration::from_millis(100));
+    assert_eq!(h.row(0).trim_end(), "b");
+
+    letters.set(vec!["x", "y"]);
+    assert_eq!(h.row(0).trim_end(), "y");
+    // The phase counts from the node's start: 200ms in, a 1s interval is on its first frame.
+    step.set(Duration::from_millis(1000));
+    h.advance(Duration::from_millis(100));
+    assert_eq!(h.row(0).trim_end(), "x");
+    h.advance(Duration::from_millis(500));
+    assert_eq!(h.row(0).trim_end(), "x");
+    h.advance(Duration::from_millis(500));
+    assert_eq!(h.row(0).trim_end(), "y");
+    assert_eq!(only_grandchild(&doc), node);
+}

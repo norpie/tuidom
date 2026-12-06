@@ -51,6 +51,10 @@ pub use runtime::{
 #[doc(hidden)]
 pub mod __private {
     pub use crate::prop::{Assign, AssignAny, AssignEq, FromPropExpr, PropValue, prop_expr};
+    pub use crate::view::template::{
+        FramesFromSpans, FramesFromStrings, SpanFrame, TextFromSpans, TextFromString,
+    };
+    pub use crate::view::{__dyn_frames_content, __dyn_text_content, FramesContent, TextContent};
 }
 
 // `component` names two things in two namespaces: the attribute macro (macro namespace) that

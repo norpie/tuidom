@@ -21,6 +21,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote, quote_spanned};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
+use syn::spanned::Spanned;
 use syn::{
     Attribute, Expr, ExprLit, FnArg, Ident, ItemFn, Lit, LitStr, Pat, PatType, Token, Type,
     Visibility, braced, parenthesized,
@@ -57,7 +58,9 @@ use syn::{
 ///   a comma-separated mix of attributes and children; a nested element or `text(..)` is a
 ///   child. A `canvas` or `image` takes no children.
 /// - **Text** — `text("literal")` is a static node; `text(expr)` is a reactive hole updated in
-///   place (`expr` is stringified through `Display`). A bare `"literal"` child is static text.
+///   place. `expr` is anything `ToString`, or a list of `Span`s (a `Vec`, array or slice) drawn
+///   each in a style of its own; it is borrowed, not moved. A bare `"literal"` child is static
+///   text.
 ///   `text(..) { style: s }` styles the node, always reactively. A text node inherits nothing
 ///   from its box, so this is how it gets a color other than the document's default
 ///   foreground, or bold, italic, and underline.
@@ -85,9 +88,12 @@ use syn::{
 ///   `{ fragment(iter) }`).
 /// - **Control flow** — `if` / `else if` / `else`, `match scrutinee { pat => body, … }`, and
 ///   `each i, value in collection [key = …] { … }` (`_` for an unwanted binding).
-/// - **Frames** — `frames(list, interval)` cycles through `list` (an iterable of strings), one
-///   frame every `interval` (a `Duration`), for a spinner. Both are evaluated once when the node is
-///   built. `frames(..) { style: s }` styles it, always reactively.
+/// - **Frames** — `frames(list, interval)` cycles through `list`, one frame every `interval` (a
+///   `Duration`), for a spinner. `list` is a `Vec`, array or slice of anything `ToString`, or of
+///   span lists for frames drawn in spans; like `text(..)`'s value it is borrowed. An array of
+///   string literals is static; any other list binds reactively, and so does the interval, setting
+///   new frames or a new pace on the same node, which keeps its phase. `frames(..) { style: s }`
+///   styles it, always reactively.
 /// - **Portal** — `portal { … }` mounts its children as the last children of the document root,
 ///   so they draw over everything, while staying in the declaring component's scope. It takes
 ///   children only, no attributes.
@@ -98,7 +104,8 @@ use syn::{
 /// name — which it is for downstream users, and in-crate via `extern crate self as tuidom_ui`.
 ///
 /// Values dispatch on **literal-vs-expression**: a literal is applied once and statically,
-/// anything else binds reactively (a `dyn_*` setter or a `dyn_text` hole). The exceptions follow
+/// anything else binds reactively (a `dyn_*` setter or a reactive text hole). A frames list
+/// counts as a literal when it is an array of string literals; an interval never does. The exceptions follow
 /// the key's type: a `Style` is never a literal, so the style keys always bind reactively; events
 /// take their closure as the handler; `bind_value:` and `ref:` pass their handle through; and
 /// `transitions:` and `trap_focus:` are applied once whatever they are. An `if`,
@@ -1257,7 +1264,7 @@ impl Node {
                 interval,
                 style,
             } => {
-                let frames = quote! { ::tuidom_ui::frames(#list, #interval) };
+                let frames = frames_node(list, interval);
                 match style {
                     Some(style) => quote! { #frames.dyn_style(move || #style) },
                     None => frames,
@@ -1471,13 +1478,57 @@ fn empty_view() -> TokenStream2 {
 }
 
 /// Lower a text node. A string literal is a static [`text`] node; any other expression is a
-/// reactive text hole, updated in place through `dyn_text` — stringified through `Display` so a
-/// non-`String` value (an integer, a `&str`) drops in without ceremony.
+/// reactive text hole updated in place, as plain text when it is `ToString` (an integer, a
+/// `&str`) and as spans when it is a span list.
 fn text_node(expr: &Expr) -> TokenStream2 {
     if is_str_literal(expr) {
-        quote! { ::tuidom_ui::text(#expr) }
+        return quote! { ::tuidom_ui::text(#expr) };
+    }
+    // Borrowed, as `ToString::to_string(&expr)` would, so a captured value is not moved out of
+    // the `Fn` closure. The method resolves to the `ToString` or the span list trait by the
+    // value's type; spanned on the value so a type that is neither is reported there.
+    let content = quote_spanned! {expr.span()=>
+        (&(#expr)).__tuidom_text_content()
+    };
+    quote! {
+        ::tuidom_ui::__private::__dyn_text_content(move || {
+            #[allow(unused_imports)]
+            use ::tuidom_ui::__private::{TextFromSpans as _, TextFromString as _};
+            #content
+        })
+    }
+}
+
+/// Lower a frames node. A list of string literals is static; any other list binds reactively,
+/// as plain or span frames by its items' type (see [`text_node`]). The interval is a
+/// `Duration`, never a literal, so it always binds.
+fn frames_node(list: &Expr, interval: &Expr) -> TokenStream2 {
+    let frames = if is_str_literal_list(list) {
+        quote! { ::tuidom_ui::frames(#list, ::std::time::Duration::ZERO) }
     } else {
-        quote! { ::tuidom_ui::dyn_text(move || ::std::string::ToString::to_string(&(#expr))) }
+        let content = quote_spanned! {list.span()=>
+            (&(#list)).__tuidom_frames_content()
+        };
+        quote! {
+            ::tuidom_ui::__private::__dyn_frames_content(
+                move || {
+                    #[allow(unused_imports)]
+                    use ::tuidom_ui::__private::{FramesFromSpans as _, FramesFromStrings as _};
+                    #content
+                },
+                ::std::time::Duration::ZERO,
+            )
+        }
+    };
+    quote! { #frames.dyn_interval(move || #interval) }
+}
+
+/// An array of string literals, or a reference to one.
+fn is_str_literal_list(expr: &Expr) -> bool {
+    match expr {
+        Expr::Reference(reference) => is_str_literal_list(&reference.expr),
+        Expr::Array(array) => array.elems.iter().all(is_str_literal),
+        _ => false,
     }
 }
 

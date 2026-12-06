@@ -1,0 +1,53 @@
+error[E0599]: the method `__tuidom_text_content` exists for reference `&Vec<{integer}>`, but its trait bounds were not satisfied
+ --> tests/ui/text_neither_string_nor_spans.rs:6:18
+  |
+6 |     view! { text(vec![1, 2]) }
+  |                  ^^^
+  |
+ ::: $RUST/alloc/src/vec/mod.rs
+  |
+  | pub struct Vec<T, #[unstable(feature = "allocator_api", issue = "32838")] A: Allocator = Global> {
+  | ------------------------------------------------------------------------------------------------ doesn't satisfy `Vec<{integer}>: SpanFrame`, `Vec<{integer}>: TextFromSpans`, `Vec<{integer}>: TextFromString` or `Vec<{integer}>: ToString`
+  |
+  = note: the following trait bounds were not satisfied:
+          `Vec<{integer}>: SpanFrame`
+          which is required by `Vec<{integer}>: TextFromSpans`
+          `Vec<{integer}>: ToString`
+          which is required by `Vec<{integer}>: TextFromString`
+          `&Vec<{integer}>: SpanFrame`
+          which is required by `&Vec<{integer}>: TextFromSpans`
+          `&Vec<{integer}>: ToString`
+          which is required by `&Vec<{integer}>: TextFromString`
+          `[{integer}]: SpanFrame`
+          which is required by `[{integer}]: TextFromSpans`
+          `[{integer}]: ToString`
+          which is required by `[{integer}]: TextFromString`
+
+error[E0599]: the method `__tuidom_frames_content` exists for reference `&Vec<Vec<{integer}>>`, but its trait bounds were not satisfied
+  --> tests/ui/text_neither_string_nor_spans.rs:10:20
+   |
+10 |     view! { frames(vec![vec![1]], Duration::from_millis(80)) }
+   |                    ^^^ method cannot be called on `&Vec<Vec<{integer}>>` due to unsatisfied trait bounds
+   |
+  ::: $RUST/alloc/src/vec/mod.rs
+   |
+   | pub struct Vec<T, #[unstable(feature = "allocator_api", issue = "32838")] A: Allocator = Global> {
+   | ------------------------------------------------------------------------------------------------ doesn't satisfy `Vec<Vec<{integer}>>: FramesFromSpans` or `Vec<Vec<{integer}>>: FramesFromStrings`
+   |
+   = note: the following trait bounds were not satisfied:
+           `&'a Vec<{integer}>: SpanFrame`
+           which is required by `Vec<Vec<{integer}>>: FramesFromSpans`
+           `&'a Vec<{integer}>: ToString`
+           which is required by `Vec<Vec<{integer}>>: FramesFromStrings`
+           `&'a &Vec<Vec<{integer}>>: IntoIterator`
+           which is required by `&Vec<Vec<{integer}>>: FramesFromSpans`
+           `&'a &Vec<Vec<{integer}>>: Iterator`
+           which is required by `&Vec<Vec<{integer}>>: FramesFromSpans`
+           `&'a &Vec<Vec<{integer}>>: IntoIterator`
+           which is required by `&Vec<Vec<{integer}>>: FramesFromStrings`
+           `&'a &Vec<Vec<{integer}>>: Iterator`
+           which is required by `&Vec<Vec<{integer}>>: FramesFromStrings`
+           `&'a Vec<{integer}>: SpanFrame`
+           which is required by `[Vec<{integer}>]: FramesFromSpans`
+           `&'a Vec<{integer}>: ToString`
+           which is required by `[Vec<{integer}>]: FramesFromStrings`

@@ -78,6 +78,7 @@ use crate::runtime::{Scope, ScopeId, Signal, effect, state, untracked, with_inli
 mod layout_watch;
 mod node_ref;
 mod selection;
+pub(crate) mod template;
 mod virtual_grid;
 mod virtual_grid_ref;
 mod virtual_ref;
@@ -191,8 +192,11 @@ struct TextView {
 }
 
 /// What a text node shows: plain text, or spans each drawn in a style of its own.
-enum TextContent {
+#[doc(hidden)]
+pub enum TextContent {
+    /// Plain text.
     Plain(String),
+    /// Spans, each in a style of its own.
     Spans(Vec<Span>),
 }
 
@@ -205,8 +209,11 @@ struct FramesView {
 
 /// The frames a frames node cycles through: plain strings, or spans each drawn in a style of
 /// its own.
-enum FramesContent {
+#[doc(hidden)]
+pub enum FramesContent {
+    /// Plain frames.
     Plain(Vec<String>),
+    /// Frames drawn in spans.
     Spans(Vec<Vec<Span>>),
 }
 
@@ -443,6 +450,19 @@ where
     })
 }
 
+/// A text node whose content, plain or spans, tracks the signals its closure reads. What
+/// `view!` lowers a non-literal `text(..)` to.
+#[doc(hidden)]
+pub fn __dyn_text_content<F>(f: F) -> Text
+where
+    F: Fn() -> TextContent + Send + Sync + 'static,
+{
+    Text(TextView {
+        content: Source::Reactive(Box::new(f)),
+        style: None,
+    })
+}
+
 /// A text node description, built by [`text`], [`dyn_text`], [`spans`] or [`dyn_spans`].
 ///
 /// A text node resolves its own style and inherits nothing from the box around it, so its
@@ -529,6 +549,20 @@ where
 {
     Frames(FramesView {
         content: Source::Reactive(Box::new(move || FramesContent::Spans(f()))),
+        interval: Source::Static(interval),
+        style: None,
+    })
+}
+
+/// A frames node whose frames, plain or spans, track the signals its closure reads. What
+/// `view!` lowers a non-literal `frames(..)` list to.
+#[doc(hidden)]
+pub fn __dyn_frames_content<F>(f: F, interval: Duration) -> Frames
+where
+    F: Fn() -> FramesContent + Send + Sync + 'static,
+{
+    Frames(FramesView {
+        content: Source::Reactive(Box::new(f)),
         interval: Source::Static(interval),
         style: None,
     })

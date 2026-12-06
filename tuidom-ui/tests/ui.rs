@@ -2,7 +2,7 @@
 //! type-checked — an unknown prop, a missing required prop, stray children on a component that
 //! takes none, a PascalCase name that is not a component, and in a reactive body a mutating
 //! method on a signal, a borrow returned out of a read, and a signal read where its handle is
-//! wanted.
+//! wanted; and a `text(..)` or `frames(..)` value that is neither `ToString` nor spans.
 //!
 //! Unlike the parse-time cases in `tuidom-ui-macros` (which abort before emitting any
 //! `::tuidom_ui::…` code), these expand to a real props struct and typestate builder, so they
