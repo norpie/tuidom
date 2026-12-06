@@ -264,7 +264,9 @@ view! {
 ```
 
 Both values are borrowed, as `ToString::to_string(&value)` would borrow them, so a list kept in
-a variable is not moved out of the binding. The type picks plain text or spans; one that is
+a variable is not moved out of the binding. That is also why a frame list has to be a
+collection rather than an iterator: `frames((0..8).map(f), d)` needs a `.collect::<Vec<_>>()`,
+since an iterator can't be walked through a borrow. The type picks plain text or spans; one that is
 neither is a compile error at the value. The builders `spans(...)`, `dyn_spans(...)`,
 `span_frames(...)`, `dyn_frames(...)`, `dyn_span_frames(...)` and `dyn_interval(...)` do the same
 from code that builds views without the macro.
