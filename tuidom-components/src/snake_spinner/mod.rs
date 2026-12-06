@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tuidom::spans::{Span, SpanStyle};
 use tuidom::style::{Color, Style};
-use tuidom_ui::{View, boxed, component, dyn_span_frames};
+use tuidom_ui::{View, component, view};
 
 const SNAKE: &str = "■";
 const TRACK: &str = "⬝";
@@ -34,26 +34,21 @@ pub fn SnakeSpinner(
     #[prop(default = Color::var("--primary"))] color: Color,
     #[prop(default)] style: Style,
 ) -> View {
-    // Built without `view!`: a view hole mounts behind a marker node, and the spinner's box
-    // holds the frames node alone.
-    boxed()
-        .dyn_style(move || style.get())
-        .child(
-            dyn_span_frames(
-                move || {
-                    cycle(
-                        track_width.get(),
-                        snake_len.get(),
-                        right_pause.get(),
-                        left_pause.get(),
-                        &color.get(),
-                    )
-                },
-                Duration::from_millis(60),
-            )
-            .dyn_interval(move || step.get()),
-        )
-        .into()
+    view! {
+        box {
+            style: style.get(),
+            frames(
+                cycle(
+                    track_width.get(),
+                    snake_len.get(),
+                    right_pause.get(),
+                    left_pause.get(),
+                    &color.get(),
+                ),
+                step.get(),
+            ),
+        }
+    }
 }
 
 /// One frame per step of the cycle, the pauses as repeats of the empty-track frame.
