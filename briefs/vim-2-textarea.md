@@ -1,13 +1,13 @@
-# Brief: vim mode and copy-on-select for `TextArea`
+# Brief: vim mode for `TextArea`
 
 Role: worker. Branch: `worktree-vim-2-textarea` from `main`. Files it may touch: `tuidom-components/`
 (sources, tests, examples), `docs/components.md`, `docs/FEATURES.md`, and, only after rebasing onto `main`
 with stage 1 landed, `docs/GLOSSARY.md` and `docs/code.md`. This brief.
 
 Plan: `plans/vim.md`, stage 2; read its Decisions, which are the spec. Stage 1 (`briefs/done/vim-1-engine.md`)
-adds `doc.copy_to_clipboard` and an end-of-drag event for Inputs in the engine, at the same time. Build vim
+adds `doc.copy_to_clipboard` and a document copy-on-select setting in the engine, at the same time. Build vim
 mode first with yanks going to an internal register; the lead tells you when stage 1 lands, and then you
-rebase onto `main` and wire yanks/deletes to the clipboard and add `copy_on_select`. Don't touch `tuidom/`;
+rebase onto `main` and wire yanks/deletes to the clipboard. Copy-on-select is the engine's (decision 6), not this stage's. Don't touch `tuidom/`;
 if you need something from the engine, message the lead.
 
 ## The symptom
@@ -25,7 +25,6 @@ What has to exist:
 - Yank, delete, change and `x` write the clipboard and an internal register; `p`/`P` paste from the
   register, linewise when it was yanked linewise.
 - Esc, Enter and `submit_on_enter` as in decision 5.
-- `copy_on_select: bool` on `TextArea`: copies the selection when a mouse drag inside it ends.
 
 ## The evidence
 
@@ -39,8 +38,8 @@ What has to exist:
 
 Harness tests for each mode change, each motion and operator with and without a count, undo/redo across
 inserts and operators, paste charwise and linewise, Esc inside a `Modal` not closing it in insert mode, the
-cursor shape per mode, and wrapping on and off. With stage 1 in: yanks and `copy_on_select` show the OSC 52
-sequence in the flush. `docs/components.md` documents both props; the showcase gets a vim text area with its
+cursor shape per mode, and wrapping on and off. With stage 1 in: yanks, deletes, changes and `x` show the OSC 52
+sequence in the flush. `docs/components.md` documents `vim` and `vim_mode`; the showcase gets a vim text area with its
 mode in the footer. Lint and the full tests pass.
 
 ## Steps
@@ -134,11 +133,10 @@ is measured with `unicode-width`.
    registers, undo, Esc and Enter); a FEATURES line; the showcase's Notes area gets `vim: true` and a footer
    showing the mode. Check: lint, full tests.
 
-4. **After stage 1 lands, on a branch rebased onto `main`: clipboard and `copy_on_select`**
+4. **After stage 1 lands, on a branch rebased onto `main`: the clipboard**
    (`text_input/mod.rs`, `text_area/mod.rs`, `text_area/tests.rs`, `docs/components.md`,
-   `docs/FEATURES.md`, `docs/GLOSSARY.md`, `docs/code.md`). Apply `copied` with `doc.copy_to_clipboard`;
-   `copy_on_select: bool` on `TextArea` copies the Input's selection on stage 1's drag-end event. Check:
-   Harness tests reading the OSC 52 sequence from the flush for a yank, a delete and a drag; lint, full tests.
+   `docs/FEATURES.md`, `docs/GLOSSARY.md`, `docs/code.md`). Apply `copied` with `doc.copy_to_clipboard`. Check: Harness
+   tests reading the OSC 52 sequence from the flush for a yank, a delete, a change and `x`; lint, full tests.
 
 Built by a `coder`: four steps write code, and the vim core is a large, well-specified piece that a coder
 can build and test while I review each step.
@@ -149,3 +147,5 @@ can build and test while I review each step.
   effect in step 2 must not find the vim lock held: write the mode after releasing it. `bind_value` skips a
   write equal to the Input's value, so setting the Input first and then the signal costs no cursor jump.
   Step 1 started with a coder.
+- 19:35 Scope change from the lead (plans/vim.md at 792c4a0, decision 6): `copy_on_select` dropped from
+  `TextArea`; copy-on-select is a document setting built by stage 1. Step 4 is the clipboard only.
