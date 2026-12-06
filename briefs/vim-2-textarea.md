@@ -144,3 +144,8 @@ Built by a `coder`: four steps write code, and the vim core is a large, well-spe
 can build and test while I review each step.
 
 ## Findings
+- 19:30 Branch renamed from the harness's `worktree-agent-ad7afc0fe434011b9` to `worktree-vim-2-textarea`.
+  Signal writes run their effects synchronously (`tuidom-ui/src/runtime/signal.rs` `set`), so the mode
+  effect in step 2 must not find the vim lock held: write the mode after releasing it. `bind_value` skips a
+  write equal to the Input's value, so setting the Input first and then the signal costs no cursor jump.
+  Step 1 started with a coder.
