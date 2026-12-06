@@ -74,6 +74,22 @@ fn an_off_thread_write_reaches_the_dom_on_the_next_pump() {
 }
 
 #[test]
+fn copy_on_select_reaches_the_document_only_when_asked_for() {
+    let doc = Document::new().unwrap();
+    let _session = App::new(|| dyn_text(|| "x".to_string()))
+        .mount_on(&doc)
+        .unwrap();
+    assert!(!doc.copy_on_select());
+
+    let doc = Document::new().unwrap();
+    let _session = App::new(|| dyn_text(|| "x".to_string()))
+        .copy_on_select(true)
+        .mount_on(&doc)
+        .unwrap();
+    assert!(doc.copy_on_select());
+}
+
+#[test]
 fn closing_the_session_disposes_the_root_and_stops_routing() {
     let doc = Document::new().unwrap();
     let value = state(0);

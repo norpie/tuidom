@@ -46,6 +46,7 @@ use crate::view::{Mounted, View, component, mount_owned, provide_document};
 pub struct App {
     root: Box<dyn FnOnce() -> View + Send + Sync>,
     on_quit: Option<Box<dyn FnOnce() + Send>>,
+    copy_on_select: bool,
 }
 
 impl App {
@@ -58,6 +59,7 @@ impl App {
         App {
             root: Box::new(move || root().into()),
             on_quit: None,
+            copy_on_select: false,
         }
     }
 
@@ -68,6 +70,13 @@ impl App {
         F: FnOnce() + Send + 'static,
     {
         self.on_quit = Some(Box::new(f));
+        self
+    }
+
+    /// Copy the document text selection to the clipboard when a selection drag ends; see
+    /// [`Document::set_copy_on_select`]. Off by default.
+    pub fn copy_on_select(mut self, enabled: bool) -> Self {
+        self.copy_on_select = enabled;
         self
     }
 
@@ -83,6 +92,10 @@ impl App {
     pub fn mount_on(self, doc: &Document) -> Result<AppSession> {
         // The waker holds a document clone, dropped when the session is removed. The hook
         // captures only the id, so after teardown it finds no session and drains nothing.
+        // Only turned on, so an app that leaves it off keeps a setting made on `doc` itself.
+        if self.copy_on_select {
+            doc.set_copy_on_select(true);
+        }
         let waker_doc = doc.clone();
         let session = register_session(Arc::new(move || waker_doc.request_runtime_flush()));
         doc.set_runtime_flush_hook(Arc::new(move || flush_session(session)));
