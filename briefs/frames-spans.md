@@ -109,3 +109,5 @@ tests passing, and is one commit.
 Who builds: steps 1-3 write code, so they go to a `coder`, resumed step by step; step 4 (docs) I write myself.
 
 ## Findings
+- 18:50: step 1 sent to a coder. Docs for step 4 drafted in the worktree meanwhile (animation, components,
+  FEATURES, GLOSSARY, reactive-ui), held uncommitted until the API they name lands.
