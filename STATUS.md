@@ -5,12 +5,12 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker `vim-1-engine`: OSC 52 clipboard and Input drag-end event, `briefs/vim-1-engine.md` (19:20)
+- worker `vim-1-engine`: OSC 52 clipboard and document copy-on-select, `briefs/vim-1-engine.md` (19:20)
 - worker `vim-2-textarea`: vim mode for `TextArea`, `briefs/vim-2-textarea.md` (19:20)
 
 ## Next
 
-- `vim-2-textarea` rebases onto stage 1 when it lands, then adds clipboard yanks and `copy_on_select`.
+- `vim-2-textarea` rebases onto stage 1 when it lands, then sends yanks to the clipboard.
 - `style` closes after the user's look at the showcase and tracker.
 
 ## Milestones

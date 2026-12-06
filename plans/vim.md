@@ -1,7 +1,7 @@
 # Plan: `vim`, vim mode and copy-on-select for the text area (2026-12-06)
 
-PLAN.md's `vim`: an opt-in vim mode for `TextArea`, an option to copy a mouse selection on release, and the
-clipboard both need.
+PLAN.md's `vim`: an opt-in vim mode for `TextArea`, a document option to copy the text selection when a drag
+ends, and the clipboard both need.
 
 ## Where it starts
 
@@ -28,20 +28,23 @@ clipboard both need.
 5. **Defaults until the user says otherwise.** `vim` is off by default. With it on, the area mounts in normal
    mode. `j`/`k` move by logical line (vim's default; `gj`/`gk` left out). Esc in insert mode goes to normal
    and does not reach a `Modal`; Esc in normal mode passes on as today. Enter in normal mode submits when
-   `submit_on_enter` is set, and otherwise moves to the next line's first non-blank. Copy-on-select is a
-   `copy_on_select` prop on `TextArea` only.
+   `submit_on_enter` is set, and otherwise moves to the next line's first non-blank.
+6. **Copy-on-select is for the document selection (user, 12-06).** A document setting, off by default,
+   that copies the document text selection with `copy_to_clipboard` when a selection drag ends (the moment
+   `on_selection_end` fires). It lives in the engine; drags inside an Input are not covered, so no Input
+   drag-end event is built. Whether `tuidom-ui`'s `App` also exposes it: yes, as a builder option
+   (default until the user says otherwise).
 
 ## Stages
 
-1. **Engine: clipboard and Input selection end** (`briefs/vim-1-engine.md`). Exit: both exist with tests
+1. **Engine: clipboard and copy-on-select** (`briefs/vim-1-engine.md`). Exit: both exist with tests
    through headless flush output and simulated drags, and the docs and glossary describe them.
    - [ ] `doc.copy_to_clipboard`, OSC 52 on the next flush
-   - [ ] an event at the end of a drag inside an Input with a selection
-2. **Components: vim mode and copy-on-select** (`briefs/vim-2-textarea.md`). Exit: the decisions above
-   hold in `Harness` tests, `docs/components.md` describes both, and the showcase has a vim text area.
+   - [ ] a document copy-on-select setting, and an `App` option for it
+2. **Components: vim mode** (`briefs/vim-2-textarea.md`). Exit: the decisions above
+   hold in `Harness` tests, `docs/components.md` describes it, and the showcase has a vim text area.
    - [ ] vim mode with undo
    - [ ] yanks and deletes to the clipboard (after stage 1 lands)
-   - [ ] `copy_on_select` (after stage 1 lands)
 
 ## Left open
 
@@ -50,3 +53,5 @@ clipboard both need.
 - 2026-12-06 19:20 Milestone opened from the user's request; decisions 1-4 from the user. Stage 1 and the
   vim part of stage 2 start in parallel: stage 1 touches only `tuidom/` and the engine guides, stage 2 only
   `tuidom-components/` until it rebases onto stage 1.
+- 2026-12-06 19:30 The user corrected copy-on-select: it is for the document selection, not the text area
+  (decision 6). Both workers told; the Input drag-end event and `TextArea`'s `copy_on_select` are dropped.
