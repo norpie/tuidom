@@ -5,7 +5,7 @@ Role: worker. Branch: `worktree-vim-1-engine` from `main`. Files it may touch: `
 `docs/rendering.md`, `docs/GLOSSARY.md`, `docs/FEATURES.md`, `docs/code.md`, this brief; since the
 scope change (lead, 12-06 19:40) also `tuidom-ui/src/app/` and `docs/reactive-ui.md`.
 
-Plan: `plans/vim.md`, stage 1. Stage 2 (`briefs/vim-2-textarea.md`) builds on both items; it runs at the
+Plan: `plans/vim.md`, stage 1. Stage 2 (`briefs/done/vim-2-textarea.md`) builds on both items; it runs at the
 same time in `tuidom-components/`, so leave that crate alone.
 
 ## The symptom

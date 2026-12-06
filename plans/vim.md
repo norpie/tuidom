@@ -41,10 +41,10 @@ ends, and the clipboard both need.
    through headless flush output and simulated drags, and the docs and glossary describe them.
    - [x] `doc.copy_to_clipboard`, OSC 52 on the next flush
    - [x] a document copy-on-select setting, and an `App` option for it
-2. **Components: vim mode** (`briefs/vim-2-textarea.md`). Exit: the decisions above
+2. **Components: vim mode** (done; waits on the user's look at the showcase) (`briefs/done/vim-2-textarea.md`). Exit: the decisions above
    hold in `Harness` tests, `docs/components.md` describes it, and the showcase has a vim text area.
-   - [ ] vim mode with undo
-   - [ ] yanks and deletes to the clipboard (after stage 1 lands)
+   - [x] vim mode with undo
+   - [x] yanks and deletes to the clipboard
 
 ## Left open
 
@@ -59,3 +59,6 @@ ends, and the clipboard both need.
   `copy_on_select`, `App::copy_on_select`. Reuses the base64 encoder in `image.rs`. Copy happens after the
   `on_selection_end` listeners. 1841 tests pass. `Harness` has no copy-on-select option; tests set it on the
   document.
+- 2026-12-06 20:10 Stage 2 landed (329c6ab..f903150): `TextArea` `vim` and `vim_mode`, `VimMode`, the vim
+  core in `text_area/vim.rs`, wired through `text_field`. 42 core and 17 Harness tests; 1900 tests pass. The
+  showcase's Notes area runs in vim mode with the mode in its footer. The exit now waits on the user's look.
