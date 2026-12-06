@@ -42,4 +42,27 @@ a document-text drag fire none. Lint and the full tests pass. Glossary entries f
 
 ## Steps
 
+1. **Clipboard write.** `Document::copy_to_clipboard(text: impl Into<String>)` stores the text in a
+   `pending_clipboard: Mutex<Option<String>>` on `DocumentInner` (last call wins) and calls `request_frame`.
+   The flushes take an `Outbound { bell, clipboard }` in place of `bell: bool`, claimed by one
+   `take_outbound()`, and write the bell then `ESC ] 52 ; c ; <base64> BEL` ahead of the synchronized update.
+   Base64 is a small in-crate encoder (no dependency). Files: `tuidom/src/document/mod.rs`, `inner.rs`,
+   `render/mod.rs`, `render/terminal.rs`, `headless.rs`, `document/tests.rs`. Check: headless tests (the
+   sequence with the right base64 in one flush and not the next; last call wins; encoder against RFC 4648
+   vectors) and an async test that the call wakes the render task.
+2. **Input selection end.** `InputSelectionEndEvent { selection: Range<usize>, text: String, x, y, modifiers }`,
+   targeted at the Input and bubbling like `on_input`, registered with `Document::on_input_selection_end(node,
+   handler)`. Dispatched in `runtime_event.rs` on the release of a `PendingSelection::Input` drag, after the
+   mouse up, when `input_selection(node)` is non-empty. Files: `tuidom/src/event/mod.rs`,
+   `document/events.rs`, `runtime_event.rs`, `lib.rs` if re-exports are listed, `headless.rs` tests. Check:
+   a drag fires once on release with the range and text; a click, a drag back to an empty selection,
+   shift-arrow extension and a document-text drag fire none; bubbles to an ancestor.
+3. **Docs.** Rewrite the clipboard section of `docs/focus-and-selection.md` (the engine writes, never reads;
+   keybinds stay the app's; tmux needs `set-clipboard on`), add the event there and in `docs/events.md`,
+   OSC 52 in `docs/rendering.md` next to the bell, glossary entries for both, `FEATURES.md`, `code.md`.
+   Check: lint and the full tests.
+
+Who builds: I do. Two steps write code, each small and tied to code I have already read; a coder would cost
+more handoff than it saves.
+
 ## Findings
