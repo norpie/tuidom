@@ -20,9 +20,9 @@ use tuidom::style::{
 use tuidom::{Document, NodeId};
 
 use super::{
-    Children, View, VirtualListRef, boxed, canvas, component, dyn_spans, dyn_text, dynamic,
-    fragment, image, keyed, mount, node_ref, spans, text, use_document, virtual_list,
-    virtual_list_measured, virtual_list_ref,
+    Children, View, VirtualListRef, boxed, canvas, component, dyn_frames, dyn_span_frames,
+    dyn_spans, dyn_text, dynamic, fragment, frames, image, keyed, mount, node_ref, span_frames,
+    spans, text, use_document, virtual_list, virtual_list_measured, virtual_list_ref,
 };
 use crate::testing::Harness;
 use crate::{Callback, Signal, state};
@@ -4632,4 +4632,78 @@ fn frames_cycle_on_the_engine_clock_and_take_their_style() {
         h.cell(0, 0).unwrap().fg,
         Some(ScreenColor::from_rgb(255, 0, 0))
     );
+}
+
+fn color_frames() -> Vec<Vec<Span>> {
+    let red = SpanStyle::default().color(Color::red());
+    let blue = SpanStyle::default().color(Color::blue());
+    vec![
+        vec![Span::new("a", red.clone()), Span::new("b", blue.clone())],
+        vec![Span::new("a", blue), Span::new("b", red)],
+    ]
+}
+
+#[test]
+fn span_frames_paint_their_run_colors_and_flip() {
+    let mut h = Harness::new(4, 1, || {
+        span_frames(color_frames(), Duration::from_millis(100))
+    });
+    assert_eq!(
+        h.cell(0, 0).unwrap().fg,
+        Some(ScreenColor::from_rgb(255, 0, 0))
+    );
+    assert!(h.cell(1, 0).unwrap().fg.unwrap().b > 200);
+    h.advance(Duration::from_millis(100));
+    assert!(h.cell(0, 0).unwrap().fg.unwrap().b > 200);
+    assert_eq!(
+        h.cell(1, 0).unwrap().fg,
+        Some(ScreenColor::from_rgb(255, 0, 0))
+    );
+}
+
+#[test]
+fn a_dyn_span_frames_signal_changes_the_frames_on_the_same_node() {
+    let letter = state("a");
+    let mut h = Harness::new(4, 1, move || {
+        dyn_span_frames(
+            move || vec![vec![Span::plain(letter.get())]],
+            Duration::from_millis(100),
+        )
+    });
+    let node = h.document().get_children(h.document().root())[0];
+    assert_eq!(h.row(0).trim_end(), "a");
+    letter.set("z");
+    assert_eq!(h.row(0).trim_end(), "z");
+    assert_eq!(h.document().get_children(h.document().root()), vec![node]);
+}
+
+#[test]
+fn a_dyn_frames_signal_replaces_plain_frames() {
+    let frames = state(vec!["a".to_string()]);
+    let mut h = Harness::new(4, 1, move || {
+        dyn_frames(move || frames.get(), Duration::from_millis(100))
+    });
+    assert_eq!(h.row(0).trim_end(), "a");
+    frames.set(vec!["q".to_string()]);
+    assert_eq!(h.row(0).trim_end(), "q");
+}
+
+#[test]
+fn a_dyn_interval_changes_the_pace_of_the_same_node() {
+    let step = state(Duration::from_millis(100));
+    let mut h = Harness::new(4, 1, move || {
+        frames(["a", "b"], Duration::from_millis(100)).dyn_interval(move || step.get())
+    });
+    let doc = h.document().clone();
+    let node = doc.get_children(doc.root())[0];
+    assert_eq!(h.row(0).trim_end(), "a");
+    h.advance(Duration::from_millis(100));
+    assert_eq!(h.row(0).trim_end(), "b");
+
+    step.set(Duration::from_millis(1000));
+    assert_eq!(doc.get_children(doc.root()), vec![node]);
+    h.advance(Duration::from_millis(100));
+    let before = h.row(0);
+    h.advance(Duration::from_millis(1000));
+    assert_ne!(h.row(0), before);
 }

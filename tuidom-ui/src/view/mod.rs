@@ -196,11 +196,18 @@ enum TextContent {
     Spans(Vec<Span>),
 }
 
-/// A frames node description: its frames and interval, fixed when built, and its style.
+/// A frames node description: its frames, interval and style, each static or reactive.
 struct FramesView {
-    frames: Vec<String>,
-    interval: Duration,
+    content: Source<FramesContent>,
+    interval: Source<Duration>,
     style: Option<Box<Source<Style>>>,
+}
+
+/// The frames a frames node cycles through: plain strings, or spans each drawn in a style of
+/// its own.
+enum FramesContent {
+    Plain(Vec<String>),
+    Spans(Vec<Vec<Span>>),
 }
 
 /// A dynamic block: a closure re-run on its own dependencies, whose produced view replaces
@@ -470,20 +477,79 @@ impl From<Text> for View {
 /// A frames node: text that cycles through `frames`, one every `interval`, for a spinner.
 ///
 /// The cycle runs on the engine clock, measured on the widest frame so it never reflows what is
-/// around it. The frames and interval are fixed when the node is built.
+/// around it. The frames and interval are fixed when the node is built; see [`dyn_frames`],
+/// [`span_frames`] and [`Frames::dyn_interval`] for ones that follow signals.
 pub fn frames(frames: impl IntoIterator<Item = impl Into<String>>, interval: Duration) -> Frames {
     Frames(FramesView {
-        frames: frames.into_iter().map(Into::into).collect(),
-        interval,
+        content: Source::Static(FramesContent::Plain(
+            frames.into_iter().map(Into::into).collect(),
+        )),
+        interval: Source::Static(interval),
         style: None,
     })
 }
 
-/// A frames node description, built by [`frames`]. Like a [`Text`], it inherits nothing from the
+/// A frames node whose frames are each drawn as spans, in a style of their own over the node's;
+/// see [`tuidom::spans`].
+pub fn span_frames(
+    frames: impl IntoIterator<Item = impl IntoIterator<Item = Span>>,
+    interval: Duration,
+) -> Frames {
+    Frames(FramesView {
+        content: Source::Static(FramesContent::Spans(
+            frames
+                .into_iter()
+                .map(|frame| frame.into_iter().collect())
+                .collect(),
+        )),
+        interval: Source::Static(interval),
+        style: None,
+    })
+}
+
+/// A frames node whose frame list follows the signals its closure reads. The node is kept, and
+/// the cycle keeps its phase.
+pub fn dyn_frames<F>(f: F, interval: Duration) -> Frames
+where
+    F: Fn() -> Vec<String> + Send + Sync + 'static,
+{
+    Frames(FramesView {
+        content: Source::Reactive(Box::new(move || FramesContent::Plain(f()))),
+        interval: Source::Static(interval),
+        style: None,
+    })
+}
+
+/// A frames node whose span frames follow the signals its closure reads. The node is kept, and
+/// the cycle keeps its phase. A change that only restyles the same text repaints without a
+/// relayout.
+pub fn dyn_span_frames<F>(f: F, interval: Duration) -> Frames
+where
+    F: Fn() -> Vec<Vec<Span>> + Send + Sync + 'static,
+{
+    Frames(FramesView {
+        content: Source::Reactive(Box::new(move || FramesContent::Spans(f()))),
+        interval: Source::Static(interval),
+        style: None,
+    })
+}
+
+/// A frames node description, built by [`frames`], [`dyn_frames`], [`span_frames`] or
+/// [`dyn_span_frames`]. Like a [`Text`], it inherits nothing from the
 /// box around it.
 pub struct Frames(FramesView);
 
 impl Frames {
+    /// Bind the interval reactively, replacing the one given when built. The cycle keeps its
+    /// phase when the interval changes.
+    pub fn dyn_interval<F>(mut self, f: F) -> Self
+    where
+        F: Fn() -> Duration + Send + Sync + 'static,
+    {
+        self.0.interval = Source::Reactive(Box::new(f));
+        self
+    }
+
     /// Set a constant style.
     pub fn style(mut self, style: Style) -> Self {
         self.0.style = Some(Box::new(Source::Static(style)));
@@ -1377,9 +1443,25 @@ fn mount_view(
             Ok(vec![Root::Node(node)])
         }
         ViewKind::Frames(view) => {
-            let node = doc.create_frames(view.frames, view.interval)?;
+            let node = doc.create_frames(Vec::<String>::new(), Duration::ZERO)?;
             place(doc, parent, node, before)?;
             register_remove(doc, parent, node, scope);
+            let d = doc.clone();
+            bind(view.content, move |content| {
+                let set = match content {
+                    FramesContent::Plain(frames) => d.set_frames(node, frames),
+                    FramesContent::Spans(frames) => d.set_frames_spans(node, frames),
+                };
+                if let Err(err) = set {
+                    tracing::warn!(?node, "frames binding failed: {err}");
+                }
+            });
+            let d = doc.clone();
+            bind(view.interval, move |interval| {
+                if let Err(err) = d.set_frames_interval(node, interval) {
+                    tracing::warn!(?node, "frames interval binding failed: {err}");
+                }
+            });
             bind_node(
                 doc,
                 node,
