@@ -111,3 +111,8 @@ Who builds: steps 1-3 write code, so they go to a `coder`, resumed step by step;
 ## Findings
 - 18:50: step 1 sent to a coder. Docs for step 4 drafted in the worktree meanwhile (animation, components,
   FEATURES, GLOSSARY, reactive-ui), held uncommitted until the API they name lands.
+- 19:05: step 1 landed as d3aa58f (engine: `create_frames_spans`, `set_frames_spans`, `NodeKindView::Frames::runs`,
+  no-op on identical frames or interval; `cargo test -p tuidom` 937 passed). Step 2 landed as 7b26c1f (ui:
+  `span_frames`, `dyn_frames`, `dyn_span_frames`, `Frames::dyn_interval`; mount creates an empty node and binds
+  content and interval; `cargo test -p tuidom-ui` 286 passed). Note: `Harness::new(.., || span_frames(..))`
+  can't take `.into()` there, it is ambiguous; returning the `Frames` works. Step 3 sent.
