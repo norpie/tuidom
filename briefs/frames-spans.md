@@ -51,4 +51,61 @@ mount. Lint and the workspace tests from `CLAUDE.md` pass. Docs: frames section 
 
 ## Steps
 
+Written 18:42. Branch `worktree-agent-a339e6e1598ab06c6`. Each step ends with the lint from `CLAUDE.md` and the named
+tests passing, and is one commit.
+
+1. **Engine: span frames.** Files: `tuidom/src/node.rs`, `tuidom/src/document/mod.rs`,
+   `tuidom/src/render/paint.rs`, `tuidom/src/headless.rs` (tests; or `tuidom/src/spans.rs` tests).
+   - `NodeKind::Frames` gains `runs: Arc<[Vec<TextRun>]>`, one entry per frame, an empty `Vec` for a plain
+     frame. `frames: Arc<[String]>` stays the joined text of each frame, so layout's `MeasureContext::Frames`
+     and `frames_index` are untouched. `NodeData::frames` takes the runs too.
+   - `NodeKindView::Frames` gains a documented `runs: Arc<[Vec<TextRun>]>` (same indexing as `frames`).
+   - `Document::create_frames_spans(frames: impl IntoIterator<Item = impl IntoIterator<Item = Span>>,
+     interval) -> Result<NodeId>` and `set_frames_spans(node, frames) -> Result<()>`, each frame joined with
+     `spans::join`. `create_frames`/`set_frames` keep their signatures and share the code (plain frames =
+     empty runs).
+   - `set_frames` and `set_frames_spans`: identical text and runs is a no-op (no frame requested); same text
+     with different runs replaces the runs and only requests a frame (no relayout, no schedule change); else
+     the current full update. `set_frames_interval` with the interval it has is a no-op.
+   - Paint: the Frames arm builds `paint_runs(node, runs[current], ..)` and passes them to `paint_text`, as
+     the Text arm does.
+   - Tests: a span frame paints each cell in its run's color and the next frame's colors after `advance_time`;
+     `set_frames_spans` with identical frames leaves `inner.frame_requests` unchanged (and `set_frames` too);
+     restyle-only `set_frames_spans` leaves layout not needing compute; string frames report empty runs per
+     frame; `set_frames_interval` still repaces; `set_frames_spans` on a text node is `NodeNotFrames`.
+   - Check: lint, `nix develop -c cargo test -p tuidom`.
+2. **tuidom-ui: span frames builders.** Files: `tuidom-ui/src/view/mod.rs`, `tuidom-ui/src/view/tests.rs`,
+   `tuidom-ui/src/lib.rs` (the `pub use view::{..}` line only; outside the brief's list but needed to export).
+   - `FramesView { content: Source<FramesContent>, interval: Source<Duration>, style }`, with
+     `enum FramesContent { Plain(Vec<String>), Spans(Vec<Vec<Span>>) }`.
+   - Builders: `frames(list, interval)` unchanged; `span_frames(frames: impl IntoIterator<Item = impl
+     IntoIterator<Item = Span>>, interval)`; `dyn_frames(f: Fn() -> Vec<String>, interval)`;
+     `dyn_span_frames(f: Fn() -> Vec<Vec<Span>>, interval)`; `Frames::dyn_interval(f: Fn() -> Duration)`,
+     replacing the interval with a reactive one. Docs say the frame list and interval follow their signals and
+     the cycle keeps its phase.
+   - Mount: create the node with no frames and a zero interval, then `bind` the content (`set_frames` /
+     `set_frames_spans`) and the interval (`set_frames_interval`), logging failures like the text binding.
+   - Tests (through `Harness`): a `span_frames` node paints its run colors and flips on `advance`; a
+     `dyn_span_frames` whose signal changes shows the new frames on the same node (no remount: node id
+     unchanged); `dyn_interval` changing makes the node flip at the new pace.
+   - Check: lint, `nix develop -c cargo test -p tuidom-ui`.
+3. **tuidom-components: `SnakeSpinner`.** Files: `tuidom-components/src/snake_spinner/mod.rs`,
+   `tuidom-components/src/snake_spinner/tests.rs`, `tuidom-components/src/lib.rs`.
+   - Props as in `f5ba984`. Reuse `pass_len`, `step_count`, `snake_at`. A pure `cycle(track_width, snake_len,
+     right_pause, left_pause, color: &Color) -> Vec<Vec<Span>>`: one frame per step, `■` cells with the
+     gradient (`color.darken(TAIL_DARKEN * (1 - t))`) and `⬝` track cells (`color.darken(TRACK_DARKEN)`);
+     the pauses are the empty-track frame repeated.
+   - View: `box { style: style.get(), { dyn_span_frames(move || cycle(..props..), step default)
+     .dyn_interval(move || step.get()) } }` (the hole's closure must read no signal itself). No node refs,
+     listeners, post-frame hooks or state.
+   - Tests: the five from `f5ba984` (driven by `Harness::advance`), plus: changing `track_width` and `step`
+     through signals after mount takes effect on the next frames; the spinner's box holds exactly one child, a
+     frames node.
+   - Check: lint, `nix develop -c cargo test -p tuidom-components`, then the workspace tests.
+4. **Docs.** Files: `docs/animation.md` (frames section: span frames, the no-op rule), `docs/components.md`
+   (`SnakeSpinner` beside `Spinner`), `docs/FEATURES.md`, `docs/GLOSSARY.md` (Frames Node: plain or span
+   frames), `docs/reactive-ui.md` if it lists the frames builder. Check: none (docs only).
+
+Who builds: steps 1-3 write code, so they go to a `coder`, resumed step by step; step 4 (docs) I write myself.
+
 ## Findings
