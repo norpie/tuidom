@@ -165,3 +165,6 @@ can build and test while I review each step.
   in `text_area::tests::vim_mode`, 544 crate lib tests pass, lint clean per the coder. Kept: mounting with
   vim on writes `Normal` over whatever the app's signal held; switching `vim` off later stops handling keys
   without touching the mode. Step 4 (clipboard) goes before step 3 so the docs describe the finished thing.
+- 20:50 Step 4 taken (29b52c4): `apply` calls `doc.copy_to_clipboard` for `Action.copied`; tests read the
+  OSC 52 payloads from the flush for `yw yy x cw dd`, and `w p u` write nothing; 546 crate lib tests pass.
+  A write rides the next flush, so a test flushes after each key sequence.
