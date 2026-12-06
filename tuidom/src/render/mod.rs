@@ -10,7 +10,7 @@ use std::io;
 use std::time::Duration;
 
 pub(crate) use terminal::Terminal;
-pub(crate) use terminal::{flush_changes_into, flush_full_into, restore_for_panic};
+pub(crate) use terminal::{Outbound, flush_changes_into, flush_full_into, restore_for_panic};
 
 use crate::document::Document;
 use crate::image::PlacedImage;
@@ -196,7 +196,7 @@ impl Renderer {
 
         let total_cells = (self.new_grid.width as usize) * (self.new_grid.height as usize);
         let full_redraw = should_flush_full(changes.len(), total_cells);
-        let bell = doc.take_pending_bell();
+        let outbound = doc.take_outbound();
         let flush_start = std::time::Instant::now();
         let graphics = self.kitty_commands(doc, &output.kitty);
         let images = self.placed.draws(
@@ -207,10 +207,10 @@ impl Renderer {
         );
         if full_redraw {
             self.terminal
-                .flush_full(&self.new_grid, &graphics, &images, cursor, bell)?;
+                .flush_full(&self.new_grid, &graphics, &images, cursor, &outbound)?;
         } else {
             self.terminal
-                .flush_changes(&changes, &graphics, &images, cursor, bell)?;
+                .flush_changes(&changes, &graphics, &images, cursor, &outbound)?;
         }
         let flush_time = flush_start.elapsed();
         let cells_flushed = if full_redraw {
@@ -258,7 +258,7 @@ impl Renderer {
         let grid_stats = output.stats;
         let cursor = output.cursor;
 
-        let bell = doc.take_pending_bell();
+        let outbound = doc.take_outbound();
         let flush_start = std::time::Instant::now();
         let graphics = self.kitty_commands(doc, &output.kitty);
         let images = self.placed.draws(
@@ -268,7 +268,7 @@ impl Renderer {
             self.kitty_through_tmux,
         );
         self.terminal
-            .flush_full(&self.new_grid, &graphics, &images, cursor, bell)?;
+            .flush_full(&self.new_grid, &graphics, &images, cursor, &outbound)?;
         let flush_time = flush_start.elapsed();
 
         let cells = (self.new_grid.width as usize) * (self.new_grid.height as usize);

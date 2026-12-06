@@ -16,6 +16,7 @@ use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode,
 };
 
+use crate::image::base64;
 use crate::panic::install_hook;
 use crate::render::RenderCursor;
 use crate::render::diff::CellChange;
@@ -109,9 +110,16 @@ impl Terminal {
         graphics: &[u8],
         images: &[ImageDraw],
         cursor: Option<RenderCursor>,
-        bell: bool,
+        outbound: &Outbound,
     ) -> io::Result<()> {
-        flush_changes_into(&mut self.stdout, changes, graphics, images, cursor, bell)
+        flush_changes_into(
+            &mut self.stdout,
+            changes,
+            graphics,
+            images,
+            cursor,
+            outbound,
+        )
     }
 
     /// Flush the entire grid — used on resize.
@@ -121,9 +129,9 @@ impl Terminal {
         graphics: &[u8],
         images: &[ImageDraw],
         cursor: Option<RenderCursor>,
-        bell: bool,
+        outbound: &Outbound,
     ) -> io::Result<()> {
-        flush_full_into(&mut self.stdout, grid, graphics, images, cursor, bell)
+        flush_full_into(&mut self.stdout, grid, graphics, images, cursor, outbound)
     }
 
     /// Write bytes that are not a frame, such as image deletes on the way out.
@@ -133,15 +141,37 @@ impl Terminal {
     }
 }
 
-/// Queue a pending bell ahead of a frame's own output.
+/// What a flush sends the terminal besides the frame: a bell and a clipboard write, claimed
+/// from the document by the frame that flushes them.
+#[derive(Debug, Default)]
+pub(crate) struct Outbound {
+    /// Ring the bell.
+    pub bell: bool,
+    /// Put this text on the system clipboard.
+    pub clipboard: Option<String>,
+}
+
+/// Queue a frame's outbound requests ahead of its own output.
 ///
-/// First in the flush so the bell is not held hostage by however long the frame's
-/// cell writes take, and so it still goes out when the frame writes nothing.
-fn queue_bell<W: Write>(out: &mut W, bell: bool) -> io::Result<()> {
-    if bell {
+/// First in the flush so they are not held hostage by however long the frame's cell writes
+/// take, and so they still go out when the frame writes nothing. Outside the synchronized
+/// update too, which is for drawing.
+fn queue_outbound<W: Write>(out: &mut W, outbound: &Outbound) -> io::Result<()> {
+    if outbound.bell {
         queue!(out, Print("\x07"))?;
     }
+    if let Some(text) = &outbound.clipboard {
+        queue!(out, Print(osc52(text)))?;
+    }
     Ok(())
+}
+
+/// The OSC 52 sequence that sets the system clipboard (`c`) to `text`.
+///
+/// Terminated by BEL rather than ST, which more terminals accept. tmux passes it on as it is
+/// with `set-clipboard on`, so there is no DCS passthrough wrapping.
+fn osc52(text: &str) -> String {
+    format!("\x1b]52;c;{}\x07", base64(text.as_bytes()))
 }
 
 /// Encode a set of cell changes as terminal output into `out`.
@@ -161,9 +191,9 @@ pub(crate) fn flush_changes_into<W: Write>(
     graphics: &[u8],
     images: &[ImageDraw],
     cursor: Option<RenderCursor>,
-    bell: bool,
+    outbound: &Outbound,
 ) -> io::Result<()> {
-    queue_bell(out, bell)?;
+    queue_outbound(out, outbound)?;
     queue!(out, BeginSynchronizedUpdate)?;
     out.write_all(graphics)?;
     // Attributes are sticky, so each flush starts from a known state and then emits only
@@ -191,9 +221,9 @@ pub(crate) fn flush_full_into<W: Write>(
     graphics: &[u8],
     images: &[ImageDraw],
     cursor: Option<RenderCursor>,
-    bell: bool,
+    outbound: &Outbound,
 ) -> io::Result<()> {
-    queue_bell(out, bell)?;
+    queue_outbound(out, outbound)?;
     queue!(out, BeginSynchronizedUpdate)?;
     out.write_all(graphics)?;
     queue!(out, Hide, SetAttribute(Attribute::Reset))?;
@@ -609,19 +639,43 @@ mod tests {
         assert_eq!(restore_bytes(RAW_MODE), restore_bytes(0));
     }
 
+    #[test]
+    fn a_clipboard_write_goes_after_the_bell_and_before_the_frame() {
+        let outbound = Outbound {
+            bell: true,
+            clipboard: Some("héllo".to_string()),
+        };
+        let mut out = Vec::new();
+        flush_changes_into(&mut out, &[], &[], &[], None, &outbound)
+            .expect("writing to a Vec cannot fail");
+        let frame = String::from_utf8(out).expect("flush output is valid utf-8");
+
+        let rest = frame
+            .strip_prefix("\x07\x1b]52;c;aMOpbGxv\x07")
+            .unwrap_or_else(|| panic!("{frame:?}"));
+        assert!(rest.starts_with(BEGIN_SYNC), "{frame:?}");
+    }
+
     const BEGIN_SYNC: &str = "\x1b[?2026h";
     const END_SYNC: &str = "\x1b[?2026l";
 
+    fn ringing(bell: bool) -> Outbound {
+        Outbound {
+            bell,
+            clipboard: None,
+        }
+    }
+
     fn full_bytes(bell: bool) -> String {
         let mut out = Vec::new();
-        flush_full_into(&mut out, &Grid::new(4, 2), &[], &[], None, bell)
+        flush_full_into(&mut out, &Grid::new(4, 2), &[], &[], None, &ringing(bell))
             .expect("writing to a Vec cannot fail");
         String::from_utf8(out).expect("flush output is valid utf-8")
     }
 
     fn changes_bytes(bell: bool) -> String {
         let mut out = Vec::new();
-        flush_changes_into(&mut out, &[], &[], &[], None, bell)
+        flush_changes_into(&mut out, &[], &[], &[], None, &ringing(bell))
             .expect("writing to a Vec cannot fail");
         String::from_utf8(out).expect("flush output is valid utf-8")
     }
@@ -685,7 +739,7 @@ mod tests {
 
     fn flushed(changes: &[CellChange]) -> String {
         let mut out = Vec::new();
-        flush_changes_into(&mut out, changes, &[], &[], None, false)
+        flush_changes_into(&mut out, changes, &[], &[], None, &Outbound::default())
             .expect("writing to a Vec cannot fail");
         String::from_utf8(out).expect("flush output is valid utf-8")
     }

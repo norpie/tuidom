@@ -254,6 +254,10 @@ pub(crate) struct DocumentInner {
     /// them anyway.
     pub pending_bell: AtomicBool,
 
+    /// Text for the next flush to put on the system clipboard. The last write before a
+    /// flush wins, since each would replace the one before it anyway.
+    pub pending_clipboard: Mutex<Option<String>>,
+
     /// Wakeup for render-task resize handling.
     pub resize_notify: Notify,
 

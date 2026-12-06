@@ -293,7 +293,7 @@ impl HeadlessRuntime {
             None => true,
         };
 
-        let bell = self.doc.take_pending_bell();
+        let outbound = self.doc.take_outbound();
         let flush_start = Instant::now();
         let tmux = self.doc.graphics_through_tmux();
         let graphics = self.kitty_uploads.commands(&output.kitty, tmux);
@@ -310,7 +310,7 @@ impl HeadlessRuntime {
                 &graphics,
                 &images,
                 self.cursor,
-                bell,
+                &outbound,
             )?,
             _ => flush_full_into(
                 &mut self.flush_output,
@@ -318,7 +318,7 @@ impl HeadlessRuntime {
                 &graphics,
                 &images,
                 self.cursor,
-                bell,
+                &outbound,
             )?,
         }
         metrics.flush_time = flush_start.elapsed();
@@ -3331,6 +3331,49 @@ mod tests {
 
         assert_eq!(bells_in(runtime.flush_output()), 1);
         assert_eq!(runtime.flush_output().first(), Some(&BEL));
+    }
+
+    fn clipboard_writes_in(output: &[u8]) -> Vec<String> {
+        let output = String::from_utf8_lossy(output);
+        output
+            .split("\x1b]52;c;")
+            .skip(1)
+            .filter_map(|rest| {
+                rest.split_once('\x07')
+                    .map(|(payload, _)| payload.to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_clipboard_write_rides_one_flush_only() {
+        let doc = Document::new().unwrap();
+        let text = doc.create_text("Hi").unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc.clone(), 10, 3);
+        runtime.render_flushed().unwrap();
+
+        doc.copy_to_clipboard("copied text");
+        runtime.render_flushed().unwrap();
+        assert_eq!(
+            clipboard_writes_in(runtime.flush_output()),
+            ["Y29waWVkIHRleHQ="]
+        );
+
+        runtime.render_flushed().unwrap();
+        assert!(clipboard_writes_in(runtime.flush_output()).is_empty());
+    }
+
+    #[test]
+    fn the_last_clipboard_write_before_a_flush_wins() {
+        let doc = Document::new().unwrap();
+        let mut runtime = HeadlessRuntime::new(doc.clone(), 10, 3);
+
+        doc.copy_to_clipboard("first");
+        doc.copy_to_clipboard("second");
+        runtime.render_flushed().unwrap();
+
+        assert_eq!(clipboard_writes_in(runtime.flush_output()), ["c2Vjb25k"]);
     }
 
     /// The devtools observation loop, end to end: a post-frame listener snapshots the

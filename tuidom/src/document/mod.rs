@@ -25,6 +25,7 @@ use crate::performance::{
     Allocations, EventCounters, FrameMetrics, PerformanceDetail, PerformanceSnapshot,
     PerformanceState, RenderMetrics, StyleCounters,
 };
+use crate::render::Outbound;
 use crate::spans::{self, Span, TextRun};
 use crate::style::Color;
 use crate::terminal::TerminalInfo;
@@ -144,6 +145,7 @@ impl Document {
                 event_rx: TokioMutex::new(event_rx),
                 pending_resize: Mutex::new(None),
                 pending_bell: AtomicBool::new(false),
+                pending_clipboard: Mutex::new(None),
                 resize_notify: Notify::new(),
                 shutdown_notify: Arc::new(Notify::new()),
                 animation: Arc::new(Mutex::new(AnimationDriver::new())),
@@ -608,6 +610,21 @@ impl Document {
         self.request_frame();
     }
 
+    /// Put `text` on the system clipboard.
+    ///
+    /// Written as an OSC 52 sequence by the next flush, like [`bell`](Self::bell), and
+    /// scheduling a frame the same way. Several calls before that flush send only the last
+    /// text. The engine only writes the clipboard; it never reads it, since a terminal that
+    /// answers an OSC 52 query at all may ask the user first.
+    ///
+    /// Whether the text arrives is the terminal's choice: most accept OSC 52, some only when
+    /// configured to, and some cap its length. Inside tmux it reaches the outer terminal with
+    /// tmux's `set-clipboard on`.
+    pub fn copy_to_clipboard(&self, text: impl Into<String>) {
+        *lock::mutex(&self.inner.pending_clipboard) = Some(text.into());
+        self.request_frame();
+    }
+
     /// What is known about the terminal.
     ///
     /// `None` until [`run`](Self::run) has probed it, which happens after any code that
@@ -638,6 +655,19 @@ impl Document {
     /// Claim a pending bell for the frame being flushed.
     pub(crate) fn take_pending_bell(&self) -> bool {
         self.inner.pending_bell.swap(false, Ordering::SeqCst)
+    }
+
+    /// Claim a pending clipboard write for the frame being flushed.
+    pub(crate) fn take_pending_clipboard(&self) -> Option<String> {
+        lock::mutex(&self.inner.pending_clipboard).take()
+    }
+
+    /// Claim everything pending for the frame being flushed to send besides its cells.
+    pub(crate) fn take_outbound(&self) -> Outbound {
+        Outbound {
+            bell: self.take_pending_bell(),
+            clipboard: self.take_pending_clipboard(),
+        }
     }
 
     /// Return the latest collected performance metrics.

@@ -9344,6 +9344,17 @@ async fn bell_schedules_a_frame() {
         .expect("bell must wake the render task");
 }
 
+#[tokio::test]
+async fn a_clipboard_write_schedules_a_frame() {
+    let doc = Document::new().unwrap();
+
+    let notified = doc.inner.notify.notified();
+    doc.copy_to_clipboard("text");
+    tokio::time::timeout(Duration::from_millis(100), notified)
+        .await
+        .expect("a clipboard write must wake the render task");
+}
+
 #[test]
 fn a_pending_bell_is_claimed_once() {
     let doc = Document::new().unwrap();
