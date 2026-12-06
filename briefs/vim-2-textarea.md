@@ -45,4 +45,102 @@ mode in the footer. Lint and the full tests pass.
 
 ## Steps
 
+Shared design for steps 1 and 2. All offsets are byte offsets into the value, on grapheme boundaries
+(`unicode-segmentation`, added to `tuidom-components/Cargo.toml` at the version `tuidom` uses). Lines are
+split on `\n`; "line end" is the offset of a line's `\n` or the value's end. The display column for `j`/`k`
+is measured with `unicode-width`.
+
+1. **The vim core, as pure logic** (`tuidom-components/src/text_area/vim.rs`, `vim/tests.rs` if split,
+   `text_area/mod.rs` only for `mod vim;` and the `VimMode` re-export, `lib.rs` for `pub use VimMode`,
+   `Cargo.toml`). No engine or signal calls in it.
+   - `pub enum VimMode { #[default] Normal, Insert, Visual, VisualLine }` (`Debug, Clone, Copy, PartialEq,
+     Eq, Default`), documented.
+   - `pub(crate) struct Vim`: pending count, pending operator (`d c y`) with its count, pending `g`, pending
+     `r`, the visual anchor, the goal column (kept across `j`/`k`, dropped by any other motion or edit), the
+     register (`text`, `linewise`), undo and redo stacks of `(text, cursor)` snapshots, and the snapshot taken
+     when the current change began (an insert session's).
+   - `fn key(&mut self, mode: VimMode, text: &str, cursor: usize, key: Key) -> Outcome`, `Key` holding the
+     code and modifiers. `Outcome::Pass` leaves the key to the Input and the rest of the handler;
+     `Outcome::Swallow` only blocks the Input's default (a key in normal or visual mode that vim doesn't bind
+     and that `edits_input`: the caller passes that flag in `Key`); `Outcome::Act(Action)` is handled:
+     `Action { text: Option<String>, cursor, selection: Option<Range<usize>>, mode, copied: Option<String> }`,
+     `copied` set by every yank, delete, change and `x` (for the clipboard in step 4).
+   - `fn enter(&mut self, from: VimMode, to: VimMode, text, cursor) -> Option<Action>` for the app writing
+     the mode signal: into insert starts an insert session (snapshot), out of insert commits it and moves the
+     cursor left one as Esc does, into a visual mode sets the anchor at the cursor.
+   - Normal mode: counts (`1-9` start one, `0` continues one, else is the motion); `h l` within the line
+     (`l` stops on the last character; as an operator's motion it reaches the line end); `j k` by logical
+     line keeping the goal column, clamped to the first/last line; `w b e` with vim's word classes (keyword
+     = alphanumeric or `_`, other non-blank, blank; an empty line is a word for `w`/`b`); `0 ^ $` (`$` with a
+     count goes count-1 lines down); `gg` / `G` to line count (default first / last) at its first
+     non-blank; Enter and `+` to the next line's first non-blank (but see step 2 for submit). Arrows map to
+     `h j k l`, Home/End to `0 $`, Backspace to `h`, Delete to `x`.
+   - Operators `d c y` take a motion with counts multiplied (`2d3w` = 6 words); `h l w b 0 ^` exclusive,
+     `e $` inclusive, `j k gg G Enter` linewise; `dd cc yy` linewise over count lines; `D C` = `d$ c$`;
+     `x` = `dl` with count. `cw` acts as `ce` when on a non-blank. `dw`/`yw` whose last word moved over ends
+     its line stop at that word's end instead of taking the line break. Linewise delete takes whole lines
+     with their `\n` (the preceding `\n` when the range ends at the last line) and leaves the cursor on the
+     first non-blank of the line now there; `cc` empties the lines to one blank line and inserts; a charwise
+     `c` deletes and inserts at the start. `y` leaves the cursor at the range's start (`yy` doesn't move it).
+     An operator with a motion that fails or goes nowhere does nothing. An unknown key clears what is pending.
+   - `i a I A o O` enter insert (`a` after the character under the cursor; `I` at the first non-blank; `A` at
+     the line end; `o`/`O` open a line below / above). Counts on them are ignored.
+   - `r<char>` replaces count characters under the cursor, nothing if fewer remain on the line; Esc cancels.
+   - `p P`: charwise pastes count copies after / before the cursor's character, cursor on the last pasted
+     character; linewise pastes count copies of the lines below / above the current line, cursor on the
+     first pasted line's first non-blank.
+   - `u` and Ctrl-r undo and redo count steps. Each normal-mode change pushes its before-snapshot (only when
+     the text changed) and clears redo; an insert session (from `i`..., or `c`, `o`, `O`) is one step with
+     the command that began it, committed on leaving insert. Undo puts the current state on redo and
+     restores the snapshot, cursor clamped as below.
+   - Normal-mode cursor rule after every action: never on a `\n` or the value's end unless the line is
+     empty. Esc in insert moves the cursor left one grapheme unless at the line start.
+   - Visual (`v`) and visual-line (`V`): motions and counts move the cursor; the selection is anchor..cursor
+     inclusive of the character under the later end, or whole lines (with the last line's `\n` when there is
+     one) for visual-line. `d x` delete, `y` yanks (cursor to the start), `c` changes (visual-line `c` as
+     `cc`), `v`/`V` switch or leave, Esc leaves; leaving sets the cursor back to the normal rule.
+   - Insert mode: Esc → normal (`Act`), everything else `Pass`. Normal mode Esc with nothing pending:
+     `Pass`; with something pending: clear it (`Act`, no change).
+   - Ctrl- and Alt-chords other than Ctrl-r: `Pass` unless they `edits_input`, then `Swallow`. Tab and
+     Shift-Tab always `Pass`. Printable characters in normal and visual never `Pass`.
+   - Check: unit tests in the module over `Vim::key` for every motion, operator, count case, paste, `r`,
+     undo/redo and the visual modes named above, on multi-line text including empty lines; lint.
+
+2. **Wire it into the text area** (`tuidom-components/src/text_input/mod.rs`, `text_area/mod.rs`,
+   `text_area/tests.rs`).
+   - `TextArea` props `#[prop(default)] vim: bool` and `#[prop(default = state(VimMode::Normal))] vim_mode:
+     Signal<VimMode>`; `TextField` gets `vim: Option<VimField { enabled: Signal<bool>, mode: Signal<VimMode>
+     }>` (`None` from `TextInput` and `NumberInput`). The `Vim` lives in an `Arc<Mutex<Vim>>` in the field,
+     locked with `unwrap_or_else(PoisonError::into_inner)` and never held while a signal is written.
+   - At mount with vim on, write `Normal` to the mode signal. The input's key handler runs vim first while
+     `enabled`: `Pass` falls through to the submit code as today; `Swallow` calls `prevent_default`; `Act`
+     calls `prevent_default` and `stop_propagation` and applies the action: a new text through
+     `doc.set_input_value` and then `value.set`, then `set_input_cursor`, then `set_input_selection` for a
+     visual range, then the mode signal. Plain Enter in normal mode with `submit_on_enter` set is `Pass` (it
+     submits as today); otherwise vim's Enter motion.
+   - An effect on the mode signal calls `Vim::enter` when the mode differs from the one vim last acted in (an
+     app's write) and applies its action.
+   - `input_style` sets `cursor_shape`: `Bar` in insert, `Block` in normal and visual, unset with vim off.
+   - Check: Harness tests in `text_area/tests.rs`: mounting in normal, each mode change and the mode
+     signal written both ways, printable keys not typing in normal, a motion and an operator with and
+     without counts, undo/redo across an insert session and an operator, paste charwise and linewise, the
+     visual selection read back with `input_selection`, Esc in insert inside an open `Modal` not closing it
+     while Esc in normal does, Tab leaving, Enter submitting in normal with `submit_on_enter`, the resolved
+     `cursor_shape` per mode, and `j`/`$` on a wrapped line and with `wrap: false`; lint and the
+     `tuidom-components` tests.
+
+3. **Docs and the showcase** (`docs/components.md`, `docs/FEATURES.md`, `tuidom-components/examples/
+   showcase.rs`). Document `vim` and `vim_mode` in the `TextArea` doc comment and `components.md` (keys,
+   registers, undo, Esc and Enter); a FEATURES line; the showcase's Notes area gets `vim: true` and a footer
+   showing the mode. Check: lint, full tests.
+
+4. **After stage 1 lands, on a branch rebased onto `main`: clipboard and `copy_on_select`**
+   (`text_input/mod.rs`, `text_area/mod.rs`, `text_area/tests.rs`, `docs/components.md`,
+   `docs/FEATURES.md`, `docs/GLOSSARY.md`, `docs/code.md`). Apply `copied` with `doc.copy_to_clipboard`;
+   `copy_on_select: bool` on `TextArea` copies the Input's selection on stage 1's drag-end event. Check:
+   Harness tests reading the OSC 52 sequence from the flush for a yank, a delete and a drag; lint, full tests.
+
+Built by a `coder`: four steps write code, and the vim core is a large, well-specified piece that a coder
+can build and test while I review each step.
+
 ## Findings
