@@ -160,3 +160,8 @@ can build and test while I review each step.
   before-command cursor; history capped at 1000; `$` sets the goal to the line end; `Vim::enter` into insert
   keeps the cursor. Step 2's `Swallow` now also stops propagation except for chords, since a pending `d`
   reaching an ancestor shortcut would be wrong. `mod vim;` carries `#[allow(dead_code)]` until step 2.
+- 20:30 Step 2 reviewed and taken (242fe93): `vim`/`vim_mode` props, `VimField` on `TextField`, the key
+  handler running vim before submit, a mode effect for app writes, `cursor_shape` per mode; 15 Harness tests
+  in `text_area::tests::vim_mode`, 544 crate lib tests pass, lint clean per the coder. Kept: mounting with
+  vim on writes `Normal` over whatever the app's signal held; switching `vim` off later stops handling keys
+  without touching the mode. Step 4 (clipboard) goes before step 3 so the docs describe the finished thing.
