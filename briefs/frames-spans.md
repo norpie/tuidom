@@ -116,3 +116,11 @@ Who builds: steps 1-3 write code, so they go to a `coder`, resumed step by step;
   `span_frames`, `dyn_frames`, `dyn_span_frames`, `Frames::dyn_interval`; mount creates an empty node and binds
   content and interval; `cargo test -p tuidom-ui` 286 passed). Note: `Harness::new(.., || span_frames(..))`
   can't take `.into()` there, it is ambiguous; returning the `Frames` works. Step 3 sent.
+- 19:20: step 3 landed as 892ec4f. Deviation: the spinner is built with `boxed().child(dyn_span_frames(..)
+  .dyn_interval(..))`, not a `view!` hole, because a hole mounts a marker node beside its content and the
+  spinner's box should hold the frames node alone. All prop reads are inside the frames and interval closures,
+  so a prop change sets new frames on the same node (tested: track_width and step changed after mount, same
+  node id, new width and pace). Docs landed as ba6f98c (animation, components, FEATURES, GLOSSARY,
+  reactive-ui; code.md needs no line). Lint clean; `cargo test --workspace` 1826 passed, 0 failed, 14 ignored.
+- Open: the `view!` macro's `frames(..)` still takes plain frames only; span frames are reached through
+  `span_frames`/`dyn_span_frames` in a hole or the builder API. Not asked for.
