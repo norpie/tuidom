@@ -19,7 +19,9 @@ build; a milestone with stages has its own file here (`<id>.md`), and `../STATUS
 - **For**: an opt-in vim mode for `TextArea`, a document option to copy the text selection when a drag ends,
   and an OSC 52 clipboard in the engine for both.
 - **Exit**: the decisions in `plans/vim.md` hold in tests, with docs and a showcase entry.
-- **State**: active.
+- **State**: closed.
+- **Done**: OSC 52 clipboard and document copy-on-select in the engine, and `TextArea`'s opt-in vim mode
+  (modes, counts, operators, undo, yanks to the clipboard) with a showcase entry; the user tried it 2026-12-08.
 - **Needs**: none.
 - **Optional**: none.
 

@@ -17,11 +17,10 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 - `FilePicker` selection, detail, refresh, Backspace limit, after `picker-loading` lands (same files).
 - `StatusBar` fitting and a `Tree` row mark, two workers, as the first ones finish.
 - `scroll` stage 2 (keyed measured virtual list) after stage 1; stage 3 (`on_reach_end`) after `table-cells`.
-- `vim` closes after the user tries the vim text area in the showcase.
 - `style` closes after the user's look at the showcase and tracker.
 
 ## Milestones
 
 - `scroll` (active): stage 1 in progress, `plans/scroll.md`.
 - `style` (active): all stages done; waits on the user's look at the examples, `plans/style.md`.
-- `vim` (active): both stages done; waits on the user's look at the showcase, `plans/vim.md`.
+- `vim` (closed): `plans/vim.md`.
