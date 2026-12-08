@@ -15,7 +15,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::keys::{ListKeys, matches, resolve};
 use crate::label::LabelTone;
-use crate::list::{list_style, row_style};
+use crate::list::{list_style, row_style, watch_reach_end};
 use crate::marking::{GUTTER, Marking, gutter, gutter_style};
 use crate::popup_list::padded;
 use crate::theme::{RowHighlight, Shape, use_shape};
@@ -112,6 +112,9 @@ pub struct Sort {
 /// to the column as text is. On the selected row their colours and backgrounds are dropped, so
 /// the row draws in the selection's colours. Either callback may be left out.
 ///
+/// `on_reach_end` and `end_within` say when the rows come within that many rows of the end, as
+/// in a list.
+///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
 pub fn Table(
@@ -126,6 +129,8 @@ pub fn Table(
     #[prop(default)] widths: Option<Signal<Vec<u16>>>,
     #[prop(default)] keys: Option<ListKeys>,
     #[prop(default)] row_tone: Callback<usize, LabelTone>,
+    #[prop(default)] on_reach_end: Callback<()>,
+    #[prop(default)] end_within: usize,
     #[prop(default)] style: Style,
 ) -> View {
     let keys = resolve(keys);
@@ -297,6 +302,8 @@ pub fn Table(
             grid.scroll_row_into_view(selected.get());
         })
     });
+
+    watch_reach_end(move || grid.node(), count, || 1, end_within, on_reach_end);
 
     let body = Children::new(move || {
         virtual_grid(

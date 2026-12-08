@@ -974,3 +974,87 @@ fn spans_wider_than_their_column_are_cut_short() {
     assert_eq!(fg(&mut h, 6, 4), Some(shown(&filled(), "--success")));
     assert_eq!(fg(&mut h, 7, 4), Some(shown(&filled(), "--success")));
 }
+
+/// A table of `count` rows with four in view, counting its calls to `on_reach_end`, two rows
+/// from the end.
+fn reaching(count: Signal<usize>, selected: Signal<usize>, reached: Signal<usize>) -> Harness {
+    Harness::new(24, 6, move || {
+        install_theme(filled());
+        let mut style = Style::new();
+        style.width(Length::Cells(24));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Table {
+                    columns: columns(),
+                    count: count.get(),
+                    cell: move |(row, _): (usize, usize)| format!("file_{row}"),
+                    selected: selected,
+                    on_reach_end: move |_| reached.update(|n| *n += 1),
+                    end_within: 2,
+                    style: style.clone(),
+                },
+            }
+        }
+    })
+}
+
+/// The first cell of body row `y`.
+fn name_at(h: &mut Harness, y: u16) -> String {
+    body_row(h, y)
+        .split(' ')
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[test]
+fn wheeling_near_the_end_of_the_rows_reaches_it_once() {
+    let reached = state(0);
+    let mut h = reaching(state(20), state(0), reached);
+    h.scroll(2, 3, -13);
+    assert_eq!(name_at(&mut h, 2), "file_13");
+    assert_eq!(reached.get(), 0);
+    h.scroll(2, 3, -1);
+    assert_eq!(reached.get(), 1);
+    h.scroll(2, 3, -1);
+    h.scroll(2, 3, -5);
+    assert_eq!(name_at(&mut h, 5), "file_19");
+    assert_eq!(reached.get(), 1);
+}
+
+#[test]
+fn rows_scrolled_from_code_reach_the_end_too() {
+    let reached = state(0);
+    let mut h = reaching(state(20), state(0), reached);
+    let (_, body) = parts(&mut h);
+    h.document().scroll_to(body, 0, 16).unwrap();
+    assert_eq!(name_at(&mut h, 5), "file_19");
+    assert_eq!(reached.get(), 1);
+}
+
+#[test]
+fn more_rows_in_the_table_reach_the_new_end_again() {
+    let (count, reached) = (state(20), state(0));
+    let mut h = reaching(count, state(0), reached);
+    h.scroll(2, 3, -16);
+    assert_eq!(reached.get(), 1);
+    count.set(30);
+    assert_eq!(name_at(&mut h, 5), "file_19");
+    assert_eq!(reached.get(), 1);
+    h.scroll(2, 3, -10);
+    assert_eq!(name_at(&mut h, 5), "file_29");
+    assert_eq!(reached.get(), 2);
+}
+
+#[test]
+fn selecting_the_last_row_of_the_table_reaches_the_end() {
+    let reached = state(0);
+    let mut h = reaching(state(20), state(0), reached);
+    let table = table(&mut h);
+    h.focus(table);
+    h.press(KeyCode::End);
+    assert_eq!(name_at(&mut h, 5), "file_19");
+    assert_eq!(reached.get(), 1);
+}
