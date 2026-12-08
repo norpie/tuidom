@@ -2,11 +2,13 @@ use std::collections::HashSet;
 
 use tuidom::NodeId;
 use tuidom::event::{KeyCode, KeyModifiers};
+use tuidom::headless::ScreenColor;
 use tuidom::style::{Length, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
+use crate::test_support::shown;
 use crate::theme::{FocusMark, RowHighlight, Shape, Theme, install_theme};
 
 fn nodes() -> Vec<TreeNode> {
@@ -516,4 +518,55 @@ fn a_nodes_detail_is_drawn_muted_after_its_label() {
     let detail = h.cell(x + 6, y).unwrap();
     assert_eq!(detail.text, "1");
     assert_ne!(label.fg, detail.fg);
+}
+
+/// The color of the first cell of `needle` on screen.
+fn fg(h: &mut Harness, needle: &str) -> Option<ScreenColor> {
+    let (x, y) = h.find_text(needle).unwrap();
+    h.cell(x, y).unwrap().fg
+}
+
+#[test]
+fn a_mark_is_drawn_before_the_label_in_its_own_color() {
+    let selected = state(Some("a".to_string()));
+    let mut h = Harness::new(24, 4, move || {
+        install_theme(filled());
+        view! {
+            Tree {
+                nodes: vec![
+                    TreeNode::new("a", "plain"),
+                    TreeNode::new("b", "agent").mark(TreeMark::text("●", LabelTone::Success)),
+                    TreeNode::new("c", "ended")
+                        .tone(LabelTone::Muted)
+                        .mark(TreeMark::text("●", LabelTone::Destructive)),
+                ],
+                expanded: state(HashSet::new()),
+                selected: selected,
+            }
+        }
+    });
+    let theme = filled();
+    assert_eq!(h.row(0).trim_end(), "  plain");
+    assert_eq!(h.row(1).trim_end(), "  ● agent");
+    assert_eq!(h.row(2).trim_end(), "  ● ended");
+    assert_eq!(fg(&mut h, "●"), Some(shown(&theme, "--success")));
+    assert_eq!(fg(&mut h, "agent"), Some(shown(&theme, "--foreground")));
+    assert_eq!(
+        h.cell(2, 2).unwrap().fg,
+        Some(shown(&theme, "--destructive"))
+    );
+    assert_eq!(
+        fg(&mut h, "ended"),
+        Some(shown(&theme, "--muted-foreground"))
+    );
+
+    selected.set(Some("b".to_string()));
+    let (x, y) = h.find_text("●").unwrap();
+    let dot = h.cell(x, y).unwrap();
+    assert_eq!(dot.fg, Some(shown(&theme, "--success")));
+    assert_eq!(dot.bg, Some(shown(&theme, "--muted")));
+    assert_eq!(
+        fg(&mut h, "agent"),
+        Some(shown(&theme, "--muted-foreground"))
+    );
 }

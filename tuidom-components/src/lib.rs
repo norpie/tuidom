@@ -125,4 +125,4 @@ pub use theme::{
 pub use toast::{Placement, Toast, Toaster, ToasterHandle, ToasterProps, use_toaster};
 pub use tone::Tone;
 pub use tooltip::{Side, Tooltip, TooltipProps};
-pub use tree::{Tree, TreeNode, TreeProps};
+pub use tree::{Tree, TreeMark, TreeNode, TreeProps};

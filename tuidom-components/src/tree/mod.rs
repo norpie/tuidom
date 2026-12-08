@@ -4,10 +4,11 @@ mod tests;
 use std::collections::HashSet;
 
 use tuidom::event::MouseButton;
+use tuidom::spans::{Span, SpanStyle};
 use tuidom::style::{Color, FlexDirection, Overflow, Style};
 use tuidom_ui::{
-    Callback, Children, Signal, View, component, derived, effect, node_ref, on_mount, state,
-    untracked, view, virtual_list, virtual_list_ref,
+    Callback, Children, Signal, View, component, derived, effect, fragment, node_ref, on_mount,
+    state, untracked, view, virtual_list, virtual_list_ref,
 };
 
 use crate::keys::{ListKeys, matches, resolve};
@@ -18,7 +19,7 @@ use crate::theme::use_shape;
 
 /// One node of a [`Tree`]: an `id` unique within the tree, the `label` shown, and its
 /// `children`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct TreeNode {
     /// Names the node in a tree's `expanded` and `selected`, so it must be unique.
     pub id: String,
@@ -33,6 +34,32 @@ pub struct TreeNode {
     pub tone: LabelTone,
     /// Muted text drawn after the label, such as a size or a reason. Empty means none.
     pub detail: String,
+    /// Drawn between the node's marker and its label, in its own colors.
+    pub mark: TreeMark,
+}
+
+/// What a [`TreeNode`] shows before its label, such as a status dot.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum TreeMark {
+    /// Nothing; the label follows the marker.
+    #[default]
+    None,
+    /// Text in spans of its own. The node's tone does not color it, and the selected row keeps
+    /// its colors.
+    Spans(Vec<Span>),
+}
+
+impl TreeMark {
+    /// `text` in `tone`'s color, such as a `●` in [`LabelTone::Success`].
+    pub fn text(text: impl Into<String>, tone: LabelTone) -> Self {
+        TreeMark::Spans(vec![Span::new(
+            text,
+            SpanStyle {
+                color: Some(Color::var(tone.variable())),
+                ..SpanStyle::default()
+            },
+        )])
+    }
 }
 
 impl TreeNode {
@@ -45,6 +72,7 @@ impl TreeNode {
             expandable: false,
             tone: LabelTone::Default,
             detail: String::new(),
+            mark: TreeMark::None,
         }
     }
 
@@ -71,6 +99,12 @@ impl TreeNode {
         self.detail = detail.into();
         self
     }
+
+    /// Sets what is drawn before the label.
+    pub fn mark(mut self, mark: TreeMark) -> Self {
+        self.mark = mark;
+        self
+    }
 }
 
 /// A scrolling tree of `nodes`, one row per node shown. `expanded` holds the ids of the nodes
@@ -84,7 +118,8 @@ impl TreeNode {
 /// collapses it, or moves to its parent. Enter calls `on_activate` with the selected id. A click or a right press selects a row, and a click on its marker also expands or
 /// collapses it. The selected row is drawn like a list's.
 ///
-/// A node's `detail` is drawn muted after its label.
+/// A node's `detail` is drawn muted after its label, and its [`mark`](TreeMark) between its
+/// marker and its label, followed by a space.
 ///
 /// A node can be given its children when it is first expanded instead of up front: one marked
 /// [`expandable`](TreeNode::expandable) shows `▸` with no children yet, and `on_expand` is called
@@ -179,6 +214,9 @@ pub fn Tree(
             move || rows.get().len(),
             move |i| {
                 let row = move || rows.get().get(i).cloned().unwrap_or_default();
+                // Rebuilds the mark only when it changes, not on every new `nodes`, which would
+                // restart a spinner.
+                let mark = derived(move || row().mark);
                 view! {
                     box {
                         style: row_style(selected.get() == Some(row().id), focused.get(), 1, row().tone, shape.get().row),
@@ -205,6 +243,10 @@ pub fn Tree(
                                 }
                             },
                             text(row().marker()) { style: marker() },
+                        },
+                        match mark.get() {
+                            TreeMark::None => { fragment([]) },
+                            TreeMark::Spans(spans) => text(spaced(spans.clone())),
                         },
                         text(row().label),
                         if !row().detail.is_empty() {
@@ -278,6 +320,7 @@ struct Row {
     label: String,
     tone: LabelTone,
     detail: String,
+    mark: TreeMark,
     depth: usize,
     /// The row of the node's parent.
     parent: Option<usize>,
@@ -320,6 +363,7 @@ fn flatten(nodes: &[TreeNode], expanded: &HashSet<String>) -> Vec<Row> {
                 label: node.label.clone(),
                 tone: node.tone,
                 detail: node.detail.clone(),
+                mark: node.mark.clone(),
                 depth,
                 parent,
                 branch,
@@ -334,6 +378,11 @@ fn flatten(nodes: &[TreeNode], expanded: &HashSet<String>) -> Vec<Row> {
     let mut rows = Vec::new();
     walk(nodes, 0, None, expanded, &mut rows);
     rows
+}
+
+fn spaced(mut spans: Vec<Span>) -> Vec<Span> {
+    spans.push(Span::new(" ", SpanStyle::default()));
+    spans
 }
 
 fn marker() -> Style {
