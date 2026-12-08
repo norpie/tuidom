@@ -55,3 +55,36 @@ Built by the worker: two steps write code, and step 1 is one tightly coupled cha
 graph algorithm that is easier to get right in one head than to hand over.
 
 ## Findings
+Built as specified, with no deviation from the design above (finished 16:45).
+
+- Runtime (`f7e3ae9`): `State { Clean, Check, Dirty }` replaces the dirty bit on deriveds and effects;
+  `Kind::Derived` carries `eq: fn(&BoxAny, &BoxAny) -> bool` from `T: PartialEq`. `mark_dirty` marks direct
+  subscribers `Dirty`, the rest `Check`. `resolve_check` (mod.rs) refreshes a `Check` node's sources in read
+  order (`Sources` keeps a `Vec` beside the `HashSet`) and stops once one marks it `Dirty`.
+  `ensure_fresh` compares under the write lock, as `Signal::set` does, keeps the old value when equal and
+  drops the loser after the lock; only when unequal does `mark_subscribers_changed` move `Check`
+  subscribers to `Dirty` (a `Clean` subscriber is the one reading it mid-run, left alone). `run_effect` now
+  skips an effect that is `Clean` or settles clean; `effect()` creates it `Dirty` for its first run.
+  `abandon` refreshes any non-clean derived source.
+- Off-task writes: the writer still only marks; the check and any recompute run in `flush_session` on the
+  event task (test `an_off_task_write_through_a_derived_is_checked_on_the_drain`).
+- Call sites: only three types lacked `PartialEq` (`ead99e7`): `ChoiceLook` (`tuidom-components/src/choice.rs`),
+  `FieldLook` (`field.rs`), `Appearance` (`button/mod.rs`). The `derived!` macro and the reactive lowering call
+  `derived`, so they carry the bound without change; trybuild passes.
+- Tests: 5 runtime tests and the issue's repro as a view test (`49014b4`). With `boxed_eq` forced to false,
+  4 of them fail (the chain, the unchanged-value effect, the off-task one, the `match` repro: 3 builds
+  where 1 was expected), so the comparison is what they test. The guard-order test passes either way; it
+  guards against a check that refreshes sources out of read order.
+- Lint and `cargo test --workspace` pass (300 in tuidom-ui, 546 components, 945 engine, 14 ignored).
+- An lld crash on the first full build was the disk filling (/ at 99%), not the code; it passed after the
+  lead freed space.
+
+### Docs to add
+
+- `docs/GLOSSARY.md`, **Derived**: "A memoized computation over signals, recomputed lazily on the next read
+  after something it read changes. Its value type is `PartialEq`: a recompute equal to the old value reruns
+  nothing that reads it."
+- `docs/code.md` line 25: "push-dirty flush" -> "push-pull flush (a derived's readers rerun only when its value
+  changes)".
+- `.plans/ISSUES.md`: the "match on a derived rebuilds its branch" entry is fixed by this branch; the
+  `claude-tui` interim (an effect-set signal as the scrutinee) can go.

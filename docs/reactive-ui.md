@@ -80,9 +80,18 @@ let total = derived(move || tasks.with(|t| t.iter().sum::<i32>()));
 Dependencies are found by reading, not declared, and collected again on every run, so a
 derived that stops reading a signal behind a branch stops depending on it. It is lazy: a
 change marks it stale, and it recomputes on the next read. Anything reading it depends on the
-derived itself, so when its inputs change but its value does not, nothing downstream reruns.
+derived itself, so when its inputs change but its value does not, nothing downstream reruns:
+a `match flag.get()` in a template keeps its arm, and an effect reading `flag` stays put. That
+is why its value type must be `PartialEq`; a recompute equal to the old value keeps the old one.
 It is read like a signal, with `get` and `with`, but has no setter. `derived!(expr)` is
 shorthand for `derived(move || expr)`.
+
+A write only marks: the signal's readers as stale, everything past them as possibly stale.
+Before an effect reruns, it brings the deriveds it read up to date, in the order it read them,
+and stops at the first whose value changed; if none did, it does not run. A derived read only
+under a condition read before it is never recomputed when the condition has changed too. The
+recomputing happens on the event task, when the effects run, even for a write from another
+thread.
 
 An **Effect** is a side effect with tracked dependencies. It runs once immediately and again
 whenever something it read changes:
