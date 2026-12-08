@@ -623,6 +623,8 @@ What stays true here regardless of the macro:
 - [x] Signal runtime with no `Document` dependency
   - [x] `Copy`, `Send + Sync` signal handles; `set` skips equal values, `update` mutates in place
   - [x] Lazy, memoized deriveds; dependencies found by reading and re-collected each run
+  - [x] A derived whose recompute equals its old value reruns nothing downstream
+  - [x] A signal's or derived's `with` closure runs with the runtime unlocked, so it may read, recompute and write other signals
   - [x] Effects, and `batch` for one flush over a group of writes
   - [x] Effects a write reruns run in the order they were created
   - [x] `untracked` reads that subscribe nothing

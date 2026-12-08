@@ -5,7 +5,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker: a read inside `with` hangs, `briefs/with-reentry.md` (18:15).
 - worker: `Tree` row mark, `briefs/tree-mark.md` (18:35).
 
 ## Next
