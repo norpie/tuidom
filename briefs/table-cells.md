@@ -50,3 +50,59 @@ Files for every step: `tuidom-components/src/table/mod.rs`, `tuidom-components/s
 Who builds: two code steps, so I build them myself (fewer than three; no coder).
 
 ## Findings
+
+Both steps built and committed: 78e8605 (grow), 2f47158 (spans). Six new tests in
+`tuidom-components/src/table/tests.rs`; lint clean; workspace tests all pass (14 ignored, the doc examples).
+
+- **Grow is a flag, `Column::grow()`, with `width` as the minimum.** The virtual grid the body is built on
+  takes each column's width as a number (`tuidom-ui/src/view/virtual_grid.rs`), so taffy flex can't size
+  the cells; the table has to compute widths itself either way. A flag covers the case seen (one free-text
+  column taking the rest) without inventing flex weights nobody has asked for; several growing columns
+  split the room evenly, the first ones taking the remainder.
+- **How the room is measured.** `on_size_change` on the table's frame gives its content width; the
+  growing columns get that, less the other columns and separators, less the bar's lead column under
+  `RowHighlight::Bar`, less one cell kept free at the right. That cell is where the body's vertical
+  scrollbar draws over the rows (it takes no layout, so it would cover the grown column's last cell) and
+  where the header's last resize line sits when `widths` is given. Before the first size report the
+  growing columns are their minimum. The scrollport doesn't depend on the content width (overflow scroll
+  drops the content-size floor), so there is no feedback loop.
+- **With `widths`:** an entry for a growing column is its minimum; a drag on its line starts from the
+  width it shows. Dragging a growing column narrower therefore shows no change while it still has room to
+  grow into (it grows back); dragging it wider makes it wider than the room and the rows scroll sideways.
+  Dragging a fixed column wider shrinks the growing one.
+- **Spans are `cell_spans: Callback<(usize, usize), Vec<Span>>` beside `cell`; both are now
+  `#[prop(default)]`.** No caller changes. A cell is drawn from `cell_spans` where it returns spans, else
+  from `cell`'s text, so an app can give spans for one column only. `Option<Callback>` as a prop would
+  have gone through the signal-prop conversion (`tuidom-ui/src/prop.rs`), which needs `PartialEq`; an
+  empty `Vec` as "none" avoids that. Every cell is now a spans text node (`dyn_spans`), a plain cell one
+  unstyled span; content, layout and the existing tests are unchanged by it.
+- **Spans are cut and padded like text**: `fit_spans` cuts at the column width less one and adds `…` in
+  the style of the span it cut.
+- **On the selected row a span's `color` and `background` are dropped** (bold, italic and the rest are
+  kept), so the row draws in the selection's foreground on its fill, as `row_tone` is kept off it. Only
+  cells whose spans carry a colour read `selected`, so plain and colourless cells don't re-run on a
+  selection move; coloured cells do (the callback is asked again), as `Derived` doesn't stop equal values.
+
+### Docs to add
+
+`docs/components.md`, under `Table` (data):
+
+> A column made with `Column::new(title, width).grow()` takes the room the other columns leave: `width`
+> is its minimum, and several growing columns share the room evenly. The table keeps one cell free at
+> its right edge, where the scrollbar draws and the last resize line sits. In a table narrower than its
+> columns a growing column is its minimum, and the rows scroll sideways as usual. Given `widths`, a
+> growing column's entry is its minimum.
+>
+> `cell_spans` gives a cell as `Span`s (`tuidom::spans`), each in its own colours, beside `cell`; a cell
+> it returns no spans for is `cell`'s text, so spans can be given for one column only. Spans are cut with
+> `…` and padded to the column as text is. On the selected row their colours and backgrounds are
+> dropped, so the row draws in the selection's colours, as `row_tone` is.
+
+`docs/FEATURES.md`, under the table's items: `- [x] A column that grows into the room left
+(`Column::grow`)` and `- [x] Cells as spans (`cell_spans`), kept off the selection's colours`.
+
+`docs/GLOSSARY.md`: nothing new; no new term.
+
+`.plans/ISSUES.md`: "`Table` columns can't grow" and "`Table` cells are plain text": status fixed, with
+the two commits above.
+
