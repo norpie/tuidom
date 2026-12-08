@@ -795,6 +795,8 @@ has changed, so a page that arrives and still leaves the end in view asks for th
 server with no more rows is asked once. A list shorter than its view calls it once laid out; an
 empty one never does.
 
+A node's `detail` (`TreeNode::detail`) is drawn muted after its label.
+
 A tree's children can also arrive when a node is first opened, for contents that are slow to
 find or too many to list up front. A node built with `.expandable(true)` shows `▸` with no
 children yet, and the tree calls `on_expand` with its id when it opens it; the app puts the
@@ -834,6 +836,15 @@ screen until it is read. One that is not ready is awaited on a Tokio task, with 
 labelled `loading…` meanwhile, and unmounting the picker aborts it. The picker sorts what the
 source returns. Paths are taken apart by this machine's rules, so a source should name its
 folders the way this machine would.
+
+An entry may carry a `detail`, drawn muted after its name (a folder's git branch, a file's size);
+build entries with `FileEntry::new(name, path, dir)` and `.detail(..)`, since `FileEntry` is
+`#[non_exhaustive]`. A folder that cannot be read shows why beside its name, as a leaf. Given
+`selected: Some(signal)`, the app reads and writes the selected path; a path written under the
+root opens the folders above it, and one not shown moves the selection to the first row. Given
+`handle: Some(file_picker_ref())`, `handle.refresh(folder)` reads one folder again, keeping what is
+open and selected, which also retries a folder that failed. `keep_root: true` leaves the root
+fixed and passes Backspace on.
 
 A `Table` takes `Column`s of fixed widths and asks for each cell's text by row and column:
 

@@ -372,6 +372,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **FileSource** — Where a `FilePicker` reads folders from: the local disk, `LocalFiles`, unless given, or anything an app can list asynchronously. See [data](components.md#data).
 
+**FilePickerRef** — A handle to a mounted `FilePicker`, made with `file_picker_ref()` and passed as `handle`, whose `refresh(folder)` reads one folder again. See [data](components.md#data).
+
 **Suggestions** — A list of items ranked against a query the app passes, floating under an input the app owns. The input keeps focus; while the list is open, the keys `SuggestionKeys` binds (Up, Down, Enter and Escape unless rebound) are the list's. See [containers](components.md#containers).
 
 **SuggestionKeys** — The keys a `Suggestions` list takes from its input while open: up, down, choose and dismiss, each bound to any number of keys, provided as context or passed as `keys`. See [containers](components.md#containers).

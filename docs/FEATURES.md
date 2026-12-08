@@ -734,6 +734,7 @@ What stays true here regardless of the macro:
   - [x] Resizing a `Table`'s columns by dragging the lines in its header, into a widths signal the app keeps
   - [x] `Tree` nodes whose children are loaded when first expanded, through `on_expand`
   - [x] A status tone per `Table` row and `Tree` node, kept off the selected row
+  - [x] A muted detail after a `Tree` node's label (`TreeNode::detail`)
   - [x] A `Table` column that grows into the room left (`Column::grow`)
   - [x] `Table` cells as spans (`cell_spans`), kept off the selection's colors
   - [x] `on_reach_end` on a `List` or `Table`, called once as the view comes within `end_within` rows of the end
@@ -742,6 +743,8 @@ What stays true here regardless of the macro:
 - [x] `FilePicker`, a tree of folders read as they open, picking a file or a folder
   - [x] Folders from any `FileSource`, the local disk by default, a slow one awaited with
         `loading…` shown
+  - [x] The selected path as a signal the app reads and writes, a muted detail per entry,
+        `FilePickerRef::refresh(folder)` keeping what is open, and `keep_root`
 - [x] `CodeView`, virtualized numbered lines drawn from the caller's highlighted spans, scrolled
       sideways under a fixed gutter
 - [x] `MarkdownView` behind the default `markdown` feature: headings, wrapped paragraphs with
