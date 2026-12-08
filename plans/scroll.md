@@ -31,8 +31,8 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
    must not be picked as the anchor. The cache follows items by key, and the
    first item on screen keeps its row when items are inserted or removed before it.
    - [ ] keyed measured list
-3. **`on_reach_end` on `Table` and `List`** (in progress, `briefs/scroll-reach-end.md`).
-   - [ ] reach-end callback on both
+3. **`on_reach_end` on `Table` and `List`** (done, `briefs/done/scroll-reach-end.md`).
+   - [x] reach-end callback on both
 
 ## Left open
 
@@ -43,3 +43,5 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
   screen is the anchor, picked against the old snapshot and the offset as it is now; offset zero holds
   nothing, follow end at its end and a pending `scroll_to` win, a hidden container isn't anchored on the
   pass that shows it. Vertical and direct children only. `briefs/done/scroll-anchor.md`.
+- 2026-12-08 18:20 Stage 3 landed (4e11ef0, 9c6b6bb rebased): `on_reach_end` and `end_within` on `List` and
+  `Table`, once per approach, re-armed when the view leaves the range or `count` changes (a shrink too).

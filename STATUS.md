@@ -19,6 +19,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## Milestones
 
-- `scroll` (active): stage 1 done, stages 2 and 3 in progress, `plans/scroll.md`.
+- `scroll` (active): stage 1 done, stage 3 done, stage 2 in progress, `plans/scroll.md`.
 - `style` (active): all stages done; waits on the user's look at the examples, `plans/style.md`.
 - `vim` (closed): `plans/vim.md`.

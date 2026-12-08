@@ -779,6 +779,14 @@ no spans for is `cell`'s text, so spans can be given for one column only. Spans 
 and padded to the column as text is. On the selected row their colors and backgrounds are
 dropped, so the row draws in the selection's colors, as `row_tone` is.
 
+A list or table fetched a page at a time can ask for the next page when the view nears the end.
+`on_reach_end` is called when the view comes within `end_within` rows of the last, none unless
+given, however it got there: the wheel, Page keys, the selection, or a scroll from code. It is
+called once per approach, and again only after the view has moved out of that range or `count`
+has changed, so a page that arrives and still leaves the end in view asks for the next one, and a
+server with no more rows is asked once. A list shorter than its view calls it once laid out; an
+empty one never does.
+
 A tree's children can also arrive when a node is first opened, for contents that are slow to
 find or too many to list up front. A node built with `.expandable(true)` shows `▸` with no
 children yet, and the tree calls `on_expand` with its id when it opens it; the app puts the

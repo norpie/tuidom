@@ -736,6 +736,7 @@ What stays true here regardless of the macro:
   - [x] A status tone per `Table` row and `Tree` node, kept off the selected row
   - [x] A `Table` column that grows into the room left (`Column::grow`)
   - [x] `Table` cells as spans (`cell_spans`), kept off the selection's colors
+  - [x] `on_reach_end` on a `List` or `Table`, called once as the view comes within `end_within` rows of the end
   - [x] A `List`, `Table` or `Tree` scrolls to a selection the app writes, a row appended in the same batch included
   - [x] `ListKeys`: every key of a `List`, `Table` or `Tree` rebindable, by context for a subtree or by a `keys` prop, half-page moves included
 - [x] `FilePicker`, a tree of folders read as they open, picking a file or a folder
