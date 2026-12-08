@@ -15,7 +15,9 @@ use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
 use tuidom::event::KeyCode;
 use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
-use tuidom_ui::{Callback, View, component, derived, effect, on_cleanup, state, untracked, view};
+use tuidom_ui::{
+    Callback, Signal, View, component, derived, effect, on_cleanup, state, untracked, view,
+};
 
 use crate::tree::{Tree, TreeNode, TreeProps};
 
@@ -107,12 +109,17 @@ impl FileSource for LocalFiles {
 /// The keys are a tree's: Up and Down move, Right and Left open and close folders, and Enter
 /// picks, or in [`PickMode::File`] opens or closes the folder selected.
 ///
+/// Given `selected`, the app may read and write the selected path. A path written under the root
+/// opens the folders above it and selects it once it is listed; one that is not shown (outside
+/// the root, hidden by `.`, or not listed) moves the selection to the first row.
+///
 /// `style` is merged over the picker's own and must bound its height, as a tree's must.
 #[component]
 pub fn FilePicker(
     root: PathBuf,
     on_pick: Callback<PathBuf>,
     #[prop(default)] mode: PickMode,
+    #[prop(default)] selected: Option<Signal<Option<PathBuf>>>,
     #[prop(default = Arc::new(LocalFiles))] source: Arc<dyn FileSource>,
     #[prop(default)] style: Style,
 ) -> View {
@@ -121,7 +128,7 @@ pub fn FilePicker(
     let listings = state(HashMap::<PathBuf, Listing>::new());
     let hidden = state(false);
     let expanded = state(HashSet::<String>::new());
-    let selected = state(None::<String>);
+    let chosen = state(None::<String>);
     let on_pick = state(on_pick);
 
     let tasks = state(Vec::<AbortHandle>::new());
@@ -183,16 +190,46 @@ pub fn FilePicker(
         let (at, hidden, mode) = (at.get(), hidden.get(), mode.get());
         listings.with(|listings| nodes(&at, listings, hidden, mode))
     });
-    // The root's `loading…` and `(reason)` rows name no entry, so they are never selected. A selection
-    // naming no row yet stays while there is no real row to move to, so the folder Backspace
-    // selects survives its parent loading.
+    // An app write moves the selection in: the folders above the path open, and the path is
+    // selected once its row exists.
     effect(move || {
-        let current = untracked(|| selected.get());
-        let current_is_placeholder = current.as_ref().is_some_and(|id| id.contains('\0'));
+        let Some(app) = selected.get() else {
+            return;
+        };
+        let Some(wanted) = app.get() else {
+            chosen.set(None);
+            return;
+        };
+        let wanted_id = id(&wanted);
+        if untracked(|| chosen.get()).as_deref() == Some(wanted_id.as_str()) {
+            return;
+        }
+        let at = untracked(|| at.get());
+        for folder in below(&at, &wanted) {
+            expanded.update(|open| {
+                open.insert(id(folder));
+            });
+            load(folder);
+        }
+        chosen.set(Some(wanted_id));
+    });
+
+    // The root's `loading…` and `(reason)` rows name no entry, so they are never selected. A
+    // selection naming no row yet stays while there is no real row to move to, so the folder
+    // Backspace selects survives its parent loading, and so does one inside a folder still loading.
+    effect(move || {
+        let current = untracked(|| chosen.get());
+        let at = at.get();
+        let pending = current.as_ref().is_some_and(|current| {
+            let folders = below(&at, Path::new(current));
+            listings.with(|listings| {
+                folders
+                    .into_iter()
+                    .any(|folder| matches!(listings.get(folder), Some(Listing::Loading)))
+            })
+        });
         let tops = nodes.with(|nodes| {
-            let kept = current
-                .as_ref()
-                .is_some_and(|current| !current.contains('\0') && shows(nodes, current));
+            let kept = pending || current.is_some_and(|current| shows(nodes, &current));
             if kept {
                 Vec::new()
             } else {
@@ -201,16 +238,27 @@ pub fn FilePicker(
         });
         let first = entries.with(|entries| tops.into_iter().find(|id| entries.contains_key(id)));
         if first.is_some() {
-            selected.set(first);
-        } else if current_is_placeholder {
-            selected.set(None);
+            chosen.set(first);
         }
+    });
+
+    effect(move || {
+        let Some(app) = selected.get() else {
+            return;
+        };
+        let current = chosen.get();
+        let path = current.and_then(|current| {
+            let listed =
+                entries.with(|entries| entries.get(&current).map(|(path, _)| path.clone()));
+            listed.or_else(|| (!current.contains('\0')).then(|| PathBuf::from(current)))
+        });
+        app.set(path);
     });
 
     // Keys such as Home can land on a placeholder row, which is then let go of.
     effect(move || {
-        if selected.with(|current| current.as_ref().is_some_and(|id| id.contains('\0'))) {
-            selected.set(None);
+        if chosen.with(|current| current.as_ref().is_some_and(|id| id.contains('\0'))) {
+            chosen.set(None);
         }
     });
 
@@ -247,11 +295,11 @@ pub fn FilePicker(
         expanded.update(|open| {
             open.insert(left.clone());
         });
-        selected.set(Some(left));
+        chosen.set(Some(left));
         at.set(parent.to_path_buf());
     };
     let shown = move || {
-        selected
+        chosen
             .get()
             .and_then(|id| entry(&id))
             .map_or_else(|| at.get(), |(path, _)| path)
@@ -289,7 +337,7 @@ pub fn FilePicker(
             Tree {
                 nodes: nodes.get(),
                 expanded: expanded,
-                selected: selected,
+                selected: chosen,
                 on_activate: move |id: String| activate(id),
                 on_expand: move |id: String| expand(id),
                 style: tree_style(),
@@ -349,6 +397,18 @@ fn reason(err: &io::Error) -> String {
 /// share one; the entry it looks up is then one of them.
 fn id(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+/// The folders strictly between `at` and `path`, nearest `path` first; none when `path` is not
+/// under `at`.
+fn below<'a>(at: &Path, path: &'a Path) -> Vec<&'a Path> {
+    if !path.starts_with(at) {
+        return Vec::new();
+    }
+    path.ancestors()
+        .skip(1)
+        .take_while(|folder| *folder != at)
+        .collect()
 }
 
 /// Whether `id` is one of `nodes` or of their children, at any depth.

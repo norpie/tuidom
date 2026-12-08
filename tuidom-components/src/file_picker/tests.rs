@@ -77,6 +77,56 @@ fn fixture(root: &Path, mode: PickMode) -> Fixture {
     Fixture { h, picked }
 }
 
+/// A picker on `root` given the app's `selected` signal.
+fn bound(root: &Path, selected: Signal<Option<PathBuf>>) -> Harness {
+    let root = root.to_path_buf();
+    let mut h = Harness::new(30, 8, move || {
+        install_theme(filled());
+        let mut style = Style::new();
+        style.width(Length::Cells(30));
+        style.height(Length::Cells(8));
+        view! {
+            FilePicker {
+                root: root.clone(),
+                on_pick: |_: PathBuf| {},
+                selected: Some(selected),
+                style: style.clone(),
+            }
+        }
+    });
+    let tree = tree(&mut h);
+    h.focus(tree);
+    h
+}
+
+#[test]
+fn a_path_the_app_writes_opens_the_folders_above_it_and_is_selected() {
+    let scratch = Scratch::new();
+    let main = scratch.project().join("src/main.rs");
+    let selected = state(None::<PathBuf>);
+    let mut h = bound(&scratch.project(), selected);
+    assert_eq!(selected.get(), Some(scratch.project().join("empty")));
+
+    selected.set(Some(main.clone()));
+    assert_eq!(
+        rows(&mut h),
+        ["▸ empty/", "▾ src/", "    main.rs", "  b.txt", "  C.txt"]
+    );
+    assert!(main.to_string_lossy().starts_with(h.row(0).trim_end()));
+    assert_eq!(selected.get(), Some(main));
+    assert!(!filled_at(&mut h, 1, 0));
+    assert!(filled_at(&mut h, 2, 0));
+}
+
+#[test]
+fn the_selected_signal_follows_the_keys() {
+    let scratch = Scratch::new();
+    let selected = state(None::<PathBuf>);
+    let mut h = bound(&scratch.project(), selected);
+    h.press(KeyCode::Down);
+    assert_eq!(selected.get(), Some(scratch.project().join("src")));
+}
+
 /// The tree's focusable frame, the picker's second child.
 fn tree(h: &mut Harness) -> NodeId {
     let doc = h.document();
