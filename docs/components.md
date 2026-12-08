@@ -579,7 +579,19 @@ view! {
 }
 ```
 
-For a list of its own, an app can rank with `fuzzy::rank`, the ranking all three share.
+The keys are `SuggestionKeys`, bound like `ListKeys`: `keys` on one list, or one provided as
+context for a subtree. Each of `up`, `down`, `choose` and `dismiss` takes any number of keys, so
+Tab can choose and Ctrl-n and Ctrl-p move; a `choose` key with nothing highlighted is left to the
+input, so Tab still moves focus on when nothing matches. `highlight` binds the highlighted item, as
+its index in `items`, for an app that acts on it itself: the list writes it as the highlight moves
+and follows the app's writes. A hint is a shortcut unless `hints: Hints::Descriptions` says it
+describes the item: a description starts at one column after the labels, and a word from it finds
+the item, ranked after every label match by `fuzzy::rank_with_hints`. The list is never wider than
+the screen, or `max_width`; a hint that does not fit is cut and ends in `…`, and every row is one
+line.
+
+For a list of its own, an app can rank with `fuzzy::rank`, the ranking all three share, or
+`fuzzy::rank_with_hints` to search a second, weaker field.
 
 `Scrollable` is a focusable area that scrolls its children along one axis, with keyboard
 scrolling; it needs a size from its style or its container. A form inside one works from the

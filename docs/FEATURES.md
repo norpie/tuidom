@@ -694,6 +694,10 @@ What stays true here regardless of the macro:
   - [x] `Combobox` options filtered by typing, ranked by where the query matches
   - [x] The ranking public as `fuzzy::rank` and `fuzzy::matches`, for an app's own lists
   - [x] `Suggestions`: a filtered popup list under an input the app owns, which keeps focus
+  - [x] `Suggestions` keys rebindable with `SuggestionKeys`, and its highlight bindable as a signal
+  - [x] `Suggestions` hints as descriptions: a left-aligned column, searched after the labels
+        (`fuzzy::rank_with_hints`)
+  - [x] Popup list rows kept to one line, and `Suggestions` cut to the screen or `max_width` with `…`
         and typing while the list takes Up, Down, Enter and Escape
   - [x] Popup lists scroll past a row limit, eight in a select or combobox
   - [x] Labels, descriptions and error text on `TextInput`, `TextArea`, `Select` and `Combobox`

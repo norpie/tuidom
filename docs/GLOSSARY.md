@@ -372,7 +372,9 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **FileSource** — Where a `FilePicker` reads folders from: the local disk, `LocalFiles`, unless given, or anything an app can list asynchronously. See [data](components.md#data).
 
-**Suggestions** — A list of items ranked against a query the app passes, floating under an input the app owns. The input keeps focus; while the list is open, its Up, Down, Enter and Escape are the list's. See [containers](components.md#containers).
+**Suggestions** — A list of items ranked against a query the app passes, floating under an input the app owns. The input keeps focus; while the list is open, the keys `SuggestionKeys` binds (Up, Down, Enter and Escape unless rebound) are the list's. See [containers](components.md#containers).
+
+**SuggestionKeys** — The keys a `Suggestions` list takes from its input while open: up, down, choose and dismiss, each bound to any number of keys, provided as context or passed as `keys`. See [containers](components.md#containers).
 
 **Markdown Line** — One row of Markdown laid out at a width by `markdown_lines`: its spans, and the links on it with their number in the document. For drawing Markdown through a viewport the app keeps. See [data](components.md#data).
 
