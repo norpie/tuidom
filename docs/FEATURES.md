@@ -667,6 +667,7 @@ What stays true here regardless of the macro:
     - [x] Method calls and field access read through `with`, their arguments evaluated first
     - [x] Templates, text interpolation and the standard expression macros rewritten
     - [x] `derived!` shorthand, and `signal!` to pass a handle
+    - [x] Closures along a read chain may read signals, the chain's own included; one inside a write may not
 - [x] `NodeRef` for focus, scrolling, animation, cursor and selection, and reactive layout reads
 - [x] `on_mount` and `use_document`
 - [x] `use_selection()`, the document selection as a `Derived`; `on_selection_end` for the

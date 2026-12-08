@@ -5,7 +5,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker: reactive bodies allow reads in read-chain closures, `briefs/reactive-read-chains.md` (19:20).
 
 ## Next
 
