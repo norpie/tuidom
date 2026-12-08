@@ -4,11 +4,12 @@ mod tests;
 use std::collections::HashSet;
 
 use tuidom::event::{DragEvent, DragPhase, MouseButton};
+use tuidom::spans::Span;
 use tuidom::style::{Border, Color, FlexDirection, Length, Overflow, ScrollbarShow, Sides, Style};
 use tuidom::virtualize::Window;
 use tuidom_ui::{
-    Callback, Children, Signal, View, component, derived, dyn_text, effect, fragment, node_ref,
-    on_cleanup, on_mount, state, use_document, view, virtual_grid, virtual_grid_ref,
+    Callback, Children, Signal, View, component, derived, dyn_spans, dyn_text, effect, fragment,
+    node_ref, on_cleanup, on_mount, state, use_document, view, virtual_grid, virtual_grid_ref,
 };
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -105,12 +106,19 @@ pub struct Sort {
 /// `Warning` or a stale row `Muted`; it is asked as `cell` is, and the default leaves every row
 /// plain.
 ///
+/// `cell_spans` gives a cell as [`Span`]s, each in a style of its own, for a cell drawn in
+/// several colours; where it gives none, the cell is `cell`'s text, so an app can give spans for
+/// one column and text for the rest. It is asked as `cell` is, and the spans are cut and padded
+/// to the column as text is. On the selected row their colours and backgrounds are dropped, so
+/// the row draws in the selection's colours. Either callback may be left out.
+///
 /// `style` is merged over the table's own and must bound its height, as a list's must.
 #[component]
 pub fn Table(
     columns: Vec<Column>,
     count: usize,
-    cell: Callback<(usize, usize), String>,
+    #[prop(default)] cell: Callback<(usize, usize), String>,
+    #[prop(default)] cell_spans: Callback<(usize, usize), Vec<Span>>,
     selected: Signal<usize>,
     #[prop(default)] on_activate: Callback<usize>,
     #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
@@ -138,6 +146,13 @@ pub fn Table(
     let cell = state(cell);
     let text_at = move |row: usize, column: usize| {
         cell.try_get()
+            .map(|cell| cell.call((row, column)))
+            .unwrap_or_default()
+    };
+    let cell_spans = state(cell_spans);
+    let styled_at = move |row: usize, column: usize| {
+        cell_spans
+            .try_get()
             .map(|cell| cell.call((row, column)))
             .unwrap_or_default()
     };
@@ -291,7 +306,25 @@ pub fn Table(
             move || count.get(),
             move || spans.get(),
             move |row, column| {
-                let content = dyn_text(move || fit(&text_at(row, column), width_of(column)));
+                let content = dyn_spans(move || {
+                    let width = width_of(column);
+                    let styled = styled_at(row, column);
+                    if styled.is_empty() {
+                        return vec![Span::plain(fit(&text_at(row, column), width))];
+                    }
+                    // Only a cell with colours of its own follows the selection.
+                    let colored = styled
+                        .iter()
+                        .any(|span| span.style.color.is_some() || span.style.background.is_some());
+                    let mut fitted = fit_spans(styled, width);
+                    if colored && selected.get() == row {
+                        for span in &mut fitted {
+                            span.style.color = None;
+                            span.style.background = None;
+                        }
+                    }
+                    fitted
+                });
                 if column == 0 {
                     let mark = dyn_text(move || {
                         let mark = if marking.enabled() {
@@ -587,6 +620,49 @@ fn fit(text: &str, width: u16) -> String {
     }
     cut.push('…');
     padded(&cut, width)
+}
+
+/// `spans` in exactly `width` columns: padded, or cut short with `…` in the style of the span
+/// it cuts.
+fn fit_spans(spans: Vec<Span>, width: u16) -> Vec<Span> {
+    let width = usize::from(width);
+    let total: usize = spans.iter().map(|span| span.text.width()).sum();
+    if total <= width {
+        let mut spans = spans;
+        if total < width {
+            spans.push(Span::plain(" ".repeat(width - total)));
+        }
+        return spans;
+    }
+    let Some(room) = width.checked_sub(1) else {
+        return Vec::new();
+    };
+    let mut fitted = Vec::new();
+    let mut used = 0;
+    for span in spans {
+        let mut cut = String::new();
+        let mut full = false;
+        for ch in span.text.chars() {
+            let w = ch.width().unwrap_or(0);
+            if used + w > room {
+                full = true;
+                break;
+            }
+            cut.push(ch);
+            used += w;
+        }
+        if full {
+            cut.push('…');
+            used += 1;
+            fitted.push(Span::new(cut, span.style));
+            break;
+        }
+        fitted.push(Span::new(cut, span.style));
+    }
+    if used < width {
+        fitted.push(Span::plain(" ".repeat(width - used)));
+    }
+    fitted
 }
 
 fn separator(shape: &Shape) -> String {

@@ -1,12 +1,15 @@
 use std::collections::HashSet;
 
 use tuidom::event::{KeyCode, KeyModifiers};
+use tuidom::headless::ScreenColor;
+use tuidom::spans::SpanStyle;
 use tuidom::style::{Length, Style};
 use tuidom::{NodeId, NodeKindView};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, state, view};
 
 use super::*;
+use crate::test_support::shown;
 use crate::theme::{FocusMark, RowHighlight, Shape, Theme, install_theme};
 
 fn columns() -> Vec<Column> {
@@ -905,4 +908,69 @@ fn a_growing_column_shrinks_when_another_is_resized() {
     // The cell kept free at the right holds the last resize line.
     assert!(h.row(0).ends_with('│'), "{:?}", h.row(0));
     assert_eq!(max_scroll_x(&mut h), 0);
+}
+
+/// A three-row table whose first column is spans, `ab` in `--warning` then `cd` in
+/// `--success`, longer on row 2, and whose second is `cell`'s text.
+fn spanned(selected: Signal<usize>) -> Harness {
+    Harness::new(24, 6, move || {
+        install_theme(filled());
+        let mut style = Style::new();
+        style.width(Length::Cells(24));
+        style.height(Length::Cells(6));
+        let span = |text: &str, var: &'static str| {
+            Span::new(text, SpanStyle::default().color(Color::var(var)))
+        };
+        view! {
+            box {
+                Table {
+                    columns: columns(),
+                    count: 3,
+                    cell: move |(row, _): (usize, usize)| format!("r{row}"),
+                    cell_spans: move |(row, column): (usize, usize)| match (row, column) {
+                        (_, 1) => Vec::new(),
+                        (2, _) => vec![span("abcdef", "--warning"), span("ghij", "--success")],
+                        _ => vec![span("ab", "--warning"), span("cd", "--success")],
+                    },
+                    selected: selected,
+                    style: style.clone(),
+                },
+            }
+        }
+    })
+}
+
+fn fg(h: &mut Harness, x: i32, y: i32) -> Option<ScreenColor> {
+    h.cell(x, y).unwrap().fg
+}
+
+#[test]
+fn a_cell_of_spans_draws_each_in_its_colour() {
+    let mut h = spanned(state(1));
+    let theme = filled();
+    let (warning, success) = (shown(&theme, "--warning"), shown(&theme, "--success"));
+    assert_eq!(h.row(2).trim_end(), "abcd     │ r0");
+    assert_eq!(fg(&mut h, 1, 2), Some(warning));
+    assert_eq!(fg(&mut h, 2, 2), Some(success));
+}
+
+#[test]
+fn the_selected_row_draws_its_spans_in_the_selections_colours() {
+    let selected = state(1);
+    let mut h = spanned(selected);
+    let theme = filled();
+    selected.set(0);
+    let text = Some(shown(&theme, "--muted-foreground"));
+    assert_eq!(fg(&mut h, 0, 2), text);
+    assert_eq!(fg(&mut h, 3, 2), text);
+    assert_eq!(h.cell(0, 2).unwrap().bg, Some(shown(&theme, "--muted")));
+    assert_eq!(fg(&mut h, 0, 3), Some(shown(&theme, "--warning")));
+}
+
+#[test]
+fn spans_wider_than_their_column_are_cut_short() {
+    let mut h = spanned(state(0));
+    assert_eq!(h.row(4).trim_end(), "abcdefg… │ r2");
+    assert_eq!(fg(&mut h, 6, 4), Some(shown(&filled(), "--success")));
+    assert_eq!(fg(&mut h, 7, 4), Some(shown(&filled(), "--success")));
 }
