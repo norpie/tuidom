@@ -290,7 +290,7 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Signal** — A `Copy`, `Send + Sync` handle to a value in the reactive runtime. Reading it inside a derived or effect subscribes that computation to it. See [signals](reactive-ui.md#signals).
 
-**Derived** — A memoized computation over signals, recomputed lazily on the next read after something it read changes. See [derived values and effects](reactive-ui.md#derived-values-and-effects).
+**Derived** — A memoized computation over signals, recomputed lazily on the next read after something it read changes. Its value type is `PartialEq`: a recompute equal to the old value reruns nothing that reads it. See [derived values and effects](reactive-ui.md#derived-values-and-effects).
 
 **Effect** — A side effect that runs once and again whenever a signal or derived it read changes. Every reactive binding in a view is one. See [derived values and effects](reactive-ui.md#derived-values-and-effects).
 

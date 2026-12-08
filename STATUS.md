@@ -5,7 +5,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker: `derived` stops at an unchanged value, `briefs/derived-eq.md` (16:28).
 - worker: `Suggestions` keys, highlight and hints, `briefs/suggestions-keys.md` (16:28).
 - worker: `StatusBar` fits its width, `briefs/statusbar-fit.md` (17:50).
 - worker: `scroll` stage 3, `on_reach_end`, `briefs/scroll-reach-end.md` (17:50).
