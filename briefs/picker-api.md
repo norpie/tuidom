@@ -46,4 +46,67 @@ on, Backspace at `root` does nothing. The workspace lint and tests from `CLAUDE.
 
 ## Steps
 
+Branch `worktree-agent-aa93cd8c81bf3fe3e` (the brief's `worktree-picker-api` name is this worktree's). The lead
+gave this brief `tuidom-components/src/tree/` too (16:45), for `TreeNode.detail` and its drawing only.
+Every step ends with the workspace lint and tests from `CLAUDE.md` passing, and is one commit.
+Trap from `briefs/done/picker-loading.md`: never read a signal or derived inside another's `with`.
+
+1. **Tree detail** (`tree/mod.rs`, `tree/tests.rs`). `TreeNode` gets `pub detail: String` (empty means
+   none, documented), set by a `.detail(impl Into<String>)` builder; `TreeNode::new` leaves it empty. `Row`
+   carries it; a row with a detail draws `text(format!("  {}", detail))` in `marker()` (muted) right after
+   the label, before the `loading…` text. Tree doc gains one sentence. Test: a tree with a node with a
+   detail shows `name  detail` on its row, and the detail's cells have `--muted-foreground`'s fg, unlike
+   the label's (compare the fg of a label cell with a detail cell on an unselected row).
+2. **Entry detail and failed folders** (`file_picker/mod.rs`, `file_picker/tests.rs`). `FileEntry` becomes
+   `#[non_exhaustive]` with a new `pub detail: String` (empty means none), built by
+   `FileEntry::new(name, path, dir)` and a `.detail(..)` builder; `read` and the tests use them. In
+   `nodes()`, each entry's node takes `.detail(entry.detail)`. A folder whose listing is `Read(Err(reason))`
+   becomes a leaf (no children, not expandable) whose detail is its own detail and `(reason)` joined by two
+   spaces (just `(reason)` when it has none), so no nested non-entry row exists for the keys to land on.
+   The root-level `loading…` and `(reason)` rows stay. In the selecting effect, a `current` whose id
+   contains `\0` (a placeholder; paths hold no NUL) is not kept, and is set to `None` when there is no real
+   first row. Update `FilePicker`'s doc (a folder that cannot be read shows why beside its name). Tests: an
+   entry's detail is drawn after its name, muted; the existing async test now expects row `▸ app/` to read
+   `  app/  (permission denied)` after Right and Down not to move past the last row onto anything else;
+   `a_folder_that_cannot_be_read_says_why` still shows `  (not found)`, and after Home the row is not
+   filled (`filled_at` can't compare with a second row: compare its bg with an empty cell's bg on the row
+   below instead).
+3. **`selected` prop** (`file_picker/mod.rs`, `file_picker/tests.rs`). `#[prop(default)] selected:
+   Option<Signal<Option<PathBuf>>>`. The internal id signal stays and is what the Tree gets. Created in this
+   order, before the selecting effect: (a) inward effect: reads the app signal; when it is `Some(p)` and
+   `id(p)` differs from the internal id (read untracked), expand every ancestor of `p` strictly below `at`
+   (insert its id into `expanded`, `load` it) and set the internal id to `Some(id(p))`; on `None`, set the
+   internal one to `None`. Then the selecting effect, which also keeps `current` while some ancestor of it
+   strictly below `at` has a listing `Loading` (read `listings` in its own `with`, not nested). Then (b)
+   outward effect: reads the internal id and `entries` (one after the other), and sets the app signal to
+   the entry's path, or `PathBuf::from(id)` for an id not in `entries` that has no `\0`, or `None`.
+   (`Signal::set` skips equal values, so the two effects settle.) Doc: the app may read and write it; a
+   written path under the root opens the folders above it; one that is not shown (outside the root,
+   hidden by `.`, or not listed) moves the selection to the first row. Tests: an app writes
+   `Some(project/src/main.rs)` and the tree shows `▾ src/`, the `main.rs` row filled and the path line
+   showing that path; a Down from the first row is seen in the signal as `project/src`; a fixture
+   variant passing `selected` (add a parameter or a second fixture fn).
+4. **Refresh handle** (`file_picker/mod.rs`, `file_picker/tests.rs`, `lib.rs` exports).
+   `pub struct FilePickerRef { slot: Signal<Option<Reload>> }`, `Clone + Copy + PartialEq`, `Default`
+   = `file_picker_ref()`; `Reload(Arc<dyn Fn(&Path) + Send + Sync>)` compares by `Arc::ptr_eq`.
+   `pub fn file_picker_ref() -> FilePickerRef`; `FilePickerRef::refresh(&self, folder: &Path)` reads the
+   slot untracked and calls it; nothing while no picker holds the ref. Prop `#[prop(default)] handle:
+   Option<FilePickerRef>`; an effect fills the given ref's slot, and `on_cleanup` empties it (only if it
+   still holds this picker's reload; ignore a disposed slot). Split `load`: a `fetch(path)` that asks the
+   source and stores the result, with a per-path generation (a `state(HashMap<PathBuf, u64>)`) so only the
+   newest request's answer is stored; `load` inserts `Loading` and fetches only for an unread folder;
+   `refresh` fetches a folder that has a listing (any state) and does nothing for one never asked for.
+   While a refresh is out the old listing stays shown. `expanded` and `selected` are not touched; a
+   selection whose row left falls to the selecting effect. Doc: why a handle (re-reads one folder, so a
+   remote source isn't asked for every folder read, and a failed one is retried by name). Tests (with
+   `LocalFiles` and `Scratch`): open `src`, select `main.rs`, write `src/lib.rs`, refresh `src`: rows show
+   `lib.rs` and `main.rs` under `▾ src/`, `main.rs` still filled; a root `missing` shows `(not found)`,
+   create it with a file, refresh it: the file is listed and selected.
+5. **Backspace option** (`file_picker/mod.rs`, `file_picker/tests.rs`). `#[prop(default)] keep_root:
+   bool`: with it on, Backspace leaves the root as it is and is not consumed (no `prevent_default` or
+   `stop_propagation`), so the app's own handler sees it. Doc line. Test: with it on, Backspace leaves the
+   rows and the path line as they were.
+
+Five steps that write code: a `coder` builds them, one at a time, on this branch.
+
 ## Findings
