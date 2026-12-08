@@ -8,11 +8,25 @@ use tuidom_ui::{
     untracked, use_document, view,
 };
 
-use crate::fuzzy::rank;
+use crate::fuzzy::{rank, rank_with_hints};
 use crate::keys::{SuggestionKeys, matches, resolve_suggestion_keys};
 use crate::menu::MenuItem;
 use crate::popover::{Popover, PopoverPlacement, PopoverProps};
-use crate::popup_list::{ListBody, ListBodyProps, PopupRow, first_enabled, step_highlight};
+use crate::popup_list::{
+    DetailAlign, ListBody, ListBodyProps, PopupRow, first_enabled, step_highlight,
+};
+
+/// What the `hint` of a [`Suggestions`] item is, which decides where it is drawn and whether it
+/// is searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Hints {
+    /// Short text such as a key binding, right-aligned and not searched.
+    #[default]
+    Shortcuts,
+    /// A description, in a column of its own at the left, after the labels. Searched as well, as
+    /// a weaker match than any label: see [`rank_with_hints`](crate::fuzzy::rank_with_hints).
+    Descriptions,
+}
 
 /// A list of the `items` `query` matches, best match first, floating below `anchor` while `open`,
 /// for an input the app owns: a command menu under a text area, completions under a field.
@@ -34,9 +48,14 @@ use crate::popup_list::{ListBody, ListBodyProps, PopupRow, first_enabled, step_h
 ///
 /// An empty query shows every item in order, with its line above it where `separated`; a
 /// query ranks them as [`fuzzy::rank`](crate::fuzzy::rank) does and drops the lines. Each item's
-/// `hint` is drawn after its label. "No matches" shows when nothing matches, and past `max_rows`
-/// rows, eight unless given, the list scrolls. The list opens below the anchor, or above it when
-/// there is more room there, and is at least as wide as the anchor.
+/// `hint` is drawn after its label, two spaces away, as `hints` says: [`Hints::Shortcuts`], the
+/// default, right-aligns it and leaves it out of the search, and [`Hints::Descriptions`] starts
+/// every hint at one column and ranks an item whose label does not match but whose hint does
+/// after every label match. Each row is one line, a hint's line breaks becoming spaces. "No
+/// matches" shows when nothing matches, and past `max_rows` rows, eight unless given, the list
+/// scrolls. The list opens below the anchor, or above it when there is more room there, and is at
+/// least as wide as the anchor, and never wider than the screen or `max_width`; a label or hint
+/// that does not fit is cut and ends in `…`.
 ///
 /// Opening and closing are the app's: `open` decides, and the list does not close itself when a
 /// row is picked or Escape is pressed.
@@ -52,13 +71,23 @@ pub fn Suggestions(
     #[prop(default)] on_dismiss: Callback<()>,
     #[prop(default)] keys: Option<SuggestionKeys>,
     #[prop(default)] highlight: Option<Signal<Option<usize>>>,
+    #[prop(default)] hints: Hints,
+    #[prop(default)] max_width: Option<u16>,
 ) -> View {
     let keys = resolve_suggestion_keys(keys);
     let on_choose = state(on_choose);
     let on_dismiss = state(on_dismiss);
     let order = derived(move || {
         let items = items.get();
-        rank(&query.get(), items.iter().map(|item| item.label.as_str()))
+        match hints.get() {
+            Hints::Shortcuts => rank(&query.get(), items.iter().map(|item| item.label.as_str())),
+            Hints::Descriptions => rank_with_hints(
+                &query.get(),
+                items
+                    .iter()
+                    .map(|item| (item.label.as_str(), item.hint.as_str())),
+            ),
+        }
     });
     let shown = derived(move || {
         let items = items.get();
@@ -68,7 +97,11 @@ pub fn Suggestions(
             .into_iter()
             .map(|i| PopupRow {
                 label: items[i].label.clone(),
-                detail: items[i].hint.clone(),
+                detail: if items[i].hint.is_empty() {
+                    String::new()
+                } else {
+                    format!("  {}", items[i].hint)
+                },
                 muted_detail: true,
                 disabled: items[i].disabled,
                 separated: items[i].separated && !filtering,
@@ -196,9 +229,38 @@ pub fn Suggestions(
             listening.set(added);
         });
     }
-    on_cleanup(move || {
-        if let (Some(doc), Some((_, handle))) = (doc.as_ref(), listening.try_get().flatten()) {
-            doc.remove_listener(handle);
+    {
+        let doc = doc.clone();
+        on_cleanup(move || {
+            if let (Some(doc), Some((_, handle))) = (doc.as_ref(), listening.try_get().flatten()) {
+                doc.remove_listener(handle);
+            }
+        });
+    }
+
+    // The screen width, kept by the resize listener and read from the root's layout until one
+    // arrives. Reading the anchor's rect makes it fill in after the first layout.
+    let resized = state(None::<u16>);
+    let resize_listener = doc
+        .as_ref()
+        .map(|doc| doc.on_resize(move |ev| resized.set(Some(ev.width))));
+    {
+        let doc = doc.clone();
+        on_cleanup(move || {
+            if let (Some(doc), Some(handle)) = (doc.as_ref(), resize_listener) {
+                doc.remove_listener(handle);
+            }
+        });
+    }
+    let list_max_width = derived(move || {
+        let _ = anchor.screen_rect();
+        let screen = resized.get().or_else(|| {
+            let doc = doc.as_ref()?;
+            doc.screen_rect(doc.root()).map(|rect| rect.width)
+        });
+        match (screen, max_width.get()) {
+            (Some(screen), Some(max)) => Some(screen.min(max)),
+            (screen, max) => screen.or(max),
         }
     });
 
@@ -211,6 +273,11 @@ pub fn Suggestions(
                     rows: shown.get(),
                     highlight: row,
                     min_width: anchor.screen_rect().map_or(0, |rect| rect.width),
+                    max_width: list_max_width.get(),
+                    detail_align: match hints.get() {
+                        Hints::Shortcuts => DetailAlign::Right,
+                        Hints::Descriptions => DetailAlign::Left,
+                    },
                     max_rows: Some(max_rows.get()),
                     filtered: true,
                     keep_focus: true,

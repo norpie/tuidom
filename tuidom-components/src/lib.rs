@@ -109,7 +109,7 @@ pub use snake_spinner::{SnakeSpinner, SnakeSpinnerProps};
 pub use spinner::{Spinner, SpinnerProps};
 pub use split::{Split, SplitProps};
 pub use status_bar::{KeyHint, KeyHintProps, StatusBar, StatusBarProps};
-pub use suggestions::{Suggestions, SuggestionsProps};
+pub use suggestions::{Hints, Suggestions, SuggestionsProps};
 pub use switch::{Switch, SwitchProps};
 pub use table::{Column, Sort, Table, TableProps};
 pub use tabs::{Tabs, TabsProps};

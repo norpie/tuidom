@@ -36,7 +36,6 @@ pub(crate) enum DetailAlign {
     #[default]
     Right,
     /// Starting at one column, right after the label column.
-    #[allow(dead_code)] // No list asks for it yet; the tests do.
     Left,
 }
 

@@ -263,3 +263,101 @@ fn a_bound_index_that_is_not_a_match_leaves_the_choose_key_to_the_input() {
     assert_eq!(bound.get(), Some(3));
     assert_eq!(f.h.document().focused(), f.h.find_attr("test_id", "after"));
 }
+
+fn described() -> Vec<MenuItem> {
+    let hinted = |label: &str, hint: String| MenuItem {
+        hint,
+        ..MenuItem::new(label)
+    };
+    vec![
+        hinted("Open", "alpha".to_string()),
+        hinted("Close", format!("bravo {}", "b".repeat(34))),
+        hinted("Copy", format!("charlie {}", "c".repeat(292))),
+    ]
+}
+
+/// Suggestions over a one-row field on a screen `width` columns wide.
+fn hinted_harness(
+    width: u16,
+    query: &'static str,
+    hints: Hints,
+    max_width: Option<u16>,
+) -> Harness {
+    Harness::new(width, 12, move || {
+        install_theme(Theme::dark());
+        let field = node_ref();
+        let mut column = Style::new();
+        column.flex_direction(FlexDirection::Column);
+        let mut wide = Style::new();
+        wide.width(Length::Cells(10));
+        wide.height(Length::Cells(1));
+        view! {
+            box {
+                style: column.clone(),
+                input { ref: field, style: wide.clone() },
+                Suggestions {
+                    items: described(),
+                    query: query.to_string(),
+                    open: true,
+                    anchor: field,
+                    input: field,
+                    hints: hints,
+                    max_width: max_width,
+                    on_choose: |_| {},
+                },
+            }
+        }
+    })
+}
+
+/// The columns from the first drawn cell to the last non-blank one of the row holding `needle`.
+fn row_end(h: &mut Harness, needle: &str) -> usize {
+    let (_, y) = h.find_text(needle).unwrap();
+    h.row(u16::try_from(y).unwrap()).trim_end().chars().count()
+}
+
+#[test]
+fn descriptions_start_at_one_column_and_rows_end_inside_the_screen() {
+    let mut h = hinted_harness(80, "", Hints::Descriptions, None);
+    let x = h.find_text("alpha").unwrap().0;
+    assert_eq!(h.find_text("bravo").unwrap().0, x);
+    assert_eq!(h.find_text("charlie").unwrap().0, x);
+    for needle in ["alpha", "bravo", "charlie"] {
+        assert!(row_end(&mut h, needle) <= 80);
+    }
+    let (_, y) = h.find_text("charlie").unwrap();
+    assert!(h.row(u16::try_from(y).unwrap()).contains('…'));
+    assert!(
+        row_end(&mut h, "charlie") < 80,
+        "the row ends before the edge"
+    );
+}
+
+#[test]
+fn max_width_caps_the_list_narrower_than_the_screen() {
+    let mut h = hinted_harness(80, "", Hints::Descriptions, Some(40));
+    assert!(row_end(&mut h, "bravo") <= 40);
+    let (_, y) = h.find_text("charlie").unwrap();
+    let row = h.row(u16::try_from(y).unwrap());
+    assert!(row.trim_end().ends_with('…'), "{row:?}");
+    assert!(row.trim_end().chars().count() <= 40);
+}
+
+#[test]
+fn a_description_word_finds_an_item_under_descriptions_and_not_under_shortcuts() {
+    let mut found = hinted_harness(80, "alph", Hints::Descriptions, None);
+    assert!(found.find_text("Open").is_some());
+    let mut missed = hinted_harness(80, "alph", Hints::Shortcuts, None);
+    assert!(missed.find_text("Open").is_none());
+    assert!(missed.find_text("No matches").is_some());
+}
+
+#[test]
+fn a_resize_narrows_the_list() {
+    let mut h = hinted_harness(80, "", Hints::Descriptions, None);
+    let wide = row_end(&mut h, "charlie");
+    h.resize(50, 12);
+    let narrow = row_end(&mut h, "charlie");
+    assert!(narrow < wide);
+    assert!(narrow <= 50);
+}
