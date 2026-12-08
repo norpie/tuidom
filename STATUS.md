@@ -5,7 +5,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker: `scroll` stage 3, `on_reach_end`, `briefs/scroll-reach-end.md` (17:50).
 - worker: a read inside `with` hangs, `briefs/with-reentry.md` (18:15).
 - worker: `Tree` row mark, `briefs/tree-mark.md` (18:35).
 - Held back for usage (weekly 64%, forecast 74-80% at the reset Thu 00:00, so about 20% for agents): the Next items below.
