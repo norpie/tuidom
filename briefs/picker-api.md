@@ -116,3 +116,10 @@ Five steps that write code: a `coder` builds them, one at a time, on this branch
   its detail, so no nested non-entry row exists and no Tree hook for unselectable rows was needed. The
   selecting effect reads `selected` untracked (tracking it broke Backspace's left-open selection), so Home
   landing on a root placeholder needed a second effect that sets a `\0` id to `None`.
+- Step 3 (1facf38, fix 9606c2c): `selected: Option<Signal<Option<PathBuf>>>`, passed as `Some(signal)` like
+  `marked`; the internal id signal is `chosen`. The coder kept the selecting effect reading `chosen`
+  untracked, which left an app write of a path not shown unmoved after mount. Cause: with `chosen`
+  tracked, `up` set `chosen` before `at`, so the effect saw the left folder under the old root (where it
+  is no row) and moved to the first row. Fixed by tracking `chosen` and making `up`'s three writes one
+  `batch`; test `a_path_outside_the_root_written_later_moves_the_selection_to_the_first_row` fails
+  without it.
