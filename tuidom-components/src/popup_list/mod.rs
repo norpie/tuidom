@@ -7,7 +7,7 @@ use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, effect, fragment, node_ref, state,
     use_document, view,
 };
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::popover::{Popover, PopoverDismiss, PopoverPlacement, PopoverProps};
 use crate::roving::focus_item;
@@ -27,6 +27,17 @@ pub(crate) struct PopupRow {
     /// Draws a bold heading above the row: a blank line, then the heading, the blank line left
     /// out when the row opens the list. A separated row gets its line, then the heading.
     pub(crate) heading: String,
+}
+
+/// Where a [`ListBody`] draws the detail column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum DetailAlign {
+    /// Right-aligned with the other rows' details.
+    #[default]
+    Right,
+    /// Starting at one column, right after the label column.
+    #[allow(dead_code)] // No list asks for it yet; the tests do.
+    Left,
 }
 
 /// Why a [`PopupList`] asked to close.
@@ -126,6 +137,12 @@ pub(crate) fn PopupList(
 /// `rows` in a framed column, at least `min_width` columns wide, with `highlight` drawn in
 /// `--accent`.
 ///
+/// Every row is one line: line breaks in a label or detail, with the whitespace around them,
+/// become one space. With a `max_width`, in columns with the frame and scrollbar column, a list
+/// wider than it keeps its labels whole while they fit and gives the details what is left; a
+/// label or detail wider than its column is cut and ends in `…`. `detail_align` puts the detail
+/// column at the right, or at one column right after the labels.
+///
 /// The highlighted row is the list's one tab stop. A row taking focus becomes the highlight, so
 /// hovering an enabled row highlights it. Up and Down move the highlight and focus over the
 /// enabled rows. Enter or Space, or a click on an enabled row, calls `on_choose` with the row's
@@ -147,6 +164,8 @@ pub(crate) fn ListBody(
     rows: Vec<PopupRow>,
     highlight: Signal<Option<usize>>,
     #[prop(default)] min_width: u16,
+    #[prop(default)] max_width: Option<u16>,
+    #[prop(default)] detail_align: DetailAlign,
     max_rows: Option<u16>,
     #[prop(default)] filtered: bool,
     #[prop(default = true)] framed: bool,
@@ -178,14 +197,20 @@ pub(crate) fn ListBody(
         let parent = doc.as_ref().and_then(|doc| doc.get_parent(node));
         parent.is_some() && parent == list.node()
     };
-    let widest_detail = derived(move || rows.get().iter().map(|r| r.detail.width()).max());
+    let texts = derived(move || {
+        rows.get()
+            .iter()
+            .map(|r| (one_line(&r.label), one_line(&r.detail)))
+            .collect::<Vec<_>>()
+    });
     let overflows = derived(move || {
         max_rows
             .get()
             .is_some_and(|cap| line_count(&rows.get()) > usize::from(cap))
     });
-    // The engine has no minimum width, so the labels are padded out to it.
-    let widest = derived(move || {
+    // The engine has no minimum width, so the labels are padded out to it. Past `max_width` the
+    // label column keeps what it can and the detail column what is left.
+    let columns = derived(move || {
         let shape = shape.get();
         let frame = if framed.get() {
             frame_width(&shape)
@@ -193,10 +218,36 @@ pub(crate) fn ListBody(
             row_lead(&shape) + row_padding(&shape)
         };
         let around = usize::from(frame) + usize::from(overflows.get());
-        let fill =
-            usize::from(min_width.get()).saturating_sub(around + widest_detail.get().unwrap_or(0));
-        let widest = rows.get().iter().map(|r| r.label.width()).max();
-        widest.map(|widest| widest.max(fill))
+        let texts = texts.get();
+        let detail = texts.iter().map(|t| t.1.width()).max().unwrap_or(0);
+        let fill = usize::from(min_width.get()).saturating_sub(around + detail);
+        let label = texts.iter().map(|t| t.0.width()).max()?.max(fill);
+        let Some(max) = max_width.get() else {
+            return Some((label, detail));
+        };
+        let available = usize::from(max).saturating_sub(around);
+        if label + detail <= available {
+            return Some((label, detail));
+        }
+        let label = label.min(available);
+        Some((label, available - label))
+    });
+    let drawn = derived(move || {
+        let (label, detail) = columns.get().unwrap_or((0, 0));
+        let right = detail_align.get() == DetailAlign::Right;
+        texts
+            .get()
+            .iter()
+            .map(|(l, d)| {
+                let d = cut(d, detail);
+                let d = if right {
+                    aligned_right(&d, detail)
+                } else {
+                    padded(&d, detail)
+                };
+                (padded(&cut(l, label), label), d)
+            })
+            .collect::<Vec<_>>()
     });
     let frame = derived(move || {
         if framed.get() {
@@ -292,10 +343,10 @@ pub(crate) fn ListBody(
                                 choose(i);
                             }
                         },
-                        text(padded(&row.label, widest.get().unwrap_or(0))) {
+                        text(drawn.with(|d| d.get(i).map(|cells| cells.0.clone()).unwrap_or_default())) {
                             style: label_text(row.disabled, highlight.get() == Some(i))
                         },
-                        text(aligned_right(&row.detail, widest_detail.get().unwrap_or(0))) {
+                        text(drawn.with(|d| d.get(i).map(|cells| cells.1.clone()).unwrap_or_default())) {
                             style: detail_text(row.disabled, row.muted_detail, highlight.get() == Some(i), &shape.get())
                         },
                     }
@@ -387,6 +438,56 @@ fn aligned_right(text: &str, width: usize) -> String {
     format!("{}{text}", " ".repeat(fill))
 }
 
+/// `text` as one line: each run of whitespace holding a line break becomes one space. Other
+/// whitespace, such as the leading spaces that gap a hint from its label, is kept.
+fn one_line(text: &str) -> String {
+    let mut line = String::with_capacity(text.len());
+    let mut run = String::new();
+    for c in text.chars() {
+        if c.is_whitespace() {
+            run.push(c);
+            continue;
+        }
+        flush_whitespace(&mut line, &mut run);
+        line.push(c);
+    }
+    flush_whitespace(&mut line, &mut run);
+    line
+}
+
+fn flush_whitespace(line: &mut String, run: &mut String) {
+    if run.contains(['\n', '\r']) {
+        line.push(' ');
+    } else {
+        line.push_str(run);
+    }
+    run.clear();
+}
+
+/// `text` cut to at most `width` columns, ending in `…` when it was cut. A wide character is
+/// never split, and the column it leaves over is a space.
+fn cut(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_string();
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut cut = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let w = c.width().unwrap_or(0);
+        if used + w > width - 1 {
+            break;
+        }
+        cut.push(c);
+        used += w;
+    }
+    cut.push_str(&" ".repeat(width - 1 - used));
+    cut.push('…');
+    cut
+}
+
 /// The list's frame in the popover colors, with the theme's field surface.
 /// Without a border, a row of padding above and below keeps the highlighted row from touching the
 /// trigger. The surrounding popover declares the palette from the trigger's `ThemeScope`.
@@ -453,8 +554,16 @@ pub(crate) fn row_style(highlighted: bool, shape: &Shape) -> Style {
 
 /// How wide a list of `rows` draws when its anchor is narrower, so a trigger can match it.
 pub(crate) fn list_width(rows: &[PopupRow], shape: &Shape) -> u16 {
-    let label = rows.iter().map(|r| r.label.width()).max().unwrap_or(0);
-    let detail = rows.iter().map(|r| r.detail.width()).max().unwrap_or(0);
+    let label = rows
+        .iter()
+        .map(|r| one_line(&r.label).width())
+        .max()
+        .unwrap_or(0);
+    let detail = rows
+        .iter()
+        .map(|r| one_line(&r.detail).width())
+        .max()
+        .unwrap_or(0);
     u16::try_from(label + detail)
         .unwrap_or(u16::MAX)
         .saturating_add(frame_width(shape))

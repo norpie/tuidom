@@ -118,6 +118,71 @@ fn only_a_list_over_its_cap_leaves_a_column_for_the_scrollbar() {
     );
 }
 
+fn detailed(rows: &[(&str, &str)]) -> Vec<PopupRow> {
+    rows.iter()
+        .map(|&(label, detail)| PopupRow {
+            label: label.to_string(),
+            detail: detail.to_string(),
+            ..PopupRow::default()
+        })
+        .collect()
+}
+
+/// `rows` in a list body on a 60-column screen, with `max_width` and `detail_align`.
+fn detail_harness(rows: Vec<PopupRow>, max_width: Option<u16>, align: DetailAlign) -> Harness {
+    Harness::new(60, 10, move || {
+        install_theme(Theme::dark());
+        let mut host = Style::new();
+        host.align_items(AlignItems::FlexStart);
+        view! {
+            box {
+                test_id: "host",
+                style: host.clone(),
+                ListBody {
+                    rows: rows.clone(),
+                    highlight: state(Some(0)),
+                    max_width: max_width,
+                    detail_align: align,
+                    on_choose: |_| {},
+                },
+            }
+        }
+    })
+}
+
+#[test]
+fn a_left_aligned_detail_column_starts_at_one_x_across_rows() {
+    let rows = detailed(&[("a", "first"), ("longer label", "second"), ("mid", "third")]);
+    let mut h = detail_harness(rows, None, DetailAlign::Left);
+    let x = h.find_text("first").unwrap().0;
+    assert_eq!(h.find_text("second").unwrap().0, x);
+    assert_eq!(h.find_text("third").unwrap().0, x);
+}
+
+#[test]
+fn a_max_width_list_ends_inside_it_with_the_cut_detail_ending_in_an_ellipsis() {
+    let long = "x".repeat(100);
+    let rows = detailed(&[("a", "short"), ("bb", &long)]);
+    let mut h = detail_harness(rows, Some(30), DetailAlign::Left);
+    let _ = h.screen();
+    let frame = frame(&mut h);
+    let rect = h.document().screen_rect(frame).unwrap();
+    assert_eq!(rect.width, 30);
+    let (x, y) = h.find_text("xxx").unwrap();
+    let row = h.row(u16::try_from(y).unwrap());
+    let end = row.trim_end();
+    assert!(end.ends_with('…'), "{row:?}");
+    assert!(i32::try_from(end.chars().count()).unwrap() <= rect.x + 30);
+    assert!(x > 0);
+}
+
+#[test]
+fn a_detail_with_a_line_break_is_drawn_on_one_row() {
+    let rows = detailed(&[("a", "one\n  two")]);
+    let mut h = detail_harness(rows, None, DetailAlign::Right);
+    assert!(h.find_text("one two").is_some());
+}
+
 fn drawn_width(h: &mut Harness) -> u16 {
     let _ = h.screen();
     let frame = frame(h);
