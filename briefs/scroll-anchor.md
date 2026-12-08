@@ -66,3 +66,31 @@ The rules, decided before code:
 Built by me: two steps write code, the second mostly decided above.
 
 ## Findings
+
+- `style!` takes the flag: the lead allowed the one line in `tuidom-macros/src/style/props.rs`
+  (2026-12-08 16:30); committed with the style flag.
+- Built as planned, with no state kept between layouts: `tuidom/src/layout/scroll_anchor.rs` picks
+  each anchor from the old snapshot before it is replaced, and the re-clamp loop in
+  `compute_layout` (`tuidom/src/layout/mod.rs`) takes the held offset where follow end does not
+  apply. `collect_visible_tree` now fills a `Scrollers` (followers and anchors) instead of a
+  followers list, which keeps it under clippy's argument limit.
+- Tests in `tuidom/src/document/tests.rs` (`anchored_column` and the ten after it): rows inserted
+  above, a row above growing by 3, a scroll since the last layout, offset zero, a removed anchor,
+  follow end at the end, a follower scrolled up, a pending request, shown again, `on_scroll`.
+  All passed on the first run.
+- Limits: direct in-flow children only, so a wrapper box between the scroll container and its
+  rows holds nothing; vertical only. Stage 2 (keyed measured virtual list) can lean on this if its
+  items sit directly under the scroll node; its spacer is a child too and would be picked when it
+  is the first on screen, which holds nothing useful, so stage 2 should check that.
+
+### Docs to add
+
+- GLOSSARY.md, Layout & Positioning, after Follow End:
+  **Scroll Anchor** — `scroll_anchor: true`, which keeps the first child on screen at the same row
+  across a relayout, so content inserted or grown above the view does not move it. Holds nothing
+  at offset zero; follow end at its end wins. See [keeping place when content changes
+  above](scrolling.md#keeping-place-when-content-changes-above).
+- FEATURES.md, under scrolling: `- [x] Scroll anchoring (scroll_anchor): content changing above
+  the view keeps it in place`.
+- code.md, layout: `layout/scroll_anchor.rs` — picks each `scroll_anchor` container's anchor child
+  from the old snapshot and gives the offset that holds it in the new one.
