@@ -79,3 +79,52 @@ Who builds: me. Step 1 is one coupled change to one data type across three files
 step 3 is text, so there are two code steps, under the three that go to a coder.
 
 ## Findings
+
+- Step 1 (5a0f109): values are `ArcAny` (`Arc<dyn Any + Send + Sync>`) in `Kind::Signal` and
+  `Kind::Derived`; `Signal::with`/`try_with` and `Derived::with`/`try_with` clone the `Arc` under the read
+  lock and run the closure after releasing it. A signal read is held in a `Read` guard that records the
+  signal in a thread-local `READING` stack and, when it ends while an update waits, notifies `READ_CV`.
+  `update` is now three phases: claim (`updating` entry with `taken: false`; new readers on other threads
+  wait in `settled`), wait in `take_unshared` until `Arc::get_mut` succeeds on the slot, then take the
+  value (`taken: true`). `settled` (`blocked`) lets a thread that holds a read of the signal through while
+  the update has not taken the value, so a nested read on a thread the updater waits for cannot close a
+  cycle. `set` swaps in a new `Arc` and drops the old one unlocked; a reader keeps its value. Same-thread
+  `update` inside a `with` of the same signal logs an error and does nothing (it could never get the
+  value); a nested update of a signal this thread is already updating is treated as disposed, as before.
+- Tests added (`runtime/tests.rs`, "Reads nested inside `with`"): the suggestions-shaped case (a derived
+  read inside another derived's `with`, in an effect, rerun on a change); a signal read and written inside
+  a signal's `with`; nested reads in both orders while a second thread `set`s and `update`s 2000 times;
+  an `update` waiting for another thread's read; an `update` inside its own signal's `with`; a nested read
+  inside a read an update waits for. Each hang-prone one runs under `within(secs, ..)`, which fails on a
+  timeout. Checked against the old runtime (`git checkout HEAD~1 -- tuidom-ui/src/runtime/{mod,signal,
+  computed,scope}.rs`, new tests kept): the three single-thread cases fail by timeout after 10 s, so they
+  catch the hang. Runtime tests: 57 pass.
+- Step 2 (2a313d0): contexts are `ArcAny` too; `use_context` clones the `Arc` under the lock and the value
+  after. Test: a context whose `Clone` updates a signal is injected. 58 runtime tests pass.
+- Cost: an `Arc` instead of a `Box` per value (two more words, same one allocation), an atomic increment
+  and decrement plus a thread-local push and pop per signal read, an `Arc` clone per derived read. The
+  notify on a read's end only happens while an update is waiting.
+- What still runs under the lock: `PartialEq` in `set` and in a derived's recompute comparison, and the
+  `Drop` of nodes removed by a scope's dispose (`scope.rs`, `detach_and_remove`). A `Drop` or `PartialEq`
+  that touches a signal still deadlocks. Not changed; both are rare and documented as before for
+  `PartialEq`.
+- Step 3: `docs/reactive-ui.md` (signals: the `with` and `update` paragraphs; context; reactive bodies).
+  Workspace lint clean; workspace tests 1953 pass, 0 fail, 14 ignored.
+
+### Open
+
+- `tuidom-ui-macros/src/reactive.rs` (module doc, line 9, and the error at line 452, with
+  `tests/ui/reactive_closure_reads_signal.stderr`): a `#[component(reactive)]` body rejects a closure in a
+  chain that reads a signal, saying the read "can deadlock". For a read chain (`with`) that is no longer
+  true and the restriction could go; for a write chain (`update`) a read of the root signal inside it
+  still sees the placeholder. Left unchanged, since relaxing it is a change to the macro's rules; the
+  guide's paragraph now gives the `update` reason. Needs the lead's call.
+- The call sites in `file_picker` and `suggestions` that read one value and then the other carry no
+  comment about it and are correct as they are; left alone.
+
+### Docs to add
+
+`docs/FEATURES.md`, reactive runtime section: `- [x] A signal's or derived's `with` closure runs with the
+runtime unlocked, so it may read, recompute and write other signals`.
+
+`docs/GLOSSARY.md`: nothing new. The **Signal** entry still holds.
