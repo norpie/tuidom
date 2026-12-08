@@ -162,9 +162,21 @@ pub fn FilePicker(
         let (at, hidden, mode) = (at.get(), hidden.get(), mode.get());
         listings.with(|listings| nodes(&at, listings, hidden, mode))
     });
+    // The `loading…` and `(reason)` rows name no entry, so they are never selected. A selection
+    // naming no row yet stays while there is no real row to move to, so the folder Backspace
+    // selects survives its parent loading.
     effect(move || {
-        let first = nodes.with(|nodes| nodes.first().map(|node| node.id.clone()));
-        if untracked(|| selected.get()).is_none() && first.is_some() {
+        let current = untracked(|| selected.get());
+        let tops = nodes.with(|nodes| {
+            let kept = current.is_some_and(|current| shows(nodes, &current));
+            if kept {
+                Vec::new()
+            } else {
+                nodes.iter().map(|node| node.id.clone()).collect()
+            }
+        });
+        let first = entries.with(|entries| tops.into_iter().find(|id| entries.contains_key(id)));
+        if first.is_some() {
             selected.set(first);
         }
     });
@@ -308,6 +320,13 @@ fn reason(err: &io::Error) -> String {
 /// share one; the entry it looks up is then one of them.
 fn id(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+/// Whether `id` is one of `nodes` or of their children, at any depth.
+fn shows(nodes: &[TreeNode], id: &str) -> bool {
+    nodes
+        .iter()
+        .any(|node| node.id == id || shows(&node.children, id))
 }
 
 /// The tree under `path` as far as it has been read.

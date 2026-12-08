@@ -155,6 +155,20 @@ fn dot_shows_and_hides_hidden_names() {
 }
 
 #[test]
+fn hiding_the_selected_name_moves_the_selection_to_the_first_row() {
+    let scratch = Scratch::new();
+    let mut f = fixture(&scratch.project(), PickMode::File);
+    f.h.press(KeyCode::Char('.'));
+    f.h.press(KeyCode::Down);
+    f.h.press(KeyCode::Down);
+    assert_eq!(rows(&mut f.h)[2], "  .hidden");
+    assert!(filled_at(&mut f.h, 2, 0));
+
+    f.h.press(KeyCode::Char('.'));
+    assert!(filled_at(&mut f.h, 0, 1));
+}
+
+#[test]
 fn backspace_moves_up_with_the_folder_left_open_and_selected() {
     let scratch = Scratch::new();
     let mut f = fixture(&scratch.project(), PickMode::File);
@@ -300,6 +314,25 @@ async fn a_folder_from_a_source_that_answers_later_shows_loading_until_it_arrive
     h.press(KeyCode::Right);
     let shown = settle(&mut h, |rows| rows.iter().any(|row| row.contains("denied"))).await;
     assert_eq!(shown[1], "    (permission denied)");
+}
+
+/// Whether tree row `y` has the selected row's fill, told apart from row `plain`, which has the
+/// plain one.
+fn filled_at(h: &mut Harness, y: i32, plain: i32) -> bool {
+    h.cell(10, y + 1).unwrap().bg != h.cell(10, plain + 1).unwrap().bg
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_row_is_selected_once_a_listing_replaces_loading() {
+    let (mut h, released, _) = remote();
+    released.store(true, Ordering::SeqCst);
+    settle(&mut h, |rows| rows.len() == 3).await;
+    assert_eq!(h.row(0).trim_end(), "/srv/app");
+    assert!(filled_at(&mut h, 0, 1));
+
+    h.press(KeyCode::Down);
+    assert_eq!(h.row(0).trim_end(), "/srv/Cargo.toml");
+    assert!(filled_at(&mut h, 1, 0));
 }
 
 #[tokio::test(flavor = "multi_thread")]
