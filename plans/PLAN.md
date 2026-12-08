@@ -22,3 +22,13 @@ build; a milestone with stages has its own file here (`<id>.md`), and `../STATUS
 - **State**: active.
 - **Needs**: none.
 - **Optional**: none.
+
+## `scroll`: keeping place in growing scroll views
+
+- **For**: scroll anchoring for content changing above the view, a measured virtual list that takes items
+  inserted before its window, and `Table`/`List` reporting the end of their view, as `claude-tui`'s transcript
+  and paged git log need.
+- **Exit**: the three tests in `plans/scroll.md`'s decisions hold, with docs.
+- **State**: active.
+- **Needs**: none.
+- **Optional**: none.
