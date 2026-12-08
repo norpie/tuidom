@@ -904,6 +904,32 @@ fn a_disposed_scope_drops_its_provided_context() {
     assert!(weak.upgrade().is_none()); // dropped along with the scope
 }
 
+/// A context whose `Clone` reads a signal, counting the clones it makes.
+struct ReadsOnClone(super::Signal<i32>);
+
+impl Clone for ReadsOnClone {
+    fn clone(&self) -> Self {
+        self.0.update(|n| *n += 1);
+        ReadsOnClone(self.0)
+    }
+}
+
+#[test]
+fn a_context_whose_clone_touches_a_signal_is_injected() {
+    let clones = within(10, || {
+        let clones = state(0);
+        let scope = Scope::new();
+        let got = scope.run(move || {
+            provide_context(ReadsOnClone(clones));
+            use_context::<ReadsOnClone>().is_some()
+        });
+        assert!(got);
+        scope.dispose();
+        clones.get()
+    });
+    assert_eq!(clones, 1);
+}
+
 // ---- Session routing ----------------------------------------------------------------------
 //
 // A test thread is outside any inline span, so its writes take the deferred path just like a

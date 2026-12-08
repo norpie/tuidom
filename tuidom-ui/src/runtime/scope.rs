@@ -4,11 +4,12 @@ use std::any::TypeId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::mem;
+use std::sync::Arc;
 
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-use super::{Inner, SCOPE, ScopeData, ScopeId, SessionId, SlotId, current_scope, rt};
+use super::{ArcAny, Inner, SCOPE, ScopeData, ScopeId, SessionId, SlotId, current_scope, rt};
 
 /// An ownership boundary for reactive state.
 ///
@@ -139,10 +140,8 @@ pub fn provide_context<T: Send + Sync + 'static>(value: T) {
     };
     let mut w = rt().write();
     if let Some(data) = w.scopes.get_mut(&sid) {
-        data.contexts.insert(
-            TypeId::of::<T>(),
-            Box::new(value) as Box<dyn std::any::Any + Send + Sync>,
-        );
+        data.contexts
+            .insert(TypeId::of::<T>(), Arc::new(value) as ArcAny);
     }
 }
 
@@ -153,23 +152,21 @@ pub fn provide_context<T: Send + Sync + 'static>(value: T) {
 /// scope holding a `T`, so a nearer provider shadows a farther one. An absent context is
 /// `None`, never a panic — the caller decides what a missing value means.
 ///
-/// The value is cloned while the runtime read lock is held (like [`Signal::get`]), so its
-/// `Clone` **must not read or write any signal** — reentering the lock would deadlock. The
-/// common contexts (a `Copy` [`Signal`] handle, an `Arc`) clone trivially and satisfy this.
-///
-/// [`Signal`]: crate::Signal
-/// [`Signal::get`]: crate::Signal::get
+/// The value is cloned with the runtime unlocked, so its `Clone` may read signals.
 pub fn use_context<T: Clone + 'static>() -> Option<T> {
     let mut sid = current_scope()?;
     let key = TypeId::of::<T>();
-    let w = rt().read();
-    loop {
-        let data = w.scopes.get(&sid)?;
-        if let Some(boxed) = data.contexts.get(&key) {
-            return boxed.downcast_ref::<T>().cloned();
+    let provided = {
+        let w = rt().read();
+        loop {
+            let data = w.scopes.get(&sid)?;
+            if let Some(value) = data.contexts.get(&key) {
+                break value.clone();
+            }
+            sid = data.parent?;
         }
-        sid = data.parent?;
-    }
+    };
+    provided.downcast_ref::<T>().cloned()
 }
 
 /// Register `f` to run when the current owner scope is disposed — the ambient-scope form of

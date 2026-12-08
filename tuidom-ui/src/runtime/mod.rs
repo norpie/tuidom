@@ -172,7 +172,7 @@ struct ScopeData {
     /// Values provided to this scope's descendants, keyed by their concrete type. A
     /// descendant injects one by walking parent scopes to the nearest provider of that type.
     /// Dropped with the scope, so a provided value lives exactly as long as the subtree.
-    contexts: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
+    contexts: HashMap<TypeId, ArcAny>,
     /// The session this scope's effects defer to when written off the event task. Copied from
     /// the parent at creation, so everything under a session's root scope inherits it.
     session: Option<SessionId>,
