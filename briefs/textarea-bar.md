@@ -27,4 +27,19 @@ A test that the bar is drawn on an unfocused area with the prop set and not with
 
 ## Steps
 
+1. `TextArea` gets `bar: BarShown` (`Focused`, the default, or `Always`), in `tuidom-components/src/text_area/mod.rs`,
+   exported from `lib.rs`. With `Always`, on a theme whose fields draw the bar (flat surface, `FocusMark::Bar`), the
+   area's frame keeps `accent_bar()` in `--ring` whether focused or not; the bar's column already exists unfocused
+   (`bar_edge` draws blanks there), so only the border and its color are merged over the frame, inside
+   `text_area/`, leaving `field.rs` and `text_input/` alone. A disabled area draws no bar. Under other shapes the prop
+   changes nothing, since those fields have no bar. Tests in `text_area/tests.rs`: unfocused with `Always` shows `┃`
+   in `--ring` down the area and `╹` at the half row; unfocused without it shows blanks; with `Always` disabled,
+   blanks. Check: the workspace lint and tests.
+2. `docs/look-and-feel.md`: under "The prompt box", that a prompt may keep its bar on with `bar: BarShown::Always`,
+   focus then shown by the cursor; under "A transcript", a line for a transcript with a selection: the bar marks
+   the selection, and user messages are set apart by the `--card` fill alone. Check: read through; no code.
+3. Findings: "Docs to add" for `components.md`, `GLOSSARY.md` (none expected), `FEATURES.md`, `code.md`.
+
+Builder: me. One step writes code, so it stays with the worker.
+
 ## Findings
