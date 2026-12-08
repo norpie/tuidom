@@ -19,8 +19,8 @@ use crate::marking::{GUTTER, Marking, gutter, gutter_style};
 use crate::popup_list::padded;
 use crate::theme::{RowHighlight, Shape, use_shape};
 
-/// One column of a [`Table`]: the `title` in its header, its `width` in cells, and whether the
-/// table can be sorted by it.
+/// One column of a [`Table`]: the `title` in its header, its `width` in cells, whether the
+/// table can be sorted by it, and whether it grows into the room the other columns leave.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Column {
     /// The text in the column's header.
@@ -29,6 +29,9 @@ pub struct Column {
     pub width: u16,
     /// Whether a click on the title or the sort keys can sort the table by this column.
     pub sortable: bool,
+    /// Whether the column takes the room the columns leave in a table wider than they are, with
+    /// `width` as its minimum.
+    pub grow: bool,
 }
 
 impl Column {
@@ -38,12 +41,20 @@ impl Column {
             title: title.into(),
             width,
             sortable: false,
+            grow: false,
         }
     }
 
     /// Lets the table be sorted by this column.
     pub fn sortable(mut self) -> Self {
         self.sortable = true;
+        self
+    }
+
+    /// Makes the column take the room left in a table wider than its columns, `width` being the
+    /// narrowest it gets. Several growing columns share the room evenly.
+    pub fn grow(mut self) -> Self {
+        self.grow = true;
         self
     }
 }
@@ -80,7 +91,12 @@ pub struct Sort {
 /// Given `widths`, the columns can be resized by dragging the line after each title in the
 /// header, down to three cells, the last one by a line after its title. Column `i` is then
 /// `widths[i]` cells wide, or its own width while `widths` is shorter, and a drag writes the new
-/// width there.
+/// width there. A growing column's width there is its minimum, and a drag starts from the width
+/// it shows.
+///
+/// A column made to [`grow`](Column::grow) fills the table's width, less a cell at the right
+/// kept for the scrollbar and the last resize line; in a table narrower than the columns, it is
+/// its own width and the rows scroll sideways as they do without one.
 ///
 /// The keys named here are the defaults: `keys`, or a [`ListKeys`] provided by an enclosing
 /// scope, binds others.
@@ -126,7 +142,7 @@ pub fn Table(
             .unwrap_or_default()
     };
     // The columns with any width the app keeps in `widths` in place of their own.
-    let laid_out = derived(move || {
+    let own = derived(move || {
         let mut laid_out = columns.get();
         if let Some(widths) = widths.get() {
             widths.with(|widths| {
@@ -136,6 +152,14 @@ pub fn Table(
             });
         }
         laid_out
+    });
+    let viewport = state(0u16);
+    let lead = move || u16::from(shape.get().row == RowHighlight::Bar);
+    // As drawn: the growing columns share the room left, less the bar's column and a cell kept
+    // free at the right, where the body's scrollbar draws over the rows.
+    let laid_out = derived(move || {
+        let room = viewport.get().saturating_sub(lead() + 1);
+        grown(own.get(), marking.enabled(), room)
     });
     let width_of =
         move |column: usize| laid_out.with(|columns| columns.get(column).map_or(0, |c| c.width));
@@ -160,7 +184,7 @@ pub fn Table(
         let moved = ev.x - ev.origin_x;
         let next = (i32::from(start) + moved).clamp(i32::from(MIN_WIDTH), i32::from(u16::MAX));
         let next = u16::try_from(next).unwrap_or(MIN_WIDTH);
-        let own = laid_out.get();
+        let own = own.get();
         widths.update(|widths| {
             if widths.len() < own.len() {
                 widths.extend(own[widths.len()..].iter().map(|c| c.width));
@@ -199,11 +223,10 @@ pub fn Table(
     let spans = derived(move || grid_widths(&laid_out.get(), marking.enabled()));
     let width = derived(move || {
         let handle = u16::from(widths.get().is_some());
-        let lead = u16::from(shape.get().row == RowHighlight::Bar);
         spans
             .with(|spans| total_width(spans))
             .saturating_add(handle)
-            .saturating_add(lead)
+            .saturating_add(lead())
     });
     let frame = derived(move || {
         let mut frame = Style::new();
@@ -315,6 +338,7 @@ pub fn Table(
             style: frame.get(),
             on_focus: move |_| focused.set(true),
             on_blur: move |_| focused.set(false),
+            on_size_change: move |ev| viewport.set(ev.width),
             on_key_press: move |ev| {
                 let keys = keys.get();
                 let (code, modifiers) = (ev.code, ev.modifiers);
@@ -491,6 +515,27 @@ fn grid_widths(columns: &[Column], marking: bool) -> Vec<u16> {
             column.width.saturating_add(lead)
         })
         .collect()
+}
+
+/// `columns` with `room` cells shared among the growing ones beyond what all of them take,
+/// evenly, the first ones taking what does not divide.
+fn grown(mut columns: Vec<Column>, marking: bool, room: u16) -> Vec<Column> {
+    let growing = columns.iter().filter(|c| c.grow).count();
+    let Ok(growing) = u16::try_from(growing) else {
+        return columns;
+    };
+    let taken = total_width(&grid_widths(&columns, marking));
+    let left = room.saturating_sub(taken);
+    if growing == 0 || left == 0 {
+        return columns;
+    }
+    let (share, mut extra) = (left / growing, left % growing);
+    for column in columns.iter_mut().filter(|c| c.grow) {
+        let bonus = u16::from(extra > 0);
+        extra = extra.saturating_sub(1);
+        column.width = column.width.saturating_add(share + bonus);
+    }
+    columns
 }
 
 fn total_width(widths: &[u16]) -> u16 {

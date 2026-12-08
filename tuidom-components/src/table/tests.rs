@@ -839,3 +839,70 @@ fn scrolled_fully_right_under_the_bar_the_last_column_shows_whole() {
     assert!(h.row(4).contains("│ 20"), "{:?}", h.row(4));
     assert!(h.row(0).contains("│ Size"), "{:?}", h.row(0));
 }
+
+/// A three-row table `width` cells wide whose last column grows from `min`, its column widths
+/// kept in `widths` when given.
+fn growing(width: u16, min: u16, widths: Option<Signal<Vec<u16>>>) -> Harness {
+    Harness::new(width, 6, move || {
+        install_theme(filled());
+        let mut style = Style::new();
+        style.width(Length::Cells(width));
+        style.height(Length::Cells(6));
+        view! {
+            box {
+                test_id: "host",
+                Table {
+                    columns: vec![Column::new("Id", 4), Column::new("Name", min).grow()],
+                    count: 3,
+                    cell: move |(row, column): (usize, usize)| match column {
+                        0 => format!("{row}"),
+                        _ => format!("name_{row}_{}", "x".repeat(40)),
+                    },
+                    selected: state(0),
+                    widths: widths,
+                    style: style.clone(),
+                },
+            }
+        }
+    })
+}
+
+fn max_scroll_x(h: &mut Harness) -> u16 {
+    let (_, body) = parts(h);
+    h.document()
+        .get_node(body)
+        .unwrap()
+        .layout
+        .unwrap()
+        .max_scroll_x
+}
+
+#[test]
+fn a_growing_column_fills_a_wide_table() {
+    let mut h = growing(40, 6, None);
+    // 4 for the id, 3 for the line, and one cell kept free at the right: 32 for the name, its
+    // last the cut's `…`.
+    assert_eq!(h.row(2), format!("0    │ name_0_{}…", "x".repeat(24)));
+    assert_eq!(h.row(0).trim_end(), "Id   │ Name");
+    assert_eq!(max_scroll_x(&mut h), 0);
+}
+
+#[test]
+fn a_growing_column_is_its_minimum_in_a_narrow_table() {
+    let mut h = growing(12, 6, None);
+    assert!(max_scroll_x(&mut h) > 0);
+    let (_, body) = parts(&mut h);
+    h.document().scroll_to(body, u16::MAX, 0).unwrap();
+    assert!(h.row(2).contains("│ name_…"), "{:?}", h.row(2));
+}
+
+#[test]
+fn a_growing_column_shrinks_when_another_is_resized() {
+    let widths = state(vec![4, 6]);
+    let mut h = growing(40, 6, Some(widths));
+    widths.set(vec![10, 6]);
+    assert_eq!(h.row(2), format!("0          │ name_0_{}…", "x".repeat(18)));
+    // The cell kept free at the right holds the last resize line.
+    assert!(h.row(0).ends_with('│'), "{:?}", h.row(0));
+    assert_eq!(max_scroll_x(&mut h), 0);
+}
