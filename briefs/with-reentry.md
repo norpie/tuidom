@@ -50,4 +50,32 @@ lint and tests from `CLAUDE.md` pass.
 
 ## Steps
 
+Design: hold every signal's and derived's value as an `Arc<dyn Any + Send + Sync>` instead of a `Box`. A read
+takes the lock, clones the `Arc`, releases the lock and runs the closure on the clone, so a closure may read,
+recompute and write freely. `set` swaps in a new `Arc`; a reader still running keeps the old value. `update`
+needs the value unshared to hand out `&mut T` (no `Clone` bound), so it waits for readers to drop their
+clones: it marks the signal as updating (new readers on other threads wait, as now), waits until the slot's
+`Arc` is unique, then takes it out. A thread that already holds a read of the signal is not made to wait by
+that mark, so a nested read on a thread the updater waits for cannot close a cycle. An `update` of a signal
+this thread is reading inside that read's closure can never get the value; it logs an error and is ignored
+instead of hanging. Cost: one atomic increment and decrement per read, and two words per value.
+
+1. Signals and deriveds hold `Arc` values; `with`/`try_with` run their closure unlocked; `set`, `take_from`
+   and a recompute drop the replaced value unlocked; `update` waits for readers as above. Files:
+   `tuidom-ui/src/runtime/{mod,signal,computed}.rs`, `tuidom-ui/src/runtime/tests.rs`. Tests: a derived read
+   inside another derived's `with` in an effect (reruns on change); a signal read and write inside a signal's
+   `with`; nested reads while another thread writes in a loop, run on a thread joined with a timeout; an
+   `update` waits for a reader on another thread; an `update` inside its own signal's `with` is ignored, not
+   hung; a nested read inside a `with` while another thread's `update` of that signal waits does not
+   deadlock. Check: runtime tests pass, existing concurrency ones included.
+2. `use_context` clones its value with the lock released (contexts held as `Arc` too), the same hang in a
+   context's `Clone`. Files: `tuidom-ui/src/runtime/scope.rs`, `mod.rs`, `tests.rs`. Check: a context whose
+   `Clone` reads a signal returns.
+3. Docs: the rule in `docs/reactive-ui.md` (signals, context, reactive bodies paragraphs) and the doc
+   comments on `with`/`try_with`/`update`/`use_context`; stale comments at call sites. Check: workspace lint
+   and tests from `CLAUDE.md`.
+
+Who builds: me. Step 1 is one coupled change to one data type across three files, step 2 is a few lines and
+step 3 is text, so there are two code steps, under the three that go to a coder.
+
 ## Findings
