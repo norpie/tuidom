@@ -3,12 +3,16 @@
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use super::{BoxAny, Kind, SlotId, detach_sources, insert, rt, track, with_observer};
+use super::{
+    BoxAny, Kind, SlotId, State, detach_sources, insert, mark_subscribers_changed, resolve_check,
+    rt, track, with_observer,
+};
 
 /// A `Copy`, `Send + Sync` handle to a memoized computation.
 ///
-/// A derived recomputes lazily: it stays dirty after a dependency changes and recomputes on
-/// the next read, not on the write. Reading it subscribes the running computation to the
+/// A derived recomputes lazily: it stays stale after a dependency changes and recomputes on
+/// the next read, not on the write. A recompute that yields a value equal to the old one keeps
+/// the old one and reruns nothing that reads the derived. Reading it subscribes the running computation to the
 /// derived itself — never to the derived's own dependencies — so a change confined to one
 /// input propagates at the derived's granularity.
 pub struct Derived<T> {
@@ -27,17 +31,19 @@ impl<T> Copy for Derived<T> {}
 /// Create a memoized derived value from a computation over other signals and deriveds.
 ///
 /// The closure is not run now — it runs on the first read, and again after any dependency it
-/// read has changed.
+/// read has changed. Readers rerun only when a recompute yields a value unequal to the old one,
+/// which is what the `PartialEq` bound is for.
 pub fn derived<T, F>(compute: F) -> Derived<T>
 where
-    T: Send + Sync + 'static,
+    T: PartialEq + Send + Sync + 'static,
     F: Fn() -> T + Send + Sync + 'static,
 {
     let compute: Arc<dyn Fn() -> BoxAny + Send + Sync> = Arc::new(move || Box::new(compute()));
     let id = insert(Kind::Derived {
         value: None,
         compute,
-        dirty: true,
+        eq: boxed_eq::<T>,
+        state: State::Dirty,
     });
     Derived {
         id,
@@ -45,47 +51,66 @@ where
     }
 }
 
-/// Recompute `id` if it is dirty or has never been computed. Runs the compute closure with
+fn boxed_eq<T: PartialEq + 'static>(a: &BoxAny, b: &BoxAny) -> bool {
+    match (a.downcast_ref::<T>(), b.downcast_ref::<T>()) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Bring `id` up to date: settle a `Check` by refreshing its sources, and recompute if that or a
+/// direct write left it `Dirty`, or it has never been computed. Runs the compute closure with
 /// the lock released and with `id` installed as the observer, so its reads become its fresh
-/// source set.
+/// source set. A new value unequal to the old one moves the subscribers waiting on a check to
+/// `Dirty`; an equal one is dropped, keeping the old.
 pub(super) fn ensure_fresh(id: SlotId) {
-    let compute = {
+    let computed = {
         let guard = rt().read();
         match guard.nodes.get(&id).map(|n| &n.kind) {
-            Some(Kind::Derived {
-                value,
-                compute,
-                dirty,
-            }) => {
-                if !*dirty && value.is_some() {
-                    return;
-                }
-                compute.clone()
-            }
+            Some(Kind::Derived { value, state, .. }) => value.is_some() && *state != State::Dirty,
             _ => return,
         }
     };
+    if computed && resolve_check(id) != Some(State::Dirty) {
+        return;
+    }
 
-    // Detach old sources and clear the dirty bit before recomputing, so reads during the
-    // compute rebuild the source set from scratch.
-    {
+    // Detach old sources and mark it clean before recomputing, so reads during the compute
+    // rebuild the source set from scratch and a write racing in marks it stale again.
+    let compute = {
         let mut w = rt().write();
-        if let Some(node) = w.nodes.get_mut(&id)
-            && let Kind::Derived { dirty, .. } = &mut node.kind
-        {
-            *dirty = false;
-        }
+        let Some(node) = w.nodes.get_mut(&id) else {
+            return;
+        };
+        let Kind::Derived { compute, state, .. } = &mut node.kind else {
+            return;
+        };
+        *state = State::Clean;
+        let compute = compute.clone();
         detach_sources(&mut w, id);
-    }
+        compute
+    };
 
-    let value = with_observer(Some(id), || (compute)());
+    let new = with_observer(Some(id), || (compute)());
 
+    // The comparison runs under the lock, as `Signal::set`'s does: a `PartialEq` must not
+    // touch a signal.
     let mut w = rt().write();
-    if let Some(node) = w.nodes.get_mut(&id)
-        && let Kind::Derived { value: slot, .. } = &mut node.kind
+    let mut discard = Some(new);
+    let mut changed = false;
+    if let Some(Kind::Derived { value, eq, .. }) = w.nodes.get_mut(&id).map(|n| &mut n.kind)
+        && let Some(new) = &discard
+        && value.as_ref().is_none_or(|old| !eq(old, new))
     {
-        *slot = Some(value);
+        std::mem::swap(value, &mut discard);
+        changed = true;
     }
+    if changed {
+        mark_subscribers_changed(&mut w, id);
+    }
+    drop(w);
+    // Whichever value lost, dropped with the lock released.
+    drop(discard);
 }
 
 impl<T: 'static> Derived<T> {

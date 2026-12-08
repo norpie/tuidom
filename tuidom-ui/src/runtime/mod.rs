@@ -1,5 +1,13 @@
 //! The reactive runtime: a process-wide arena of signal, derived, and effect slots, plus
-//! the push-based dirty-marking graph that connects them.
+//! the push-pull graph that connects them.
+//!
+//! # Push, then pull
+//!
+//! A write pushes: it marks the writer's direct subscribers [`State::Dirty`] and everything
+//! further down [`State::Check`], and queues the effects it reached. Running a queued effect
+//! pulls: a `Check` node first refreshes its derived sources, in the order it read them, and
+//! runs only if one of them recomputed to a value unequal to its old one. So a derived whose
+//! inputs changed but whose value did not reruns nothing downstream.
 //!
 //! # Why one global lock
 //!
@@ -68,22 +76,78 @@ const MAX_EFFECT_RUNS_PER_FLUSH: usize = 100_000;
 /// Set once the inline off-task warning in [`schedule`] has been logged, so it logs once.
 static WARNED_INLINE_OFF_TASK: AtomicBool = AtomicBool::new(false);
 
+/// How stale a derived or effect is. Ordered, so a mark only ever raises it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum State {
+    /// Up to date.
+    Clean,
+    /// Something further up changed; whether this node's own sources did is not known until
+    /// they are refreshed.
+    Check,
+    /// A source changed; the node has to run again.
+    Dirty,
+}
+
 /// What a slot holds. Signals store a value; deriveds and effects store a closure and a
-/// dirty bit.
+/// [`State`].
 pub(crate) enum Kind {
     /// A source of truth.
     Signal { value: BoxAny },
-    /// A memoized computation, recomputed lazily on read when dirty.
+    /// A memoized computation, recomputed lazily on read when stale.
     Derived {
         value: Option<BoxAny>,
         compute: Arc<dyn Fn() -> BoxAny + Send + Sync>,
-        dirty: bool,
+        /// The value type's `PartialEq`, comparing a recomputed value with the old one.
+        eq: fn(&BoxAny, &BoxAny) -> bool,
+        state: State,
     },
     /// A side effect, rerun on the event of a dependency change.
     Effect {
         run: Arc<dyn Fn() + Send + Sync>,
-        dirty: bool,
+        state: State,
     },
+}
+
+impl Kind {
+    fn state_mut(&mut self) -> Option<&mut State> {
+        match self {
+            Kind::Derived { state, .. } | Kind::Effect { state, .. } => Some(state),
+            Kind::Signal { .. } => None,
+        }
+    }
+}
+
+/// The nodes one node read on its last run, in the order it first read them.
+///
+/// The order is what lets a `Check` refresh stop at the first source that changed: one read
+/// early, such as a guard, is refreshed before the ones it guards.
+#[derive(Default)]
+pub(crate) struct Sources {
+    set: HashSet<SlotId>,
+    order: Vec<SlotId>,
+}
+
+impl Sources {
+    fn insert(&mut self, id: SlotId) {
+        if self.set.insert(id) {
+            self.order.push(id);
+        }
+    }
+
+    pub(crate) fn remove(&mut self, id: SlotId) {
+        if self.set.remove(&id) {
+            self.order.retain(|s| *s != id);
+        }
+    }
+
+    pub(crate) fn take(&mut self) -> Vec<SlotId> {
+        self.set.clear();
+        std::mem::take(&mut self.order)
+    }
+
+    pub(crate) fn ordered(&self) -> &[SlotId] {
+        &self.order
+    }
 }
 
 /// One node in the reactive graph.
@@ -92,7 +156,7 @@ pub(crate) struct Node {
     /// Nodes that depend on this one (empty for effects — nothing observes an effect).
     pub subscribers: HashSet<SlotId>,
     /// Nodes this one depends on, re-collected on every run (empty for signals).
-    pub sources: HashSet<SlotId>,
+    pub sources: Sources,
     /// The owner scope, if this node was created inside one.
     pub scope: Option<ScopeId>,
 }
@@ -152,7 +216,7 @@ impl Inner {
             Node {
                 kind,
                 subscribers: HashSet::new(),
-                sources: HashSet::new(),
+                sources: Sources::default(),
                 scope: None,
             },
         );
@@ -308,38 +372,86 @@ fn track(source: SlotId) {
     }
 }
 
-/// Mark every node reachable downstream of `roots` dirty, collecting the effects among them
-/// into `pending`. Pure graph mutation — safe to run under the lock.
+/// Mark `roots`, the subscribers of a changed signal, [`State::Dirty`] and every node further
+/// downstream [`State::Check`], collecting the effects among them into `pending`. Pure graph
+/// mutation — safe to run under the lock.
 ///
-/// A node is pushed to `pending` exactly once per dirty cycle, because the walk stops at any
-/// node already dirty.
+/// An effect is pushed to `pending` exactly once per stale cycle, when it leaves `Clean`. The
+/// walk stops below any node that was already stale, since everything under it already is.
 fn mark_dirty(w: &mut Inner, roots: Vec<SlotId>, pending: &mut Vec<SlotId>) {
-    let mut stack = roots;
-    while let Some(id) = stack.pop() {
+    let mut stack: Vec<(SlotId, State)> = roots.into_iter().map(|id| (id, State::Dirty)).collect();
+    while let Some((id, mark)) = stack.pop() {
         let Some(node) = w.nodes.get_mut(&id) else {
             continue;
         };
-        match &mut node.kind {
-            Kind::Derived { dirty, .. } => {
-                if *dirty {
-                    continue;
-                }
-                *dirty = true;
-            }
-            Kind::Effect { dirty, .. } => {
-                if *dirty {
-                    continue;
-                }
-                *dirty = true;
-                pending.push(id);
-                continue; // nothing observes an effect
-            }
-            Kind::Signal { .. } => continue, // a signal is never a subscriber
+        let is_effect = matches!(node.kind, Kind::Effect { .. });
+        let Some(state) = node.kind.state_mut() else {
+            continue; // a signal is never a subscriber
+        };
+        if *state >= mark {
+            continue;
         }
-        // A newly dirtied derived propagates to whatever observes it.
-        let subs: Vec<SlotId> = node.subscribers.iter().copied().collect();
-        stack.extend(subs);
+        let was = std::mem::replace(state, mark);
+        if was != State::Clean {
+            continue;
+        }
+        if is_effect {
+            pending.push(id);
+            continue; // nothing observes an effect
+        }
+        stack.extend(node.subscribers.iter().map(|sub| (*sub, State::Check)));
     }
+}
+
+/// Move `id`'s subscribers that are waiting on a check to [`State::Dirty`], after `id`
+/// recomputed to a new value. A `Clean` subscriber is left alone: it is the one reading `id`
+/// right now, or it has read the new value already.
+fn mark_subscribers_changed(w: &mut Inner, id: SlotId) {
+    let subs: Vec<SlotId> = match w.nodes.get(&id) {
+        Some(n) => n.subscribers.iter().copied().collect(),
+        None => return,
+    };
+    for sub in subs {
+        if let Some(state) = w.nodes.get_mut(&sub).and_then(|n| n.kind.state_mut())
+            && *state == State::Check
+        {
+            *state = State::Dirty;
+        }
+    }
+}
+
+/// `id`'s state, or `None` if it is gone or a signal.
+fn state_of(w: &Inner, id: SlotId) -> Option<State> {
+    match &w.nodes.get(&id)?.kind {
+        Kind::Derived { state, .. } | Kind::Effect { state, .. } => Some(*state),
+        Kind::Signal { .. } => None,
+    }
+}
+
+/// Settle a node in [`State::Check`]: refresh its sources in read order until one of them,
+/// having changed, marks it `Dirty`. Returns its state after: `Dirty` if it has to run, else
+/// `Clean`, which it is then set to. Runs computes, so call it with the lock released.
+fn resolve_check(id: SlotId) -> Option<State> {
+    let sources: Vec<SlotId> = {
+        let r = rt().read();
+        let state = state_of(&r, id)?;
+        if state != State::Check {
+            return Some(state);
+        }
+        r.nodes.get(&id)?.sources.ordered().to_vec()
+    };
+    for src in sources {
+        computed::ensure_fresh(src);
+        if state_of(&rt().read(), id)? == State::Dirty {
+            return Some(State::Dirty);
+        }
+    }
+    let mut w = rt().write();
+    let state = w.nodes.get_mut(&id).and_then(|n| n.kind.state_mut())?;
+    if *state == State::Check {
+        *state = State::Clean;
+    }
+    Some(*state)
 }
 
 /// Dirty the subscribers of a changed signal, then flush inline or defer to session mailboxes.
@@ -457,7 +569,7 @@ pub(crate) fn flush_session(id: SessionId) {
         return;
     }
     with_inline_flush(|| {
-        // The effects are already marked dirty; running them clears the bits.
+        // The effects are already marked stale; running them settles them.
         PENDING.with(|p| p.borrow_mut().extend(batch));
         flush();
     });
@@ -521,9 +633,9 @@ fn flush() {
     }
 }
 
-/// Leave the graph consistent after the run limit drops `effects` unrun. Their dirty bits are
-/// cleared so a later write queues them again, and the dirty deriveds they read are recomputed:
-/// a write stops at a derived that is already dirty, so it would never reach them through one.
+/// Leave the graph consistent after the run limit drops `effects` unrun. They are set `Clean`
+/// so a later write queues them again, and the stale deriveds they read are refreshed: a write
+/// stops at a derived that is already stale, so it would never reach them through one.
 fn abandon(effects: Vec<SlotId>) {
     let stale: Vec<SlotId> = {
         let mut w = rt().write();
@@ -532,15 +644,15 @@ fn abandon(effects: Vec<SlotId>) {
             let Some(node) = w.nodes.get_mut(&id) else {
                 continue;
             };
-            if let Kind::Effect { dirty, .. } = &mut node.kind {
-                *dirty = false;
+            if let Kind::Effect { state, .. } = &mut node.kind {
+                *state = State::Clean;
             }
-            sources.extend(node.sources.iter().copied());
+            sources.extend(node.sources.ordered().iter().copied());
         }
         sources.retain(|id| {
             matches!(
                 w.nodes.get(id).map(|n| &n.kind),
-                Some(Kind::Derived { dirty: true, .. })
+                Some(Kind::Derived { state, .. }) if *state != State::Clean
             )
         });
         sources
@@ -580,7 +692,7 @@ pub fn batch<R>(f: impl FnOnce() -> R) -> R {
 /// Must be called under the write lock.
 fn detach_sources(w: &mut Inner, id: SlotId) {
     let sources: Vec<SlotId> = match w.nodes.get_mut(&id) {
-        Some(n) => n.sources.drain().collect(),
+        Some(n) => n.sources.take(),
         None => return,
     };
     for src in sources {

@@ -325,14 +325,14 @@ fn detach_and_remove(w: &mut Inner, id: SlotId) {
     let Some(node) = w.nodes.remove(&id) else {
         return;
     };
-    for src in node.sources {
-        if let Some(s) = w.nodes.get_mut(&src) {
+    for src in node.sources.ordered() {
+        if let Some(s) = w.nodes.get_mut(src) {
             s.subscribers.remove(&id);
         }
     }
     for sub in node.subscribers {
         if let Some(s) = w.nodes.get_mut(&sub) {
-            s.sources.remove(&id);
+            s.sources.remove(id);
         }
     }
 }

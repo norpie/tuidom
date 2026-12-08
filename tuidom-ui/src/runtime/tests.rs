@@ -268,6 +268,111 @@ fn the_derived_macro_recomputes_its_expression() {
     assert_eq!(doubled.get(), 10);
 }
 
+#[test]
+fn an_effect_reading_a_derived_whose_value_is_unchanged_does_not_rerun() {
+    let s = state(1);
+    let positive = derived(move || s.get() > 0);
+    let runs = counter();
+    let r = runs.clone();
+    effect(move || {
+        positive.get();
+        r.fetch_add(1, Ordering::SeqCst);
+    });
+
+    s.set(2);
+    s.set(3);
+    assert_eq!(count(&runs), 1);
+    s.set(-1);
+    assert_eq!(count(&runs), 2);
+}
+
+#[test]
+fn a_chain_stops_at_the_first_unchanged_value() {
+    let s = state(1);
+    let firsts = counter();
+    let f = firsts.clone();
+    let parity = derived(move || {
+        f.fetch_add(1, Ordering::SeqCst);
+        s.get() % 2
+    });
+    let seconds = counter();
+    let c = seconds.clone();
+    let label = derived(move || {
+        c.fetch_add(1, Ordering::SeqCst);
+        if parity.get() == 0 { "even" } else { "odd" }
+    });
+    let runs = counter();
+    let r = runs.clone();
+    effect(move || {
+        label.get();
+        r.fetch_add(1, Ordering::SeqCst);
+    });
+
+    s.set(3);
+    assert_eq!(
+        (count(&firsts), count(&seconds), count(&runs)),
+        (2, 1, 1),
+        "parity recomputed to the same value, so label and the effect did not rerun"
+    );
+    s.set(4);
+    assert_eq!((count(&firsts), count(&seconds), count(&runs)), (3, 2, 2));
+}
+
+#[test]
+fn a_derived_that_changes_reruns_its_reader_once_its_other_sources_settle() {
+    // The second derived changes in value while the first does not: the effect must still
+    // rerun, and once only.
+    let s = state(1);
+    let positive = derived(move || s.get() > 0);
+    let doubled = derived(move || s.get() * 2);
+    let seen = state((false, 0));
+    effect(move || seen.set((positive.get(), doubled.get())));
+
+    s.set(5);
+    assert_eq!(seen.get(), (true, 10));
+}
+
+#[test]
+fn a_guard_read_first_keeps_the_derived_it_guards_from_recomputing() {
+    let open = state(true);
+    let s = state(1);
+    let computes = counter();
+    let c = computes.clone();
+    let guarded = derived(move || {
+        c.fetch_add(1, Ordering::SeqCst);
+        s.get() * 2
+    });
+    let open_d = derived(move || open.get());
+    let seen = state(0);
+    effect(move || seen.set(if open_d.get() { guarded.get() } else { 0 }));
+    assert_eq!(count(&computes), 1);
+
+    // Both change at once; the effect checks `open_d` first, finds it changed, and reruns
+    // without reading `guarded`, so `guarded` is never recomputed.
+    batch(|| {
+        s.set(2);
+        open.set(false);
+    });
+    assert_eq!(seen.get(), 0);
+    assert_eq!(count(&computes), 1);
+}
+
+#[test]
+fn an_unchanged_derived_still_passes_on_a_later_change() {
+    // After a check settles `positive` clean, a later change must reach the effect again.
+    let s = state(1);
+    let positive = derived(move || s.get() > 0);
+    let seen = state(true);
+    effect(move || seen.set(positive.get()));
+
+    s.set(2);
+    s.set(-2);
+    assert!(!seen.get());
+    s.set(-3);
+    s.set(4);
+    assert!(seen.get());
+}
+
 // ---- Flush, diamond, batching, operators ------------------------------------------------
 
 #[test]
@@ -705,6 +810,45 @@ fn an_off_task_write_defers_to_its_session_until_drained() {
 
     flush_session(session);
     assert_eq!(count(&runs), 2);
+
+    root.dispose();
+    remove_session(session);
+}
+
+#[test]
+fn an_off_task_write_through_a_derived_is_checked_on_the_drain() {
+    let (session, _wakes) = counted_session();
+    let root = Scope::for_session(session);
+    let s = state(1);
+    let computes = counter();
+    let c = computes.clone();
+    let positive = root.run(|| {
+        derived(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+            s.get() > 0
+        })
+    });
+    let runs = counter();
+    let r = runs.clone();
+    root.run(|| {
+        effect(move || {
+            positive.get();
+            r.fetch_add(1, Ordering::SeqCst);
+        })
+    });
+
+    thread::spawn(move || s.set(2)).join().unwrap();
+    assert_eq!(
+        count(&computes),
+        1,
+        "the writing thread recomputed nothing; the check waits for the drain"
+    );
+    flush_session(session);
+    assert_eq!((count(&computes), count(&runs)), (2, 1));
+
+    thread::spawn(move || s.set(-1)).join().unwrap();
+    flush_session(session);
+    assert_eq!((count(&computes), count(&runs)), (3, 2));
 
     root.dispose();
     remove_session(session);
