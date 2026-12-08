@@ -92,3 +92,8 @@ Decisions, taken before the steps (the brief left them open):
 Built by a `coder`: five steps write code, and the rule sends three or more to one.
 
 ## Findings
+
+- Step 1 (1a7ced9): `SuggestionKeys` and the `keys` prop. Matching now goes through `keys::matches`, so a
+  `Char` binding ignores Shift as in `ListKeys`; the old code ignored every press with a modifier, and
+  the defaults (no `Char` keys) behave as before. The fixture gained a focusable box after the input so
+  Tab with nothing matched has somewhere to go. Crate tests pass (549 unit), lint clean.
