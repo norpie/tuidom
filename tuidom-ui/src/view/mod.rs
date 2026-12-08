@@ -55,7 +55,6 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::mem;
-use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -81,6 +80,7 @@ mod selection;
 pub(crate) mod template;
 mod virtual_grid;
 mod virtual_grid_ref;
+mod virtual_keys;
 mod virtual_ref;
 
 pub(crate) use node_ref::provide_document;
@@ -89,6 +89,7 @@ pub use selection::{on_selection_end, use_selection};
 pub use virtual_grid::{VirtualGrid, virtual_grid};
 use virtual_grid::{VirtualGridView, mount_virtual_grid};
 pub use virtual_grid_ref::{VirtualGridRef, virtual_grid_ref};
+use virtual_keys::{Indices, KeyChange, KeyTracker, Keys};
 use virtual_ref::scroll_item_into_view;
 pub use virtual_ref::{VirtualListRef, virtual_list_ref};
 
@@ -719,6 +720,8 @@ struct VirtualizedView {
     render: Arc<dyn Fn(usize) -> View + Send + Sync>,
     /// Filled with the list while it is mounted.
     list_ref: Option<VirtualListRef>,
+    /// The items' keys: their indices unless [`VirtualList::key`] gave a key.
+    keys: Box<dyn KeyTracker>,
 }
 
 /// A virtual list ready to place, from [`virtual_list`] or [`virtual_list_measured`].
@@ -729,6 +732,28 @@ impl VirtualList {
     /// [`scroll_into_view`](VirtualListRef::scroll_into_view).
     pub fn list_ref(mut self, list: VirtualListRef) -> Self {
         self.0.list_ref = Some(list);
+        self
+    }
+
+    /// Key each item by `key(index)`, so an item keeps its node, and its measured height, when
+    /// items are inserted or removed before it.
+    ///
+    /// Without a key an item is its index: inserting one at the front makes every mounted item
+    /// show the data its index now holds, built for the data it held. With one, the list finds
+    /// what moved each time the count or a key changes, keeps the mounted items whose keys
+    /// survive, and moves the scroll offset so the first item on screen stays on its row. That
+    /// reads every key once, so `key` should be cheap; an append, where the old keys are the
+    /// start of the new ones, does nothing more. Keys must be unique.
+    ///
+    /// Like the engine's `scroll_anchor`, a list at offset zero holds nothing, so items
+    /// inserted above show, and one following the end at its end stays there. `key` is read
+    /// reactively, as `count` is.
+    pub fn key<K, F>(mut self, key: F) -> Self
+    where
+        K: Eq + Hash + Clone + Send + Sync + 'static,
+        F: Fn(usize) -> K + Send + Sync + 'static,
+    {
+        self.0.keys = Box::new(Keys::new(key));
         self
     }
 }
@@ -770,6 +795,10 @@ impl From<VirtualList> for View {
 ///
 /// To scroll an item into view, as a selection moving off screen needs, bind a
 /// [`VirtualListRef`] with [`VirtualList::list_ref`].
+///
+/// An item is its index unless [`VirtualList::key`] keys it, which a collection that changes
+/// anywhere but its end needs. The container's `scroll_anchor` is turned off: the list keeps its
+/// place by key instead.
 ///
 /// For items whose height is not known ahead of time, see [`virtual_list_measured`].
 pub fn virtual_list<C, R>(
@@ -843,6 +872,7 @@ where
         count: Box::new(count),
         render: Arc::new(render),
         list_ref: None,
+        keys: Box::new(Indices),
     })
 }
 
@@ -1862,23 +1892,152 @@ impl Drop for Held {
     }
 }
 
-/// The driver's mutable state behind one lock: the window math, the range currently in the DOM (so
-/// the measure pass can find each item's node), and the cross-axis extent measurements were taken
-/// at (so a width change can invalidate them).
+/// The driver's mutable state behind one lock: the window math, the items in the DOM (so the
+/// measure pass can find each item's node), their keys, and the cross-axis extent measurements were
+/// taken at (so a width change can invalidate them).
 struct DriverState {
     virt: Virtualizer,
-    materialized: Range<usize>,
+    /// The index of the item in each slot of the window, in DOM order. `None` for an item removed
+    /// from the collection whose node the differ has not taken out yet.
+    slots: Vec<Option<usize>>,
+    keys: Box<dyn KeyTracker>,
     last_cross: Option<u16>,
     /// The part of the scrollport last on screen.
     on_screen: Option<VisibleSlice>,
     /// An item a [`VirtualListRef`] was asked to scroll to past the count, for the next count.
     pending_scroll: Option<usize>,
+    /// An offset past the range the last layout measured, which the next layout scrolls to.
+    target: Option<Target>,
+}
+
+/// An offset the list asked for beyond its scroll range, and what held when it asked.
+///
+/// Items moved in front of the window push the offset that keeps the view in place past the old
+/// range, so `scroll_to` clamps it and leaves the rest to the next layout. Windowing at the
+/// clamped offset meanwhile would mount the wrong items for the frame that layout draws.
+#[derive(Clone, Copy)]
+struct Target {
+    offset: u16,
+    /// The container's offset as `scroll_to` clamped it.
+    clamped: u16,
+    /// The container's `max_scroll_y` then. A change means a layout has run since.
+    max: u16,
+}
+
+impl DriverState {
+    /// The offset to window at: the container's, or the target the next layout will scroll it to.
+    /// The target is dropped once reached, once a layout has run, or once something else scrolled.
+    fn window_offset(&mut self, scrolled: u16, max: Option<u16>) -> u16 {
+        match self.target {
+            Some(target)
+                if scrolled == target.clamped
+                    && max == Some(target.max)
+                    && scrolled != target.offset =>
+            {
+                target.offset
+            }
+            _ => {
+                self.target = None;
+                scrolled
+            }
+        }
+    }
+
+    /// Renumber the list after its keys moved, and return the offset that keeps the first item on
+    /// screen on its row, when the view holds one.
+    ///
+    /// Nothing is held at offset zero, nor by a container following the end at its end, which the
+    /// engine moves to the new end; the list only windows there meanwhile.
+    fn renumber(
+        &mut self,
+        count: usize,
+        moved: &[Option<usize>],
+        scrolled: u16,
+        layout: Option<&LayoutView>,
+        follows_end: bool,
+    ) -> Option<u16> {
+        let new_index = |old: usize| moved.get(old).copied().flatten();
+        let held = layout.map(|layout| {
+            let offset = self.window_offset(scrolled, Some(layout.max_scroll_y));
+            let at_end = follows_end && scrolled >= layout.max_scroll_y;
+            let item = (!at_end && offset > 0)
+                .then(|| self.surviving_top(offset, layout.scrollport.height, new_index))
+                .flatten();
+            (at_end, item)
+        });
+
+        self.virt.remap(count, new_index);
+        for slot in &mut self.slots {
+            *slot = slot.and_then(new_index);
+        }
+
+        let layout = layout?;
+        let (at_end, item) = held?;
+        let max = layout.max_scroll_y;
+        let end = clamp_cells(
+            self.virt
+                .total_extent()
+                .saturating_sub(u64::from(layout.scrollport.height)),
+        );
+        if at_end {
+            self.aim(end, scrolled, max);
+            return None;
+        }
+        let (index, into) = item?;
+        let start = i64::try_from(self.virt.offset_of(index)).unwrap_or(i64::MAX);
+        let top = start.saturating_add(into).clamp(0, i64::from(end)) as u16;
+        self.aim(top, top.min(max), max);
+        Some(top)
+    }
+
+    /// Window at `offset` while the container sits at `clamped` and no layout has run.
+    fn aim(&mut self, offset: u16, clamped: u16, max: u16) {
+        self.target = (offset != clamped).then_some(Target {
+            offset,
+            clamped,
+            max,
+        });
+    }
+
+    /// The first item on screen at `offset` whose key survives, by its new index, and how many of
+    /// its cells are above the offset.
+    fn surviving_top(
+        &self,
+        offset: u16,
+        viewport: u16,
+        new_index: impl Fn(usize) -> Option<usize>,
+    ) -> Option<(usize, i64)> {
+        let offset = u64::from(offset);
+        let bottom = offset + u64::from(viewport);
+        let first = first_ending_after(&self.virt, offset);
+        (first..self.virt.count())
+            .take_while(|&index| self.virt.offset_of(index) < bottom)
+            .find_map(|index| {
+                // Negative for an item below the top, once the one at the top has gone.
+                let into = i128::from(offset) - i128::from(self.virt.offset_of(index));
+                Some((new_index(index)?, i64::try_from(into).unwrap_or(0)))
+            })
+    }
+}
+
+/// The first item whose extent ends after `offset`, or the count when none does.
+fn first_ending_after(virt: &Virtualizer, offset: u64) -> usize {
+    let (mut low, mut high) = (0, virt.count());
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if virt.offset_of(mid + 1) <= offset {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    low
 }
 
 /// Mount a virtualized list: a scroll container holding a lead spacer, the live item window, and a
 /// trail spacer, driven by a [`Virtualizer`] off the container's own scroll offset and viewport.
 ///
-/// The item window is a [`keyed`] block over a `window` signal the driver writes, so materializing
+/// The item window is a keyed block over a `window` signal the driver writes, so materializing
 /// and dematerializing items reuses the identity-preserving differ. The driver runs off engine
 /// events (scroll and post-frame) plus a count effect, and touches the DOM **only** when the
 /// virtualizer reports a changed window — otherwise a post-frame handler that mutated every frame
@@ -1891,10 +2050,13 @@ fn mount_virtualized(
     scope: &Scope,
 ) -> Result<Vec<Root>> {
     // The scroll container. We own the structural bits; the caller's style supplies the rest.
+    // The engine's scroll anchor would hold the content box, which never moves; the list keeps
+    // its place itself, by key.
     let container = doc.create_box()?;
     let mut style = view.style;
     style.flex_direction(FlexDirection::Column);
     style.overflow_y(Overflow::Scroll);
+    style.scroll_anchor(false);
     doc.set_style(container, &style)?;
     place(doc, parent, container, before)?;
     register_remove(doc, parent, container, scope);
@@ -1911,20 +2073,26 @@ fn mount_virtualized(
     doc.set_style(lead, &spacer_style(0))?;
     doc.append_child(content, lead)?;
 
-    // The materialized index range: written by the driver, read by the keyed differ. Created under
-    // the mount scope, so it is disposed with the rest of the subtree.
-    let window = state(0..0usize);
+    // The materialized items by index and key: written by the driver, read by the keyed differ.
+    // Created under the mount scope, so it is disposed with the rest of the subtree.
+    let window = state(Vec::<(usize, ErasedKey)>::new());
     let render = view.render;
-    let items = keyed(move || {
-        let render = render.clone();
-        window
-            .get()
-            .map(move |index| {
-                let render = render.clone();
-                (index, move || render(index))
-            })
-            .collect::<Vec<_>>()
-    });
+    let items = View {
+        kind: ViewKind::Keyed(KeyedView {
+            produce: Box::new(move || {
+                window.with(|window| {
+                    window
+                        .iter()
+                        .map(|(index, key)| {
+                            let (render, index) = (render.clone(), *index);
+                            let item: ItemThunk = Box::new(move || render(index));
+                            (key.clone(), item)
+                        })
+                        .collect()
+                })
+            }),
+        }),
+    };
     mount_view(doc, content, None, items, scope)?;
 
     let trail = doc.create_box()?;
@@ -1938,10 +2106,12 @@ fn mount_virtualized(
     };
     let state = Arc::new(Mutex::new(DriverState {
         virt,
-        materialized: 0..0,
+        slots: Vec::new(),
+        keys: view.keys,
         last_cross: None,
         on_screen: None,
         pending_scroll: None,
+        target: None,
     }));
     if let Some(list) = view.list_ref {
         list.fill(doc, container, state.clone());
@@ -1958,10 +2128,10 @@ fn mount_virtualized(
         Arc::new(move || {
             let layout = doc.get_node(container).and_then(|node| node.layout);
             let visible = layout.and_then(|layout| visible_scrollport(&doc, container, &layout));
-            let offset = doc.scroll_offset(container).y;
+            let scrolled = doc.scroll_offset(container);
 
             let mut anchor_shift: i64 = 0;
-            let update = {
+            let (update, aimed) = {
                 let mut st = lock(&state);
                 // Off screen, keep windowing over the part last seen, so a count change still trims
                 // the window but a hidden list keeps its items. Laid out but never seen, window
@@ -1972,6 +2142,7 @@ fn mount_virtualized(
                 let Some(seen) = st.on_screen.or(layout.map(|_| VisibleSlice::default())) else {
                     return;
                 };
+                let offset = st.window_offset(scrolled.y, layout.map(|l| l.max_scroll_y));
 
                 if measured && let Some(layout) = layout {
                     // Recorded heights are only valid at the width they were measured at: a
@@ -1985,15 +2156,18 @@ fn mount_virtualized(
                         st.last_cross = Some(cross);
                     }
 
-                    // Measure the currently materialized items against the layout snapshot. An item
-                    // that sits entirely above the viewport top and changes size shifts the visible
-                    // content, so its delta is absorbed into the offset (anchoring).
-                    let range = st.materialized.clone();
+                    // Measure the items in the DOM against the layout snapshot. An item that sits
+                    // entirely above the viewport top and changes size shifts the visible content,
+                    // so its delta is absorbed into the offset (anchoring).
                     let kids = doc.get_children(content);
-                    // kids are [lead, items…, keyed marker, trail]; the items map to `range` in
-                    // ascending order. A mismatch means the DOM is mid-change — skip this pass.
-                    if kids.len() == range.len() + 3 {
-                        for (slot, index) in range.clone().enumerate() {
+                    // kids are [lead, items…, keyed marker, trail], the items in slot order. A
+                    // mismatch means the DOM is mid-change — skip this pass.
+                    if kids.len() == st.slots.len() + 3 {
+                        let slots = st.slots.clone();
+                        for (slot, index) in slots.into_iter().enumerate() {
+                            let Some(index) = index else {
+                                continue;
+                            };
                             let item = kids[1 + slot];
                             let height = doc.get_node(item).and_then(|n| n.layout).map(|l| l.rect);
                             if let Some(rect) = height {
@@ -2009,34 +2183,50 @@ fn mount_virtualized(
 
                 let effective = (i64::from(offset) + anchor_shift + i64::from(seen.y))
                     .clamp(0, i64::from(u16::MAX)) as u16;
-                let update = st.virt.update(effective, seen.height);
-                if let Some(ref update) = update {
-                    st.materialized = update.window.items.clone();
-                }
-                update
+                let update = st.virt.update(effective, seen.height).map(|update| {
+                    let items = update.window.items;
+                    st.slots = items.clone().map(Some).collect();
+                    let window = items
+                        .map(|index| (index, st.keys.key(index)))
+                        .collect::<Vec<_>>();
+                    (update.window.lead, update.window.trail, window)
+                });
+                // A measurement above the view moves an offset still waiting on layout with it.
+                let aimed = st
+                    .target
+                    .as_mut()
+                    .filter(|_| anchor_shift != 0)
+                    .map(|target| {
+                        target.offset = offset_by(target.offset, anchor_shift);
+                        target.offset
+                    });
+                (update, aimed)
             };
 
-            if let Some(update) = update {
-                let lead_cells = clamp_cells(update.window.lead);
-                let trail_cells = clamp_cells(update.window.trail);
+            if let Some((lead_extent, trail_extent, items)) = update {
+                let lead_cells = clamp_cells(lead_extent);
+                let trail_cells = clamp_cells(trail_extent);
                 let _ = doc.update_style(lead, |s| s.height(Length::Cells(lead_cells)));
                 let _ = doc.update_style(trail, |s| s.height(Length::Cells(trail_cells)));
                 // Setting the window reruns the keyed differ, mounting and unmounting items.
-                window.set(update.window.items);
+                window.set(items);
             }
 
-            // Apply the anchoring compensation last, with the lock released — `scroll_by` fires
+            // Apply the anchoring compensation last, with the lock released — scrolling fires
             // `on_scroll`, which re-enters `recompute`; that pass records nothing new and windows
             // the same range, so it settles at once.
-            if anchor_shift != 0 {
+            if let Some(y) = aimed {
+                scroll_list(&doc, container, scrolled.x, y);
+            } else if anchor_shift != 0 {
                 let dy = anchor_shift.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
                 let _ = doc.scroll_by(container, 0, dy);
             }
         })
     };
 
-    // Count changes resize the collection and recompute — in an effect, so it tracks the count's
-    // signals. Runs once at mount, where the container is not yet laid out, so `recompute` skips.
+    // Count and key changes resize the collection and recompute — in an effect, so it tracks the
+    // signals they read. Runs once at mount, where the container is not yet laid out, so
+    // `recompute` skips.
     {
         let state = state.clone();
         let count = view.count;
@@ -2044,11 +2234,27 @@ fn mount_virtualized(
         let doc = doc.clone();
         effect(move || {
             let n = count();
-            let pending = {
+            let scrolled = doc.scroll_offset(container);
+            let (pending, held) = {
                 let mut st = lock(&state);
-                st.virt.set_count(n);
-                st.pending_scroll.take()
+                let held = match st.keys.refresh(n) {
+                    KeyChange::Kept => {
+                        st.virt.set_count(n);
+                        None
+                    }
+                    KeyChange::Moved(moved) => {
+                        let layout = doc.get_node(container).and_then(|node| node.layout);
+                        let follows_end = doc
+                            .resolved_style(container)
+                            .is_ok_and(|style| style.scroll_follow_end);
+                        st.renumber(n, &moved, scrolled.y, layout.as_ref(), follows_end)
+                    }
+                };
+                (st.pending_scroll.take(), held)
             };
+            if let Some(y) = held {
+                scroll_list(&doc, container, scrolled.x, y);
+            }
             recompute();
             if let Some(index) = pending {
                 scroll_item_into_view(&doc, container, &state, index, false);
@@ -2078,6 +2284,18 @@ fn mount_virtualized(
     }
 
     Ok(vec![Root::Node(container)])
+}
+
+/// Scroll a virtual list's container to `y`, logging a failure.
+fn scroll_list(doc: &Document, container: NodeId, x: u16, y: u16) {
+    if let Err(err) = doc.scroll_to(container, x, y) {
+        tracing::warn!(?container, "virtual list scroll failed: {err}");
+    }
+}
+
+/// `offset` moved by `delta` cells, kept in the range an offset holds.
+fn offset_by(offset: u16, delta: i64) -> u16 {
+    (i64::from(offset) + delta).clamp(0, i64::from(u16::MAX)) as u16
 }
 
 /// The part of a scroll container's scrollport that reaches the screen, as the cells it skips from
@@ -2251,3 +2469,5 @@ mod selection_tests;
 mod tests;
 #[cfg(test)]
 mod virtual_grid_tests;
+#[cfg(test)]
+mod virtual_list_tests;
