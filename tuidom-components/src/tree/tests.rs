@@ -492,3 +492,28 @@ fn filled() -> Theme {
         ..Theme::dark()
     }
 }
+
+#[test]
+fn a_nodes_detail_is_drawn_muted_after_its_label() {
+    let expanded = state(HashSet::new());
+    let selected = state(Some("a".to_string()));
+    let mut h = Harness::new(24, 4, move || {
+        install_theme(filled());
+        view! {
+            Tree {
+                nodes: vec![
+                    TreeNode::new("a", "alpha"),
+                    TreeNode::new("b", "beta").detail("12 KB"),
+                ],
+                expanded: expanded,
+                selected: selected,
+            }
+        }
+    });
+    let (x, y) = h.find_text("beta").unwrap();
+    assert_eq!(h.row(y as u16).trim_end(), "  beta  12 KB");
+    let label = h.cell(x, y).unwrap();
+    let detail = h.cell(x + 6, y).unwrap();
+    assert_eq!(detail.text, "1");
+    assert_ne!(label.fg, detail.fg);
+}

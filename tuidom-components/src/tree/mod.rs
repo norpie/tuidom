@@ -31,6 +31,8 @@ pub struct TreeNode {
     pub expandable: bool,
     /// The color of the node's label while its row is not selected.
     pub tone: LabelTone,
+    /// Muted text drawn after the label, such as a size or a reason. Empty means none.
+    pub detail: String,
 }
 
 impl TreeNode {
@@ -42,6 +44,7 @@ impl TreeNode {
             children: Vec::new(),
             expandable: false,
             tone: LabelTone::Default,
+            detail: String::new(),
         }
     }
 
@@ -62,6 +65,12 @@ impl TreeNode {
         self.tone = tone;
         self
     }
+
+    /// Sets the muted text drawn after the label.
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
+    }
 }
 
 /// A scrolling tree of `nodes`, one row per node shown. `expanded` holds the ids of the nodes
@@ -74,6 +83,8 @@ impl TreeNode {
 /// is shown. Right expands the selected node, or moves to its first child once expanded; Left
 /// collapses it, or moves to its parent. Enter calls `on_activate` with the selected id. A click or a right press selects a row, and a click on its marker also expands or
 /// collapses it. The selected row is drawn like a list's.
+///
+/// A node's `detail` is drawn muted after its label.
 ///
 /// A node can be given its children when it is first expanded instead of up front: one marked
 /// [`expandable`](TreeNode::expandable) shows `▸` with no children yet, and `on_expand` is called
@@ -196,6 +207,9 @@ pub fn Tree(
                             text(row().marker()) { style: marker() },
                         },
                         text(row().label),
+                        if !row().detail.is_empty() {
+                            text(format!("  {}", row().detail)) { style: marker() }
+                        },
                         if row().loading() {
                             text("  loading…") { style: marker() }
                         },
@@ -263,6 +277,7 @@ struct Row {
     id: String,
     label: String,
     tone: LabelTone,
+    detail: String,
     depth: usize,
     /// The row of the node's parent.
     parent: Option<usize>,
@@ -304,6 +319,7 @@ fn flatten(nodes: &[TreeNode], expanded: &HashSet<String>) -> Vec<Row> {
                 id: node.id.clone(),
                 label: node.label.clone(),
                 tone: node.tone,
+                detail: node.detail.clone(),
                 depth,
                 parent,
                 branch,
