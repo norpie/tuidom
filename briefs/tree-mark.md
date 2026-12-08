@@ -68,3 +68,40 @@ selected fills (`--accent`, `--muted`, L 0.29 and 0.25 in the dark palette) sit 
 Who builds: I do. Two small code steps in one file, under the three that go to a coder.
 
 ## Findings
+
+### Results (17:07)
+
+- Step 1, 0c8fcdd: `TreeMark { None, Spans(Vec<Span>) }`, `TreeNode::mark` and `.mark(..)`, `TreeMark::text(text,
+  tone)`, exported from `lib.rs`. A `Spans` mark is one text node, its spans plus a trailing plain space, so the
+  row reads `▾ ● label`. Test `a_mark_is_drawn_before_the_label_in_its_own_color`: the dot in `--success`, the
+  label in `--foreground`; a `Muted` node's `Destructive` dot stays red; selected (unfocused), the dot stays
+  `--success` on the `--muted` fill while the label goes `--muted-foreground`. The existing 19 tree tests and
+  the file picker's pass unchanged, so unmarked nodes draw as before.
+- Step 2, 8b2240a: `TreeMark::Spinner`, drawn by mounting the `Spinner` component with a one-cell right
+  padding. Test `a_busy_nodes_spinner_turns_and_survives_new_nodes`: `⠋` then `⠙` after 80ms; new `nodes`
+  that rename another node and keep the spinner leave it at `⠙`, and it goes on to `⠹`.
+- Each row matches on a `derived(move || row().mark)`, not on `row().mark`, so a new `nodes` with an equal
+  mark doesn't rebuild the mark. Checked: matching on `row().mark` directly makes the spinner test fail
+  (back at `⠋` after the new `nodes`).
+- `TreeNode` dropped `Eq` (keeps `PartialEq`), since `Span` holds `Color` and has no `Eq`. Nothing in the
+  workspace used it; an app comparing `TreeNode`s with an `Eq` bound would need changing.
+- Limits: a spinner restarts at `⠋` when its row scrolls out of the virtual window and back, since the row is
+  unmounted; changing a node's mark (spans to spinner, or new spans) rebuilds only that mark. The spinner is
+  `--primary` always, as the `Spinner` component draws it; on the focused selected row that is `--primary` on
+  `--accent` (L 0.674 on 0.29, dark palette).
+- Lint (fmt and clippy, `-D warnings`) and `cargo test --workspace` pass after each step: no failures.
+
+### Docs to add
+
+- `docs/components.md`, Tree (data section), after the sentence on `detail`: "A node's `mark` is drawn between
+  its marker and its label, followed by a space: `TreeMark::text("●", LabelTone::Success)` for a status dot,
+  `TreeMark::Spans` for anything in spans, or `TreeMark::Spinner` for a node at work. The mark keeps its own
+  colors: the node's `tone` and the selected row's text color don't reach it. A spinner turns while its row
+  is in view and isn't restarted by new `nodes` that keep it."
+- `docs/FEATURES.md`, under Tree: `- [x] A leading mark per node: a status dot in spans, or a live spinner`.
+- `docs/GLOSSARY.md`, Components: "**Tree Mark** — What a `Tree` node draws between its fold marker and its
+  label: spans in their own colors, such as a status dot, or a spinner. Kept out of the node's tone and the
+  selection's text color. See [data](components.md#data)."
+- `docs/code.md`: `tree/mod.rs` now also holds `TreeMark`.
+- `.plans/ISSUES.md`: the "A `Tree` row can't carry a status mark or a live spinner" entry can close, fixed by
+  0c8fcdd and 8b2240a.
