@@ -40,4 +40,31 @@ readable (say what it does there); nodes without a mark draw as before. The work
 
 ## Steps
 
+Choice: a plain-data field, `TreeNode::mark: TreeMark`, not a `render` callback. `TreeMark` is an enum:
+`None` (the default), `Spans(Vec<Span>)`, and `Spinner`. The tree draws it, so `TreeNode` stays data held
+in signals and compared with `PartialEq`; a `Spinner` mark is drawn by mounting the `Spinner` component in
+the row, so it animates on the engine clock while its row is in view. A callback would make `TreeNode` (or
+the props) carry a closure, would have to repeat the indent, fold marker and selection drawing the tree owns,
+and gives up the equality check that keeps unchanged rows from rebuilding. Cost: `Span` is `PartialEq` but
+not `Eq`, so `TreeNode` drops its `Eq` derive (nothing in the workspace relies on it).
+`TreeMark::text(text, tone)` builds a one-span mark in a `LabelTone`'s variable, the common case (a `●`
+in `Success`, `Warning`, `Destructive` or `Muted`).
+
+The row reads: fold marker, mark, one space, label. The mark is a separate text node in its own colours, so
+the node's `tone` (which sets the row's `--foreground`) never reaches it unless the mark itself uses
+`--foreground`. On the selected row the mark keeps its own colour, since the status is what it is for; the
+selected fills (`--accent`, `--muted`, L 0.29 and 0.25 in the dark palette) sit far enough below
+`--success`, `--warning`, `--destructive`, `--primary` and `--muted-foreground` (L 0.66 to 0.8) to read.
+
+1. `TreeMark`, the `mark` field and builder, drawing a `Spans` mark, and the export from `lib.rs`. Files:
+   `tuidom-components/src/tree/mod.rs`, `tree/tests.rs`, `src/lib.rs`. Tests: a node with a `Success` mark
+   draws `● ` between the marker and the label, the dot in `--success` and the label in `--foreground`; on
+   the selected row the dot is still `--success` while the label takes the selection's text colour; a node
+   without a mark draws as before (the existing row tests stay unchanged). Ends with the workspace lint and
+   tests passing.
+2. The `Spinner` mark. Files: `tree/mod.rs`, `tree/tests.rs`. Test: a busy node's row shows `⠋` before its
+   label, then `⠙` after 80ms. Ends with the workspace lint and tests passing.
+
+Who builds: I do. Two small code steps in one file, under the three that go to a coder.
+
 ## Findings
