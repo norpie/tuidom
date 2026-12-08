@@ -105,3 +105,5 @@ Built by a `coder`: five steps write code, and the rule sends three or more to o
   `shown` is a derived reading `order`, hangs (no error, no panic): every suggestions test hung. Reading
   `order.get()` first avoids it. A derived recomputing inside another derived's `with` deadlocks on its
   lock; worth a line in `docs/reactive-ui.md` or a fix in the runtime.
+- Step 3 (a242a52): `fuzzy::rank_with_hints`, with five ranking tests, plus a test that the pointer
+  writes the bound highlight (it did already). 558 unit tests pass, lint clean.
