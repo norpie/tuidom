@@ -46,4 +46,49 @@ workspace lint and tests from `CLAUDE.md` pass.
 
 ## Steps
 
+Worker branch: `worktree-agent-aa85e6a62fed630bc` (the brief names `worktree-scroll-keyed-list`; same role).
+
+Decisions, before any code:
+
+- **A `key` on the list, not `insert_front`/`remove_front` on the ref.** `VirtualList::key(|i| ..)` makes
+  the list find what moved itself, each time its count or the keys change, so the app only changes its
+  data. With `insert_front(k)` the app would have to call it in the same step as the data change and the
+  count effect, and a removal or insertion anywhere but the front would still rebind items. It works for
+  both `virtual_list` and `virtual_list_measured` (a uniform list needs identity and the anchor too, just
+  no cache). Cost: when the count or a key changes, the list reads every key once (O(n), typed `K`, no
+  boxing); when the old keys are a prefix of the new ones (an append) nothing else is done. Lists without
+  `key` keep index keys and do none of this.
+- **The list anchors itself; the engine's `scroll_anchor` is forced off on its container.** The scroll
+  container's only direct child is the content box, which is never displaced, and an insert before the
+  window only grows the lead spacer, so layout cannot see what moved: only the list knows which item was
+  at the top. The list forces `scroll_anchor(false)` as it forces `overflow_y`.
+- **Same rules as the engine's anchor**: offset zero holds nothing (a view at the top shows what is
+  inserted above it); a `scroll_follow_end` container at its end follows the end, not the anchor.
+- **The offset past the old range.** A prepend moves the offset beyond the range the last layout
+  measured, so `scroll_to` clamps it and leaves a scroll request for the next layout. Until that layout,
+  the list windows at the offset it asked for (a `target` in the driver state), so the frame that applies
+  the request already holds the right items. The target is dropped when the offset reaches it, when the
+  container's `max_scroll_y` changes (a layout ran), or when the offset is neither the target nor what
+  `scroll_to` clamped it to (someone else scrolled).
+
+1. **Remap the cache by old index → new index** (`tuidom/src/virtualize/measure.rs`, `virtualizer.rs`).
+   `MeasurementCache::remap(count, |old| Option<new>)` moves each measurement to its item's new index
+   (dropping removed ones) and rebuilds the Fenwick tree; `Virtualizer::remap` passes it through (a uniform
+   one only sets the count) and forgets the materialized range. Check: unit tests (prepend keeps a
+   measurement at its new index and the offsets follow; a removal drops it), `cargo test -p tuidom virtualize`.
+2. **The keyed list** (`tuidom-ui/src/view/mod.rs` virtual list parts, new `tuidom-ui/src/view/virtual_keys.rs`
+   for the key tracking, `virtual_ref.rs` if it needs the target, new `virtual_list_tests.rs`).
+   `VirtualList::key<K>(f)`, stored as a boxed key tracker holding the typed keys. The window signal
+   carries `(index, ErasedKey)`; the measure pass maps DOM slots to indices through it. The count effect
+   refreshes the keys: on a move it picks the anchor (first item on screen whose key survives, and the
+   cells into it), remaps the virtualizer, computes the new offset, and scrolls (or, following the end,
+   only windows at the predicted end). Check: tests — scrolled to item 50 of 100 with 20 put in front, item
+   50 keeps its row and node, and its measured height; removal before the window; at the end with follow
+   end, a prepend stays at the end and an append follows; offset zero holds nothing; an unkeyed list as
+   before. Workspace lint and tests.
+3. **Docs** (`docs/virtualization.md`, the virtual list section of `docs/reactive-ui.md`, the doc comments),
+   and "Docs to add" in Findings for the shared files. Check: lint.
+
+Built by me: two steps write code, and step 2 is most of it, with the design above to hold together.
+
 ## Findings
