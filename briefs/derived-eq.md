@@ -27,4 +27,31 @@ A test like the issue's repro: `flag = derived(move || { rev.get(); true })`, a 
 
 ## Steps
 
+Design (push-pull, after reactively/Leptos): a derived or effect is `Clean`, `Check` (a source further up
+changed, maybe not this one) or `Dirty` (a direct source changed). A signal write marks its direct
+subscribers `Dirty` and everything further down `Check`; effects reached either way are queued as now.
+Refreshing a `Check` node refreshes its derived sources in the order it first read them and stops as soon as
+one of them, having recomputed to a different value, has marked it `Dirty`; if none did, it goes `Clean`
+without running. A recompute compares the new value with the old (`PartialEq`, under the write lock as
+`Signal::set` already does) and only when they differ moves its subscribers from `Check` to `Dirty`; it never
+touches a `Clean` subscriber, so the effect reading it mid-run is not requeued. An effect in the flush is
+checked the same way before its body runs. Sources keep their read order (a `Vec` beside the `HashSet`), so
+a guard read first stops the check before a derived it guards is recomputed.
+
+1. Runtime: replace the dirty bit on `Kind::Derived` and `Kind::Effect` with the three states, give
+   `Kind::Derived` a type-erased `eq`, keep source order, rewrite `mark_dirty`, `ensure_fresh`, `run_effect`
+   and `abandon` for it, and bound `derived` on `T: PartialEq`. Files: `tuidom-ui/src/runtime/*`. Ends when
+   `tuidom-ui` builds and new runtime tests pass: an effect reading a derived whose value is unchanged does
+   not rerun; derived -> derived -> effect stops at the first unchanged value; a guard read first keeps a
+   guarded derived from recomputing; plus the existing `runtime/tests.rs`.
+2. Call sites: make every crate in the workspace build under the bound with the smallest edit (derive
+   `PartialEq` on the type), and add the issue's repro as a view test (`match flag.get()` over
+   `flag = derived(move || { rev.get(); true })` builds its arm once across two `rev.set`). Files: whatever
+   fails to compile, `tuidom-ui/src/view/reactive_tests.rs`. Ends with the workspace lint and tests passing.
+3. Docs: check `docs/reactive-ui.md` ("Derived values and effects") states the bound and the behaviour;
+   the text for the lead's shared docs goes under Findings, "Docs to add". No code.
+
+Built by the worker: two steps write code, and step 1 is one tightly coupled change to the runtime's
+graph algorithm that is easier to get right in one head than to hand over.
+
 ## Findings
