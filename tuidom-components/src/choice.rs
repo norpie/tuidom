@@ -5,7 +5,7 @@ use tuidom::style::{Color, FlexDirection, Style};
 use crate::theme::FocusMark;
 
 /// What decides a choice row's colors.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct ChoiceLook {
     pub(crate) disabled: bool,
     /// Whether this row carries the focus mark.

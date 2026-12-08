@@ -9,7 +9,7 @@ use tuidom_ui::{Children, NodeRef, Signal, View, derived, effect, state, untrack
 use crate::theme::{Density, FocusMark, Shape, Surface, bar_edge};
 
 /// What decides a field's frame and text colors.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct FieldLook {
     pub(crate) disabled: bool,
     pub(crate) focused: bool,

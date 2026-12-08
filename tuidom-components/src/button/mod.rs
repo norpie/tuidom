@@ -98,7 +98,7 @@ pub fn Button(
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Appearance {
     variant: ButtonVariant,
     disabled: bool,
