@@ -92,3 +92,41 @@ Decisions, before any code:
 Built by me: two steps write code, and step 2 is most of it, with the design above to hold together.
 
 ## Findings
+
+- **Step 1 done** (b271414): `MeasurementCache::remap(count, |old| Option<new>)` and `Virtualizer::remap`,
+  which also forgets the materialized range. Unit tests in `measure.rs` and `virtualizer.rs`.
+- **Step 2 done**: `VirtualList::key(|i| k)` (`tuidom-ui/src/view/mod.rs`, key tracking in
+  `virtual_keys.rs`, tests in `virtual_list_tests.rs`). The window signal now carries `(index, ErasedKey)`
+  and the driver keeps each DOM slot's index (`slots`), remapped with the cache, so the measure pass follows
+  items. The count effect reads every key; `starts_with(old)` is the fast path for appends.
+- **The scroll request needed a window target.** A prepend near the end asks for an offset past the old
+  range; `scroll_to` clamps it, `on_scroll` fires with the clamped value, and windowing there mounts the
+  wrong items for exactly the frame whose layout applies the request: blank in
+  `items_put_in_front_near_the_end_hold_the_view_from_the_first_frame` with the target disabled (checked
+  by turning the guard off: the frame drew nothing). `DriverState::target` holds the asked offset until it
+  is reached, the container's `max_scroll_y` changes (a layout ran) or the offset is neither (someone else
+  scrolled). Known gap: a layout that applies the request without changing `max_scroll_y` leaves the
+  target until the next scroll; it needs the content's extent to come out exactly unchanged while the
+  anchor moves past the old range, which a prepend can't do, only a prepend plus an equal removal after.
+- **Checks that the tests test something**: with `key` turned into a no-op, 5 of the 9 fail; with
+  `remap` dropping every measurement, the prepend test fails on its offset (206 against 202). In a
+  `Harness`, a write from the test is queued until `pump`, so a one-frame check needs
+  `h.runtime().pump()` before `render()`; without it the frame is the old one and the check is vacuous.
+- **Offset zero holds nothing**, as in the engine. For a transcript paging in at the top this means the app
+  must load the next page before the view reaches the top, or the view lands on the new page's first item.
+  The other choice (hold at zero too) is one condition in `DriverState::renumber`; the lead or user may
+  prefer it for this list, since a keyed list knows exactly which item was at the top.
+- Not done: a key-addressed `scroll_into_view` on `VirtualListRef` (it still takes an index); the grid has
+  no key.
+
+### Docs to add
+
+- `docs/GLOSSARY.md`, under Reactive UI after **Virtual List**: "**Item Key** — `VirtualList::key`, the
+  identity a virtual list follows its items by instead of their index, so an insertion before the window
+  keeps mounted items, their measured heights and the first item's row. See [large
+  collections](reactive-ui.md#large-collections)."
+- `docs/FEATURES.md`, by the virtual list entries: "- [x] Keyed virtual lists: items keep their node,
+  measurement and row through insertions and removals before them (`VirtualList::key`)" and, under the
+  engine's virtualization, "- [x] `MeasurementCache::remap` / `Virtualizer::remap`".
+- `docs/code.md`: `tuidom-ui/src/view/virtual_keys.rs` — a virtual list's keys (`Indices`, or `Keys` from
+  `VirtualList::key`) and how they moved; `virtual_list_tests.rs` — the keyed list's tests.
