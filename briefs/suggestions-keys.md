@@ -97,3 +97,11 @@ Built by a `coder`: five steps write code, and the rule sends three or more to o
   `Char` binding ignores Shift as in `ListKeys`; the old code ignored every press with a modifier, and
   the defaults (no `Char` keys) behave as before. The fixture gained a focusable box after the input so
   Tab with nothing matched has somewhere to go. Crate tests pass (549 unit), lint clean.
+- Step 2 (9249d74): the bindable `highlight`. The list keeps a shown-row index (`row`) for `ListBody`
+  and syncs it with the bound item index through three effects. A `foreign` state remembers an app
+  write naming no enabled match, so the row-to-bound effect does not overwrite it with `None`: the
+  app's value stays as written and only the drawn highlight goes blank. 553 unit tests pass, lint clean.
+- Found on the way (for the lead, `tuidom-ui`): `order.with(|o| shown.with(..))` inside an effect, where
+  `shown` is a derived reading `order`, hangs (no error, no panic): every suggestions test hung. Reading
+  `order.get()` first avoids it. A derived recomputing inside another derived's `with` deadlocks on its
+  lock; worth a line in `docs/reactive-ui.md` or a fix in the runtime.
