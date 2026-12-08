@@ -36,4 +36,33 @@ and tests from `CLAUDE.md` pass.
 
 ## Steps
 
+The rules, decided before code:
+
+- **The anchor** is picked at the start of each layout pass, against the previous snapshot and the
+  offset as it stands now (so a `scroll_to` since the last layout is honoured): the first visible
+  in-flow direct child of the container that had a rect last layout and whose bottom was below the
+  offset. Its row relative to the viewport is kept: after the pass, the offset becomes
+  `old offset + (new top - old top)`, both tops relative to the container, clamped to the new range.
+  The move goes out as an `on_scroll`, like a re-clamp.
+- **Offset zero anchors nothing**, as in browsers: content inserted at the top of a view at the top
+  shows.
+- **Follow end wins**: a follower at the end goes to the new end and is not anchored.
+- **A pending scroll request wins**: a container with one is not anchored; the request applies.
+- **A hidden container** (absent from the previous snapshot) is not anchored on the pass that shows it.
+- **A removed anchor** cannot be picked: removed nodes leave the snapshot, so the pick falls to the
+  next surviving child that was on screen. A child new in this pass has no old rect and is passed over.
+- Vertical only, like follow end; direct children only.
+
+1. Style flag `scroll_anchor` on `Style` (setter, inherit, unset, merge) and `ResolvedStyle`. Files:
+   `tuidom/src/style/mod.rs`, `tuidom/src/style/resolution.rs`. Check: build and lint.
+2. Anchoring in the layout pass, with tests (30 rows at row 10 with 5 inserted at the top; a row above
+   growing by 3; follow end at the end wins; offset zero; removed anchor; pending request; on_scroll fires).
+   Files: `tuidom/src/layout/mod.rs`, `tuidom/src/document/tests.rs`. Check: workspace lint and tests.
+3. `docs/scrolling.md` section "Keeping place when content changes above"; "Docs to add" in Findings.
+   Check: none (docs only).
+
+`style!` needs one line in `tuidom-macros/src/style/props.rs` (outside the brief's files); asked the lead.
+
+Built by me: two steps write code, the second mostly decided above.
+
 ## Findings
