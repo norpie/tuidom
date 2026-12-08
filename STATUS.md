@@ -8,6 +8,7 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 - worker: `StatusBar` fits its width, `briefs/statusbar-fit.md` (17:50).
 - worker: `scroll` stage 3, `on_reach_end`, `briefs/scroll-reach-end.md` (17:50).
 - worker: `scroll` stage 2, keyed measured list, `briefs/scroll-keyed-list.md` (17:58).
+- worker: a read inside `with` hangs, `briefs/with-reentry.md` (18:15).
 - Held back for usage (weekly 64%, forecast 74-80% at the reset Thu 00:00, so about 20% for agents): the Next items below.
 - worker: `FilePicker` API, `briefs/picker-api.md` (17:30).
 
