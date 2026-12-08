@@ -87,6 +87,38 @@ laid out counts as at the end, so one mounted with more content than fits starts
 bottom. While a follower is hidden, its last range is kept, so showing it again does not
 mistake a scrolled-up offset for the end.
 
+### Keeping place when content changes above
+
+An offset counts cells from the top, so a row inserted above the view, or a row above it that
+grows, pushes everything on screen down. A chat that loads older messages at the top, or a log
+whose earlier entries expand, would jump each time. `scroll_anchor: true` on a container whose
+`overflow_y` is `Scroll` keeps the place, as CSS `overflow-anchor` does in a browser.
+
+Each relayout first picks the container's anchor from the layout it is about to replace: the
+first child that was on screen, at the offset as it stands now, so a scroll since the last frame
+counts. After the pass, the offset moves by however far that child moved, which draws it on the
+row it was on before. The move is clamped to the new range and reported by `on_scroll`, like a
+re-clamp. The app could do this itself, by noting the top child and how far into it the view
+was and scrolling after the change, but only layout knows where the child lands.
+
+The rules for the cases that compete with it:
+
+- **At offset zero nothing is held.** A view at the top shows content inserted above it, which
+  is what a list whose newest items go first wants.
+- **Following the end wins.** A `scroll_follow_end` container at its end goes to the new end; one
+  scrolled up from it is anchored.
+- **A pending scroll request wins.** A `scroll_to` that asked past the range is applied as it
+  asked, since it is the app saying where to go.
+- **A container shown again is not anchored** on the pass that shows it: it was not drawn, so
+  there is no row to keep.
+- **The anchor is a node.** Only children laid out last frame can be picked, so a child added in
+  the same change is passed over, and if the anchor is removed, the next child that was on
+  screen holds the view instead.
+
+Only direct children in flow are candidates, and only the vertical axis is held. Put the rows
+straight under the scroll container; a wrapper box between them would be the only child and
+hold nothing.
+
 The consequence of it being runtime state, and the reason it matters more than it looks:
 **removing a node and recreating an identical one loses its scroll position.** Anything
 built on tuidom must patch live nodes rather than rebuild subtrees. See
