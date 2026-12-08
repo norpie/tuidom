@@ -49,10 +49,31 @@ impl MeasurementCache {
     ///
     /// Items keep their indices: growing appends estimated items, shrinking drops
     /// measurements from the removed tail. An insertion or removal in the middle
-    /// renumbers items, so invalidate the shifted range afterwards.
+    /// renumbers items: use [`remap`](Self::remap) for that.
     pub fn set_count(&mut self, count: usize) {
         self.measured.retain(|&index, _| index < count);
+        self.rebuild(count);
+    }
 
+    /// Renumber the collection after items moved, keeping each measurement with its item.
+    ///
+    /// `new_index` maps an item's index before the change to its index after, or `None` when
+    /// it was removed. A measurement moves with its item and a removed item's is dropped;
+    /// an item that did not exist before starts at the estimate.
+    pub fn remap(&mut self, count: usize, mut new_index: impl FnMut(usize) -> Option<usize>) {
+        let measured = std::mem::take(&mut self.measured);
+        self.measured = measured
+            .into_iter()
+            .filter_map(|(old, extent)| {
+                new_index(old)
+                    .filter(|&new| new < count)
+                    .map(|new| (new, extent))
+            })
+            .collect();
+        self.rebuild(count);
+    }
+
+    fn rebuild(&mut self, count: usize) {
         let mut deltas = Fenwick::new(count);
         for (&index, &extent) in &self.measured {
             deltas.add(index, i64::from(extent) - i64::from(self.estimate));
@@ -314,6 +335,31 @@ mod tests {
         cache.set_count(8);
         // The dropped measurement stays dropped; new items are estimates.
         assert_eq!(cache.total_extent(), 19);
+    }
+
+    #[test]
+    fn remap_moves_measurements_with_their_items() {
+        let mut cache = MeasurementCache::new(10, 2);
+        cache.record(3, 5);
+        cache.record(7, 4);
+
+        // Three items put in front, and the old item 7 removed.
+        cache.remap(12, |old| (old != 7).then_some(old + 3));
+        assert_eq!(cache.count(), 12);
+        assert_eq!(cache.extent_of(6), 5);
+        assert_eq!(cache.extent_of(3), 2);
+        assert_eq!(cache.extent_of(10), 2);
+        assert_eq!(cache.offset_of(6), 12);
+        assert_eq!(cache.offset_of(7), 17);
+        assert_eq!(cache.total_extent(), 12 * 2 + 3);
+    }
+
+    #[test]
+    fn remap_drops_items_mapped_past_the_count() {
+        let mut cache = MeasurementCache::new(4, 1);
+        cache.record(3, 6);
+        cache.remap(2, Some);
+        assert_eq!(cache.total_extent(), 2);
     }
 
     #[test]

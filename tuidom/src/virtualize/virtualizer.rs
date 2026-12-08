@@ -77,6 +77,19 @@ impl Virtualizer {
         }
     }
 
+    /// Renumber the collection after items moved, as [`MeasurementCache::remap`] does.
+    ///
+    /// The materialized range named items by their old indices, so it is forgotten and the
+    /// next [`update`](Self::update) reports the whole window. A uniform collection has no
+    /// measurements to move and only takes the new count.
+    pub fn remap(&mut self, count: usize, new_index: impl FnMut(usize) -> Option<usize>) {
+        match &mut self.extents {
+            Extents::Uniform(uniform) => uniform.count = count,
+            Extents::Measured(cache) => cache.remap(count, new_index),
+        }
+        self.reset();
+    }
+
     /// Record a measured item extent, replacing its estimate.
     ///
     /// Returns the anchoring compensation, exactly as
@@ -263,6 +276,19 @@ mod tests {
         assert_eq!(update.add, Vec::<Range<usize>>::new());
         assert_eq!(update.remove, Vec::<Range<usize>>::new());
         assert_eq!(update.window.lead, 54);
+    }
+
+    #[test]
+    fn remap_keeps_measurements_and_reports_the_whole_window() {
+        let mut virtualizer = Virtualizer::measured(10, 1, 0);
+        virtualizer.update(0, 4).unwrap();
+        virtualizer.record(0, 3);
+
+        virtualizer.remap(12, |old| Some(old + 2));
+        assert_eq!(virtualizer.offset_of(3), 5);
+        let update = virtualizer.update(0, 4).unwrap();
+        assert_eq!(update.add, vec![0..3]);
+        assert_eq!(update.remove, Vec::<Range<usize>>::new());
     }
 
     #[test]
