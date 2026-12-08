@@ -31,6 +31,7 @@ pub enum PickMode {
 
 /// One folder or file a [`FileSource`] lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FileEntry {
     /// The name shown, the last part of `path`.
     pub name: String,
@@ -38,6 +39,26 @@ pub struct FileEntry {
     pub path: PathBuf,
     /// Whether it is a folder, which opens, rather than a file.
     pub dir: bool,
+    /// Muted text drawn after the name, such as a size. Empty means none.
+    pub detail: String,
+}
+
+impl FileEntry {
+    /// An entry with no detail.
+    pub fn new(name: impl Into<String>, path: impl Into<PathBuf>, dir: bool) -> Self {
+        FileEntry {
+            name: name.into(),
+            path: path.into(),
+            dir,
+            detail: String::new(),
+        }
+    }
+
+    /// Sets the muted text drawn after the name.
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
+    }
 }
 
 /// Where a [`FilePicker`] reads folders from: the local disk with [`LocalFiles`], or anything
@@ -73,7 +94,7 @@ impl FileSource for LocalFiles {
 /// first opened. Names starting with `.` are left out until `.` is pressed, which shows or hides
 /// them. Backspace moves the root up to its parent folder, with the folder it left open and
 /// selected. A line above the tree shows the selected path. A folder that cannot be read shows
-/// why in place of its contents. Folders already read are not read again while the picker is
+/// why beside its name, as a leaf. Folders already read are not read again while the picker is
 /// mounted.
 ///
 /// `source` is the local disk unless given. A listing that is ready when first asked for, as
@@ -162,13 +183,16 @@ pub fn FilePicker(
         let (at, hidden, mode) = (at.get(), hidden.get(), mode.get());
         listings.with(|listings| nodes(&at, listings, hidden, mode))
     });
-    // The `loading…` and `(reason)` rows name no entry, so they are never selected. A selection
+    // The root's `loading…` and `(reason)` rows name no entry, so they are never selected. A selection
     // naming no row yet stays while there is no real row to move to, so the folder Backspace
     // selects survives its parent loading.
     effect(move || {
         let current = untracked(|| selected.get());
+        let current_is_placeholder = current.as_ref().is_some_and(|id| id.contains('\0'));
         let tops = nodes.with(|nodes| {
-            let kept = current.is_some_and(|current| shows(nodes, &current));
+            let kept = current
+                .as_ref()
+                .is_some_and(|current| !current.contains('\0') && shows(nodes, current));
             if kept {
                 Vec::new()
             } else {
@@ -178,6 +202,15 @@ pub fn FilePicker(
         let first = entries.with(|entries| tops.into_iter().find(|id| entries.contains_key(id)));
         if first.is_some() {
             selected.set(first);
+        } else if current_is_placeholder {
+            selected.set(None);
+        }
+    });
+
+    // Keys such as Home can land on a placeholder row, which is then let go of.
+    effect(move || {
+        if selected.with(|current| current.as_ref().is_some_and(|id| id.contains('\0'))) {
+            selected.set(None);
         }
     });
 
@@ -290,11 +323,7 @@ fn read(path: &Path) -> Result<Vec<FileEntry>, String> {
             let path = entry.path();
             // Followed through a symlink, so a link to a folder opens like one.
             let dir = fs::metadata(&path).is_ok_and(|meta| meta.is_dir());
-            FileEntry {
-                name: entry.file_name().to_string_lossy().into_owned(),
-                path,
-                dir,
-            }
+            FileEntry::new(entry.file_name().to_string_lossy().into_owned(), path, dir)
         })
         .collect();
     Ok(entries)
@@ -352,10 +381,20 @@ fn nodes(
             .filter(|entry| entry.dir || mode == PickMode::File)
             .map(|entry| {
                 if !entry.dir {
-                    return TreeNode::new(id(&entry.path), entry.name.clone());
+                    return TreeNode::new(id(&entry.path), entry.name.clone())
+                        .detail(entry.detail.clone());
                 }
-                let node = TreeNode::new(id(&entry.path), format!("{}/", entry.name));
-                if matches!(listings.get(&entry.path), Some(Listing::Read(_))) {
+                let node = TreeNode::new(id(&entry.path), format!("{}/", entry.name))
+                    .detail(entry.detail.clone());
+                if let Some(Listing::Read(Err(reason))) = listings.get(&entry.path) {
+                    let failed = format!("({reason})");
+                    let detail = if entry.detail.is_empty() {
+                        failed
+                    } else {
+                        format!("{}  {failed}", entry.detail)
+                    };
+                    node.detail(detail)
+                } else if matches!(listings.get(&entry.path), Some(Listing::Read(_))) {
                     let children = nodes(&entry.path, listings, hidden, mode);
                     let expandable = !children.is_empty();
                     node.with_children(children).expandable(expandable)

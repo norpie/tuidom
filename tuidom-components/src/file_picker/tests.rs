@@ -207,6 +207,9 @@ fn a_folder_that_cannot_be_read_says_why() {
     assert_eq!(rows(&mut f.h), ["  (not found)"]);
     f.h.press(KeyCode::Enter);
     assert!(f.picked.get().is_empty());
+    assert!(!filled_at(&mut f.h, 0, 1), "before");
+    f.h.press(KeyCode::Home);
+    assert!(!filled_at(&mut f.h, 0, 1));
 }
 
 /// A source over made-up folders that lists one only once `released` is set, as a source on
@@ -242,11 +245,11 @@ impl FileSource for Remote {
 
 fn entry(path: &str, dir: bool) -> FileEntry {
     let path = PathBuf::from(path);
-    FileEntry {
-        name: path.file_name().unwrap().to_string_lossy().into_owned(),
+    FileEntry::new(
+        path.file_name().unwrap().to_string_lossy().into_owned(),
         path,
         dir,
-    }
+    )
 }
 
 /// A picker on `/srv` of a remote with a folder and two files, and the flags it was given.
@@ -313,7 +316,50 @@ async fn a_folder_from_a_source_that_answers_later_shows_loading_until_it_arrive
 
     h.press(KeyCode::Right);
     let shown = settle(&mut h, |rows| rows.iter().any(|row| row.contains("denied"))).await;
-    assert_eq!(shown[1], "    (permission denied)");
+    assert_eq!(shown[0], "  app/  (permission denied)");
+    assert_eq!(h.row(0).trim_end(), "/srv/app");
+
+    h.press(KeyCode::Down);
+    assert_eq!(h.row(0).trim_end(), "/srv/Cargo.toml");
+    h.press(KeyCode::Up);
+    h.press(KeyCode::Right);
+    h.press(KeyCode::Down);
+    assert_eq!(h.row(0).trim_end(), "/srv/Cargo.toml");
+}
+
+#[test]
+fn an_entrys_detail_is_drawn_muted_after_its_name() {
+    let source: Arc<dyn FileSource> = Arc::new(Remote {
+        folders: HashMap::from([(
+            PathBuf::from("/srv"),
+            Ok(vec![
+                entry("/srv/a.txt", false),
+                entry("/srv/b.txt", false).detail("2 KB"),
+            ]),
+        )]),
+        released: Arc::new(AtomicBool::new(true)),
+        dropped: Arc::new(AtomicBool::new(false)),
+    });
+    let mut h = Harness::new(30, 8, move || {
+        install_theme(filled());
+        let mut style = Style::new();
+        style.width(Length::Cells(30));
+        style.height(Length::Cells(8));
+        view! {
+            FilePicker {
+                root: PathBuf::from("/srv"),
+                on_pick: |_: PathBuf| {},
+                source: source.clone(),
+                style: style.clone(),
+            }
+        }
+    });
+    let (x, y) = h.find_text("b.txt").unwrap();
+    assert_eq!(h.row(y as u16).trim_end(), "  b.txt  2 KB");
+    let name = h.cell(x, y).unwrap();
+    let detail = h.cell(x + 7, y).unwrap();
+    assert_eq!(detail.text, "2");
+    assert_ne!(name.fg, detail.fg);
 }
 
 /// Whether tree row `y` has the selected row's fill, told apart from row `plain`, which has the
