@@ -27,4 +27,26 @@ Tests: a growing last column fills a wide table and shrinks to its minimum on a 
 
 ## Steps
 
+Files for every step: `tuidom-components/src/table/mod.rs`, `tuidom-components/src/table/tests.rs`,
+`tuidom-components/src/lib.rs` (exports only). Each step ends with its tests and the workspace lint passing.
+
+1. **A column that grows.** `Column` gains `grow: bool` and a `.grow()` builder; a growing column's `width`
+   is its minimum. The table measures its own content width (`on_size_change` on the frame) and hands the
+   room the columns leave, less the bar's lead column and one cell kept free at the right (where the body's
+   vertical scrollbar draws over the rows and the header's resize line sits), to the growing columns,
+   split evenly, the first ones taking any remainder. `width_of`, the grid's spans, the header and
+   sideways scrolling all use these shown widths; `widths` overrides a growing column's minimum, and a
+   drag starts from the width it shows. Tests: a growing last column fills a wide table (its text uncut,
+   its right edge one cell short of the table's) and on a narrow one is its minimum, with the table
+   scrolling sideways as before; a growing column after a resize still fills.
+2. **Cells as spans.** A `cell_spans: Callback<(usize, usize), Vec<Span>>` prop beside `cell` (both
+   default). A cell is drawn from `cell_spans` when it gives any spans, else from `cell`'s text, so an app
+   can give spans for one column and text for the rest. Spans are cut to the column with `…` and padded,
+   as text is. On the selected row their `color` and `background` are dropped, so the row draws in the
+   selection's colours as `row_tone` is kept off it. Tests: two spans in two colours draw both; selected,
+   both take the selection's foreground; a long span run is cut with `…`; a column without spans falls
+   back to `cell`.
+
+Who builds: two code steps, so I build them myself (fewer than three; no coder).
+
 ## Findings
