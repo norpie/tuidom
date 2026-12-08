@@ -4703,6 +4703,148 @@ fn following_the_end_fires_on_scroll() {
     assert_eq!(*events.lock().unwrap(), vec![5]);
 }
 
+/// A ten-row scroll container that keeps its place, holding thirty one-row lines, laid out and
+/// scrolled to row 10.
+fn anchored_column(style: impl Fn(&mut Style)) -> (Document, NodeId, Vec<NodeId>) {
+    let doc = Document::new().unwrap();
+    let container = doc.create_box().unwrap();
+    let mut container_style = Style::new();
+    container_style.flex_direction(FlexDirection::Column);
+    container_style.overflow_y(Overflow::Scroll);
+    container_style.scroll_anchor(true);
+    style(&mut container_style);
+    doc.set_style(container, &container_style).unwrap();
+    doc.append_child(doc.root(), container).unwrap();
+    let rows = (0..30)
+        .map(|_| {
+            let row = doc.create_text("row").unwrap();
+            doc.append_child(container, row).unwrap();
+            row
+        })
+        .collect();
+    doc.compute_layout(10, 10).unwrap();
+    doc.scroll_to(container, 0, 10).unwrap();
+    (doc, container, rows)
+}
+
+fn insert_rows_before(doc: &Document, container: NodeId, before: NodeId, count: usize) {
+    for _ in 0..count {
+        let row = doc.create_text("new").unwrap();
+        doc.insert_before(container, row, before).unwrap();
+    }
+}
+
+#[test]
+fn an_anchored_container_keeps_its_top_row_when_rows_are_inserted_above() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    assert_eq!(doc.screen_rect(rows[10]).unwrap().y, 0);
+
+    insert_rows_before(&doc, container, rows[0], 5);
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 15);
+    assert_eq!(doc.screen_rect(rows[10]).unwrap().y, 0);
+}
+
+#[test]
+fn an_anchored_container_keeps_its_view_when_a_row_above_grows() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    doc.set_text_content(rows[3], "a\nb\nc\nd").unwrap();
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 13);
+    assert_eq!(doc.screen_rect(rows[10]).unwrap().y, 0);
+}
+
+#[test]
+fn an_anchored_container_counts_a_scroll_since_the_last_layout() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    doc.scroll_to(container, 0, 12).unwrap();
+    insert_rows_before(&doc, container, rows[0], 5);
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 17);
+    assert_eq!(doc.screen_rect(rows[12]).unwrap().y, 0);
+}
+
+#[test]
+fn an_anchored_container_at_its_top_shows_rows_inserted_above() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    doc.scroll_to(container, 0, 0).unwrap();
+    insert_rows_before(&doc, container, rows[0], 5);
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 0);
+}
+
+#[test]
+fn an_anchored_container_whose_anchor_is_removed_keeps_the_next_row() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    doc.remove_child(container, rows[10]).unwrap();
+    insert_rows_before(&doc, container, rows[0], 5);
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 14);
+    assert_eq!(doc.screen_rect(rows[11]).unwrap().y, 1);
+}
+
+#[test]
+fn following_the_end_wins_over_the_anchor_at_the_end() {
+    let (doc, container, _) = anchored_column(|style| style.scroll_follow_end(true));
+    doc.scroll_to(container, 0, 20).unwrap();
+    for _ in 0..5 {
+        add_line(&doc, container);
+    }
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 25);
+}
+
+#[test]
+fn a_follower_scrolled_up_is_anchored() {
+    let (doc, container, rows) = anchored_column(|style| style.scroll_follow_end(true));
+    insert_rows_before(&doc, container, rows[0], 5);
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 15);
+}
+
+#[test]
+fn a_pending_scroll_request_wins_over_the_anchor() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    doc.scroll_to(container, 0, 22).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 20);
+    insert_rows_before(&doc, container, rows[0], 5);
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 22);
+}
+
+#[test]
+fn an_anchored_container_shown_again_is_not_anchored() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    let mut style = Style::new();
+    style.flex_direction(FlexDirection::Column);
+    style.overflow_y(Overflow::Scroll);
+    style.scroll_anchor(true);
+    style.display(Display::None);
+    doc.set_style(container, &style).unwrap();
+    doc.compute_layout(10, 10).unwrap();
+
+    insert_rows_before(&doc, container, rows[0], 5);
+    style.display(Display::Flex);
+    doc.set_style(container, &style).unwrap();
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(doc.scroll_offset(container).y, 10);
+}
+
+#[test]
+fn anchoring_fires_on_scroll() {
+    let (doc, container, rows) = anchored_column(|_| {});
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let events_for_handler = events.clone();
+    doc.on_scroll(container, move |event| {
+        events_for_handler.lock().unwrap().push(event.y);
+    })
+    .unwrap();
+
+    insert_rows_before(&doc, container, rows[0], 5);
+    doc.compute_layout(10, 10).unwrap();
+    assert_eq!(*events.lock().unwrap(), vec![15]);
+}
+
 #[test]
 fn a_container_that_does_not_follow_keeps_its_offset_as_content_grows() {
     let (doc, container, _) = scrolling_column();
