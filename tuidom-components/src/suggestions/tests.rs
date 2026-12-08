@@ -207,6 +207,15 @@ fn a_choose_key_with_nothing_matched_is_left_to_the_input() {
 }
 
 #[test]
+fn the_pointer_over_a_row_writes_the_bound_highlight() {
+    let bound = state(None);
+    let mut f = bound_fixture(None, Some(bound));
+    let (x, y) = f.h.find_text("Copy path").unwrap();
+    f.h.hover(x, y);
+    assert_eq!(bound.get(), Some(2));
+}
+
+#[test]
 fn the_bound_highlight_follows_down_and_the_query_reset() {
     let bound = state(None);
     let mut f = bound_fixture(None, Some(bound));

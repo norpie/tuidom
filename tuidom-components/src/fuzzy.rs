@@ -67,6 +67,29 @@ pub fn rank<'a>(query: &str, labels: impl IntoIterator<Item = &'a str>) -> Vec<u
     ranked.into_iter().map(|(_, i)| i).collect()
 }
 
+/// Like [`rank`] over `(label, hint)` pairs, with a weaker second chance for the hint: every
+/// label match comes first, best tier first, then the items whose label does not match but whose
+/// hint matches as a [`Tier::Prefix`] or [`Tier::WordStart`], in that order. Each tier keeps item
+/// order. A hint's other tiers are dropped, since a long description holds the letters of almost
+/// any short query scattered through it. An empty query matches every label, so keeps item order.
+pub fn rank_with_hints<'a>(
+    query: &str,
+    items: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Vec<usize> {
+    let mut labels: Vec<(Tier, usize)> = Vec::new();
+    let mut hints: Vec<(Tier, usize)> = Vec::new();
+    for (i, (label, hint)) in items.into_iter().enumerate() {
+        if let Some(tier) = matches(query, label) {
+            labels.push((tier, i));
+        } else if let Some(tier @ (Tier::Prefix | Tier::WordStart)) = matches(query, hint) {
+            hints.push((tier, i));
+        }
+    }
+    labels.sort_by_key(|&(tier, _)| tier);
+    hints.sort_by_key(|&(tier, _)| tier);
+    labels.into_iter().chain(hints).map(|(_, i)| i).collect()
+}
+
 /// `label` lowercased with its whitespace dropped, each character paired with whether it starts
 /// a word: the first character, one after anything but a letter or digit, or an uppercase letter
 /// after a lowercase one.

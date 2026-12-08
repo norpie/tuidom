@@ -58,3 +58,38 @@ fn rank_leaves_out_labels_that_do_not_match() {
     let labels = ["Save", "Open", "Save as"];
     assert_eq!(rank("sv", labels), vec![0, 2]);
 }
+
+#[test]
+fn a_label_match_of_any_tier_ranks_above_every_hint_match() {
+    let items = [
+        ("Zed", "open the file"),
+        ("Quit", "exit"),
+        ("Fxixlxe", "nothing"),
+        ("Other", "file"),
+    ];
+    assert_eq!(rank_with_hints("file", items), vec![2, 3, 0]);
+}
+
+#[test]
+fn a_hint_matching_at_a_word_start_is_found_and_a_scattered_one_is_not() {
+    let items = [
+        ("Alpha", "Delete the old cache entries"),
+        ("Beta", "Close every window and exit"),
+        ("Gamma", "caches"),
+    ];
+    assert_eq!(rank_with_hints("cache", items), vec![2, 0]);
+    assert_eq!(rank_with_hints("dtc", items), Vec::<usize>::new());
+    assert_eq!(rank_with_hints("cew", items), Vec::<usize>::new());
+}
+
+#[test]
+fn hint_matches_rank_by_tier_then_item_order() {
+    let items = [("A", "xx the file"), ("B", "file"), ("C", "file x")];
+    assert_eq!(rank_with_hints("file", items), vec![1, 2, 0]);
+}
+
+#[test]
+fn an_empty_query_keeps_item_order_with_hints() {
+    let items = [("B", "x"), ("A", "y"), ("C", "")];
+    assert_eq!(rank_with_hints("", items), vec![0, 1, 2]);
+}
