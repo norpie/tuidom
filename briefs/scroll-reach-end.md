@@ -27,4 +27,23 @@ Tests for both components: wheeling to within the threshold of the end fires onc
 
 ## Steps
 
+Design (16:47): a callback, `on_reach_end: Callback<()>`, with `end_within: usize` rows (default 0: the
+last row in view), on both. A visible range as a signal would change on every scroll and leave each app to
+write the edge trigger itself (fire once, re-arm on leaving or on a new count); the callback holds that
+rule once. Fired when the rows below the view are at most `end_within`, measured from the scroll container's
+offset and scrollport height against `count * row height`. Fires once per approach: it re-arms when the view
+leaves that range or `count` changes. Checked on the container's `on_scroll` (wheel, Page keys,
+`scroll_into_view` alike), its `on_size_change` (first layout, resize), and an effect on `count` and the
+threshold. A list shorter than its view fires once laid out; an empty one never.
+
+1. Shared watcher in `tuidom-components/src/list/reach_end.rs` (new), wired into `List` (`list/mod.rs`) as
+   the two props; tests in `list/tests.rs`: wheel into range fires once, more wheeling there doesn't, a grown
+   `count` scrolled to its end fires again, selecting the last row with End fires, a short list fires once
+   laid out. Check: those tests and the crate's tests pass.
+2. The same two props on `Table` (`table/mod.rs`) with the same tests in `table/tests.rs`. Check: the
+   workspace lint and tests from `CLAUDE.md`.
+3. "Docs to add" in Findings for `docs/components.md`, `docs/FEATURES.md`, `docs/code.md`. Check: written.
+
+Who builds: me. Two steps write code, under the three that go to a coder.
+
 ## Findings
