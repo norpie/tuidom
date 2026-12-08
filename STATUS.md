@@ -5,7 +5,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker: `FilePicker` selects its `loading…` row, `briefs/picker-loading.md` (16:23).
 - worker: `derived` stops at an unchanged value, `briefs/derived-eq.md` (16:28).
 - worker: `Suggestions` keys, highlight and hints, `briefs/suggestions-keys.md` (16:28).
 - worker: `Table` growing column and span cells, `briefs/table-cells.md` (16:28).
@@ -14,7 +13,7 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## Next
 
-- `FilePicker` selection, detail, refresh, Backspace limit, after `picker-loading` lands (same files).
+- `FilePicker` selection, detail, refresh, Backspace limit, and Down skipping `loading…`/error rows; ready.
 - `StatusBar` fitting and a `Tree` row mark, two workers, as the first ones finish.
 - `scroll` stage 2 (keyed measured virtual list) after stage 1; stage 3 (`on_reach_end`) after `table-cells`.
 - `style` closes after the user's look at the showcase and tracker.
