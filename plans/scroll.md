@@ -22,6 +22,9 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
    of 100 with 20 put in front keeps that item on the same row; `Table` and `List` report reaching the end on
    wheel and Page keys alone. Docs and glossary entries for each.
 
+3. **Offset zero holds nothing (the user's, 2026-12-08).** As browsers do: a list scrolled to the very top
+   shows what is prepended there, and an app paging history in asks for the next page before the top.
+
 ## Stages
 
 1. **Scroll anchoring in the engine** (done). A style flag (`scroll_anchor`) keeping the first child on
@@ -35,6 +38,9 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
    - [x] reach-end callback on both
 
 ## Left open
+
+Parked, none asked for yet: scrolling `VirtualListRef` to an item by key; keys for the virtual grid; the rare
+stale-offset case after a prepend plus an equal removal below the top item (`briefs/done/scroll-keyed-list.md`).
 
 ## Log
 
@@ -51,3 +57,4 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
   holds nothing, as the engine; asked as decision `anchor-at-zero`. Rare: a prepend plus an equal removal
   after the top item can leave the window on a stale offset until the next scroll. Not built: scrolling
   the ref to a key; keys for the virtual grid.
+- 2026-12-08 19:00 The user kept offset zero holding nothing (decision 3). Exit met; milestone closed.

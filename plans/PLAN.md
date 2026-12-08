@@ -31,6 +31,8 @@ build; a milestone with stages has its own file here (`<id>.md`), and `../STATUS
   inserted before its window, and `Table`/`List` reporting the end of their view, as `claude-tui`'s transcript
   and paged git log need.
 - **Exit**: the three tests in `plans/scroll.md`'s decisions hold, with docs.
-- **State**: active.
+- **State**: closed.
+- **Done**: `scroll_anchor` in the engine, `VirtualList::key` keeping items, measurements and the row
+  through insertions before the window, and `on_reach_end` on `List` and `Table`; offset zero holds nothing.
 - **Needs**: none.
 - **Optional**: none.

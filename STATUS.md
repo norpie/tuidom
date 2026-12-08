@@ -16,6 +16,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## Milestones
 
-- `scroll` (active): all stages done; waits on the anchor-at-zero decision (queue), `plans/scroll.md`.
+- `scroll` (closed): `plans/scroll.md`.
 - `style` (active): all stages done; waits on the user's look at the examples, `plans/style.md`.
 - `vim` (closed): `plans/vim.md`.
