@@ -739,6 +739,7 @@ What stays true here regardless of the macro:
   - [x] `Tree` nodes whose children are loaded when first expanded, through `on_expand`
   - [x] A status tone per `Table` row and `Tree` node, kept off the selected row
   - [x] A muted detail after a `Tree` node's label (`TreeNode::detail`)
+  - [x] A leading mark per `Tree` node: a status dot in spans, or a live spinner (`TreeMark`)
   - [x] A `Table` column that grows into the room left (`Column::grow`)
   - [x] `Table` cells as spans (`cell_spans`), kept off the selection's colors
   - [x] `on_reach_end` on a `List` or `Table`, called once as the view comes within `end_within` rows of the end

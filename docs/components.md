@@ -795,7 +795,11 @@ has changed, so a page that arrives and still leaves the end in view asks for th
 server with no more rows is asked once. A list shorter than its view calls it once laid out; an
 empty one never does.
 
-A node's `detail` (`TreeNode::detail`) is drawn muted after its label.
+A node's `detail` (`TreeNode::detail`) is drawn muted after its label. Its `mark` is drawn
+between its marker and its label, followed by a space: `TreeMark::text("●", LabelTone::Success)`
+for a status dot, `TreeMark::Spans` for anything in spans, or `TreeMark::Spinner` for a node at
+work. The mark keeps its own colors: the node's `tone` and the selected row's text color don't
+reach it. A spinner turns while its row is in view and isn't restarted by new `nodes` that keep it.
 
 A tree's children can also arrive when a node is first opened, for contents that are slow to
 find or too many to list up front. A node built with `.expandable(true)` shows `▸` with no
