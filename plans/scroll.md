@@ -27,11 +27,11 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
 1. **Scroll anchoring in the engine** (done). A style flag (`scroll_anchor`) keeping the first child on
    screen at the same row across a relayout, reported by `on_scroll`. Brief `briefs/done/scroll-anchor.md`.
    - [x] anchoring with tests and docs
-2. **A measured virtual list keyed by item** (next). Its top spacer is a child of the scroll node and
+2. **A measured virtual list keyed by item** (in progress, `briefs/scroll-keyed-list.md`). Its top spacer is a child of the scroll node and
    must not be picked as the anchor. The cache follows items by key, and the
    first item on screen keeps its row when items are inserted or removed before it.
    - [ ] keyed measured list
-3. **`on_reach_end` on `Table` and `List`** (waiting on `briefs/table-cells.md`, which holds `table/`).
+3. **`on_reach_end` on `Table` and `List`** (in progress, `briefs/scroll-reach-end.md`).
    - [ ] reach-end callback on both
 
 ## Left open
