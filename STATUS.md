@@ -13,7 +13,7 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## Next
 
-- `FilePicker` selection, detail, refresh, Backspace limit, and Down skipping `loading…`/error rows; ready.
+- `FilePicker` API, `briefs/picker-api.md`: starts once `scroll-anchor` lands and frees disk (11 GB free).
 - `StatusBar` fitting and a `Tree` row mark, two workers, as the first ones finish.
 - `scroll` stage 2 (keyed measured virtual list) after stage 1; stage 3 (`on_reach_end`) after `table-cells`.
 - `style` closes after the user's look at the showcase and tracker.
