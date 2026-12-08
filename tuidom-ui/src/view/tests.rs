@@ -922,6 +922,35 @@ fn view_macro_match_selects_arm_reactively() {
 }
 
 #[test]
+fn a_match_on_a_derived_keeps_its_arm_while_the_value_stays_the_same() {
+    let doc = Document::new().unwrap();
+    let rev = state(0);
+    let flag = crate::derived(move || {
+        rev.get();
+        true
+    });
+    static BUILDS: AtomicUsize = AtomicUsize::new(0);
+    let view = crate::view! {
+        match flag.get() {
+            true => {
+                {
+                    component(|| {
+                        BUILDS.fetch_add(1, Ordering::SeqCst);
+                        text("yes").into()
+                    })
+                }
+            }
+            false => { text("no") }
+        }
+    };
+    let _mounted = mount(&doc, doc.root(), view).unwrap();
+
+    rev.set(1);
+    rev.set(2);
+    assert_eq!(BUILDS.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn view_macro_view_hole_mounts_an_expression() {
     // `{ expr }` is a view hole: the expression is coerced through `View::from` — here a
     // `String`, via `View`'s `From<String>` impl — and re-mounts when a read signal changes.
