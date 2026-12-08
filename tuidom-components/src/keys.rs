@@ -89,6 +89,38 @@ impl Default for ListKeys {
     }
 }
 
+/// The keys a [`Suggestions`](crate::Suggestions) list acts on while it is open, each action bound
+/// to any number of keys.
+///
+/// Provide one with [`provide_context`](tuidom_ui::provide_context) to set the keys of every
+/// suggestions list mounted beneath, or pass one to a single list's `keys` prop, which wins over
+/// the context. Either is read once, when the list mounts. Bindings match as
+/// [`ListKeys`]'s do. A key bound to `choose` while nothing is highlighted is left to the input,
+/// so Tab can choose a match and still move focus on when there is none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestionKeys {
+    /// Move the highlight to the previous enabled match.
+    pub up: Vec<KeyBinding>,
+    /// Move the highlight to the next enabled match.
+    pub down: Vec<KeyBinding>,
+    /// Call `on_choose` with the highlighted item.
+    pub choose: Vec<KeyBinding>,
+    /// Call `on_dismiss`.
+    pub dismiss: Vec<KeyBinding>,
+}
+
+impl Default for SuggestionKeys {
+    fn default() -> Self {
+        let plain = |code| vec![(code, KeyModifiers::empty())];
+        SuggestionKeys {
+            up: plain(KeyCode::Up),
+            down: plain(KeyCode::Down),
+            choose: plain(KeyCode::Enter),
+            dismiss: plain(KeyCode::Esc),
+        }
+    }
+}
+
 /// A move of the selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Move {
@@ -189,6 +221,16 @@ pub(crate) fn matches(bindings: &[KeyBinding], code: KeyCode, modifiers: KeyModi
 /// the default. Called in the component body, where the context is in scope.
 pub(crate) fn resolve(prop: Signal<Option<ListKeys>>) -> Derived<ListKeys> {
     let provided = use_context::<ListKeys>().unwrap_or_default();
+    derived(move || prop.get().unwrap_or_else(|| provided.clone()))
+}
+
+/// The keys a suggestions list acts on: its `keys` prop, else the nearest provided
+/// [`SuggestionKeys`], else the default. Called in the component body, where the context is in
+/// scope.
+pub(crate) fn resolve_suggestion_keys(
+    prop: Signal<Option<SuggestionKeys>>,
+) -> Derived<SuggestionKeys> {
+    let provided = use_context::<SuggestionKeys>().unwrap_or_default();
     derived(move || prop.get().unwrap_or_else(|| provided.clone()))
 }
 

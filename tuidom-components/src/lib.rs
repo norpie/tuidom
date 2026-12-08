@@ -86,7 +86,7 @@ pub use drawer::{Drawer, DrawerProps, Edge};
 pub use fact_line::{Fact, FactLine, FactLineProps};
 pub use file_picker::{FileEntry, FilePicker, FilePickerProps, FileSource, LocalFiles, PickMode};
 pub use key_help::{KeyHelp, KeyHelpProps};
-pub use keys::{KeyBinding, ListKeys};
+pub use keys::{KeyBinding, ListKeys, SuggestionKeys};
 pub use label::{Label, LabelProps, LabelTone};
 pub use list::{List, ListProps};
 pub use log_view::{LogView, LogViewProps};

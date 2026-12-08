@@ -2,13 +2,14 @@
 mod tests;
 
 use tuidom::NodeId;
-use tuidom::event::{KeyCode, KeyEvent, ListenerHandle};
+use tuidom::event::{KeyEvent, ListenerHandle};
 use tuidom_ui::{
     Callback, NodeRef, View, component, derived, effect, fragment, on_cleanup, state, untracked,
     use_document, view,
 };
 
 use crate::fuzzy::rank;
+use crate::keys::{SuggestionKeys, matches, resolve_suggestion_keys};
 use crate::menu::MenuItem;
 use crate::popover::{Popover, PopoverPlacement, PopoverProps};
 use crate::popup_list::{ListBody, ListBodyProps, PopupRow, first_enabled, step_highlight};
@@ -19,7 +20,8 @@ use crate::popup_list::{ListBody, ListBodyProps, PopupRow, first_enabled, step_h
 /// Focus stays where it is. While the list is open, Up and Down pressed in `input` move the
 /// highlight over the enabled matches, Enter calls `on_choose` with the highlighted item's index
 /// in `items`, and Escape calls `on_dismiss`; each is taken from the input, which sees none of
-/// them. Other keys reach the input as usual, so typing goes on changing the query, and the
+/// them. These are the defaults: `keys`, or a [`SuggestionKeys`] provided by an enclosing
+/// component, binds others, Tab to choose for instance. Other keys reach the input as usual, so typing goes on changing the query, and the
 /// highlight goes back to the first match whenever it changes. Enter with nothing matched is
 /// left to the input. The pointer moving over a row highlights it, and a click picks it.
 ///
@@ -41,7 +43,9 @@ pub fn Suggestions(
     #[prop(default = 8)] max_rows: u16,
     on_choose: Callback<usize>,
     #[prop(default)] on_dismiss: Callback<()>,
+    #[prop(default)] keys: Option<SuggestionKeys>,
 ) -> View {
+    let keys = resolve_suggestion_keys(keys);
     let on_choose = state(on_choose);
     let on_dismiss = state(on_dismiss);
     let order = derived(move || {
@@ -78,30 +82,27 @@ pub fn Suggestions(
         }
     };
     let on_key = move |ev: &mut KeyEvent| {
-        if !open.get() || !ev.modifiers.is_empty() {
+        if !open.get() {
             return;
         }
-        match ev.code {
-            KeyCode::Up => {
-                step_highlight(&shown.get(), highlight, false);
+        let keys = keys.get();
+        if matches(&keys.up, ev.code, ev.modifiers) {
+            step_highlight(&shown.get(), highlight, false);
+        } else if matches(&keys.down, ev.code, ev.modifiers) {
+            step_highlight(&shown.get(), highlight, true);
+        } else if matches(&keys.choose, ev.code, ev.modifiers) {
+            let enabled =
+                |i: &usize| shown.with(|rows| rows.get(*i).is_some_and(|row| !row.disabled));
+            let Some(index) = highlight.get().filter(enabled) else {
+                return;
+            };
+            choose(index);
+        } else if matches(&keys.dismiss, ev.code, ev.modifiers) {
+            if let Some(callback) = on_dismiss.try_get() {
+                callback.call(());
             }
-            KeyCode::Down => {
-                step_highlight(&shown.get(), highlight, true);
-            }
-            KeyCode::Enter => {
-                let enabled =
-                    |i: &usize| shown.with(|rows| rows.get(*i).is_some_and(|row| !row.disabled));
-                let Some(index) = highlight.get().filter(enabled) else {
-                    return;
-                };
-                choose(index);
-            }
-            KeyCode::Esc => {
-                if let Some(callback) = on_dismiss.try_get() {
-                    callback.call(());
-                }
-            }
-            _ => return,
+        } else {
+            return;
         }
         ev.prevent_default();
         ev.stop_propagation();

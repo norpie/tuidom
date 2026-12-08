@@ -1,4 +1,4 @@
-use tuidom::event::KeyCode;
+use tuidom::event::{KeyCode, KeyModifiers};
 use tuidom::style::{FlexDirection, Length, Style};
 use tuidom_ui::testing::Harness;
 use tuidom_ui::{Signal, node_ref, state, view};
@@ -28,6 +28,11 @@ struct Fixture {
 
 /// A field whose value is the query, with suggestions under it, focused.
 fn fixture() -> Fixture {
+    keyed_fixture(None)
+}
+
+/// The same, with `keys` as the list's prop.
+fn keyed_fixture(keys: Option<SuggestionKeys>) -> Fixture {
     let (query, open, chosen, dismissed) = (
         state(String::new()),
         state(true),
@@ -47,6 +52,7 @@ fn fixture() -> Fixture {
                 style: column.clone(),
                 input { ref: field, test_id: "field", bind_value: query, style: wide.clone() },
                 text("below"),
+                box { test_id: "after", focusable: true, text("after") },
                 Suggestions {
                     items: items(),
                     query: query.get(),
@@ -55,6 +61,7 @@ fn fixture() -> Fixture {
                     input: field,
                     on_choose: move |i| chosen.update(|c| c.push(i)),
                     on_dismiss: move |()| dismissed.update(|n| *n += 1),
+                    keys: keys.clone(),
                 },
             }
         }
@@ -144,4 +151,48 @@ fn the_pointer_highlights_a_row_without_taking_focus_and_a_click_picks() {
     f.h.click_text("Close tab");
     assert_eq!(f.chosen.get(), vec![2, 1]);
     assert_eq!(f.h.document().focused(), field(&mut f));
+}
+
+fn tab_chooses() -> SuggestionKeys {
+    SuggestionKeys {
+        choose: vec![(KeyCode::Tab, KeyModifiers::empty())],
+        ..SuggestionKeys::default()
+    }
+}
+
+#[test]
+fn a_rebound_choose_key_picks_and_keeps_focus_and_enter_is_left_alone() {
+    let mut f = keyed_fixture(Some(tab_chooses()));
+    f.h.press(KeyCode::Down);
+    f.h.press(KeyCode::Tab);
+    assert_eq!(f.chosen.get(), vec![1]);
+    assert_eq!(f.h.document().focused(), field(&mut f));
+    f.h.press(KeyCode::Enter);
+    assert_eq!(f.chosen.get(), vec![1]);
+}
+
+#[test]
+fn rebound_up_and_down_keys_move_the_highlight() {
+    let ctrl = KeyModifiers::CONTROL;
+    let mut f = keyed_fixture(Some(SuggestionKeys {
+        up: vec![(KeyCode::Char('p'), ctrl)],
+        down: vec![(KeyCode::Char('n'), ctrl)],
+        ..SuggestionKeys::default()
+    }));
+    f.h.press_with(KeyCode::Char('n'), ctrl);
+    f.h.press_with(KeyCode::Char('n'), ctrl);
+    f.h.press_with(KeyCode::Char('p'), ctrl);
+    f.h.press(KeyCode::Enter);
+    assert_eq!(f.chosen.get(), vec![1]);
+    f.h.press(KeyCode::Down);
+    assert_ne!(f.h.document().focused(), field(&mut f));
+}
+
+#[test]
+fn a_choose_key_with_nothing_matched_is_left_to_the_input() {
+    let mut f = keyed_fixture(Some(tab_chooses()));
+    f.h.type_text("zz");
+    f.h.press(KeyCode::Tab);
+    assert!(f.chosen.get().is_empty());
+    assert_eq!(f.h.document().focused(), f.h.find_attr("test_id", "after"));
 }
