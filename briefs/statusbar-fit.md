@@ -27,4 +27,27 @@ Tests: a bar of 40 columns with five hints keeps whole hints only, the highest-p
 
 ## Steps
 
+The rule (goes into `StatusBar`'s docs): hints are `KeyHint`s placed directly in `right`, each with a
+`priority` (default 0, higher kept longer; ties drop the later hint first). While the bar is too narrow,
+the left side is first cut to `left_min` columns (a prop, default 20, or its own width if less); then
+hints are dropped whole, lowest priority first, until left at that minimum plus the right side fit;
+then, with every hint gone, the left side is cut further. A cut left side ends in `…`. The two sides
+keep 2 columns between them. Right-side content that is not a `KeyHint` is never dropped.
+
+How: the bar provides a hint registry (context) to its right side only, through a private component
+wrapping `right`. Each `KeyHint` registers its id, priority and text width there and hides itself
+(`Display::None`) when the bar's fit says so. The bar measures its content width, the left content's
+natural width (an unshrinking box inside a clipping one) and the right side's width with the hints laid
+out, all from `on_size_change` and the layout snapshot; a pure function picks the hidden hints and
+whether the left is cut.
+
+1. Pure fit function `fit(width, left, others, hints, left_min) -> Fit { hidden, cut }` in
+   `status_bar/mod.rs`, with unit tests in `status_bar/tests.rs`. Check: its tests pass.
+2. Registry, `KeyHint` `priority`, the right-side wrapper, the clipping left side with `…`, the bar's
+   measuring, and the docs. Files: `status_bar/mod.rs`, `status_bar/tests.rs`. Check: the brief's three
+   harness tests (40 columns, five hints keep the highest-priority whole hints; a long left is cut with
+   `…` before any hint goes; a wide bar unchanged) plus the existing ones, and the workspace lint and tests.
+
+Built by me: two code steps, small and in one file pair, under the three-step threshold for a coder.
+
 ## Findings
