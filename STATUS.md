@@ -9,7 +9,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 - worker: `derived` stops at an unchanged value, `briefs/derived-eq.md` (16:28).
 - worker: `Suggestions` keys, highlight and hints, `briefs/suggestions-keys.md` (16:28).
 - worker: `Table` growing column and span cells, `briefs/table-cells.md` (16:28).
-- worker: `TextArea` bar stays on, transcript guide line, `briefs/textarea-bar.md` (16:28).
 - worker: `scroll` stage 1, scroll anchoring, `briefs/scroll-anchor.md` (16:28).
 - Held back for usage (weekly 64%, forecast 74-80% at the reset Thu 00:00, so about 20% for agents): the Next items below.
 

@@ -408,7 +408,10 @@ Given a `max_rows` above `rows`, a `TextArea` starts `rows` tall and grows a row
 lines do, wrapped lines counted, up to `max_rows`, then scrolls; deleting shrinks it again. Its
 `footer` slot is drawn inside the field's fill under the text, a blank row below it at
 comfortable density, so a status line or hints share the field's surface and its focus bar. With
-both, it is opencode's prompt box, as [the guide](look-and-feel.md#the-prompt-box) shows.
+both, it is opencode's prompt box, as [the guide](look-and-feel.md#the-prompt-box) shows. That bar
+is the area's focus mark, shown while it has focus; `bar: BarShown::Always` keeps it on whether
+focused or not (not while disabled), for a prompt that is always where input goes, and focus is
+then shown by the cursor. Under a theme whose fields draw no bar, it changes nothing.
 
 #### Vim mode
 
