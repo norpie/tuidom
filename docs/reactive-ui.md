@@ -534,9 +534,15 @@ Writes become `set` and `update`. `count = 5` is `count.set(5)`, and `count += 1
 Inside an `update` closure the signal's value is out of its slot, so a read of the same signal
 there sees it as disposed ([signals](#signals)). The macro therefore evaluates a chain's
 arguments and indices, and a write's value, into locals ahead of the read or write, so
-`count = count + 1` reads `count` before the update begins. A closure passed along a chain, as in
-`items.iter().map(|i| i + offset)`, runs inside it, so one that reads a signal is a compile
-error asking you to read `offset` into a local first.
+`count = count + 1` reads `count` before the update begins.
+
+A closure passed along a chain stays where it is, since it would lose its parameter types as a
+local, so it runs inside the `with`. It may read signals there, the chain's own included:
+`derived!(items.iter().map(|i| i + offset).sum::<i32>())` tracks both `items` and `offset`, since
+a `with` runs its closure with the runtime unlocked. Inside a write the same closure would run
+inside the `update`, where the signal reads as disposed, so a closure there that reads a signal,
+as in `items[|i: &i32| *i == offset] = 0`, is a compile error asking you to read `offset` into a
+local first.
 
 Sometimes the handle itself is wanted. A bare signal name passes the handle as a component
 prop (`Toggle { on: dark }`) and to an input's `bind_value:`. Anywhere else, `signal!(count)`
