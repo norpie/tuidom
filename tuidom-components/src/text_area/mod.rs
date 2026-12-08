@@ -2,12 +2,24 @@
 mod tests;
 pub(crate) mod vim;
 
-use tuidom::style::Style;
-use tuidom_ui::{Callback, Children, Signal, View, component, state};
+use tuidom::style::{Color, Style};
+use tuidom_ui::{Callback, Children, Signal, View, component, effect, state};
 pub use vim::VimMode;
 
 use crate::field::FieldText;
 use crate::text_input::{Submit, TextField, VimField, text_field};
+use crate::theme::{FocusMark, Surface, accent_bar, use_shape};
+
+/// When a [`TextArea`] draws the accent bar down its left edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BarShown {
+    /// While the area has focus: the bar is its focus mark.
+    #[default]
+    Focused,
+    /// Whether it has focus or not, as a prompt that is always where input goes keeps it. Focus
+    /// is then shown by the cursor alone.
+    Always,
+}
 
 /// A multiline text field bound to `value`, `rows` tall, framed like a
 /// [`TextInput`](crate::TextInput) and taking its `label`, `description`, `error`, `placeholder`
@@ -37,6 +49,10 @@ use crate::text_input::{Submit, TextField, VimField, text_field};
 /// enclosing [`Modal`](crate::Modal); in normal mode it is left to it. With `submit_on_enter`,
 /// Enter in normal mode submits; otherwise it moves to the next line.
 ///
+/// The theme's bar, on a flat field under the [`FocusMark::Bar`] focus mark, shows while the
+/// area has focus. `bar: BarShown::Always` keeps it on whether focused or not, unless the area is
+/// disabled; under a theme whose fields draw no bar it changes nothing.
+///
 /// `style` is merged over the field's frame.
 #[component]
 pub fn TextArea(
@@ -54,8 +70,22 @@ pub fn TextArea(
     #[prop(default)] vim: bool,
     #[prop(default = state(VimMode::Normal))] vim_mode: Signal<VimMode>,
     #[prop(default)] on_submit: Callback<()>,
+    #[prop(default)] bar: BarShown,
     #[prop(default)] style: Style,
 ) -> View {
+    let shape = use_shape();
+    let framed = state(Style::new());
+    effect(move || {
+        let shape = shape.get();
+        let draws_bar = shape.field == Surface::Flat && shape.focus == FocusMark::Bar;
+        let mut frame = Style::new();
+        if bar.get() == BarShown::Always && draws_bar && !disabled.get() {
+            frame.border(accent_bar());
+            frame.border_color(Color::var("--ring"));
+        }
+        frame.merge(&style.get());
+        framed.set(frame);
+    });
     text_field(TextField {
         value,
         text: FieldText {
@@ -74,7 +104,7 @@ pub fn TextArea(
             enabled: submit_on_enter,
         }),
         disabled,
-        style,
+        style: framed,
         vim: Some(VimField {
             enabled: vim,
             mode: vim_mode,

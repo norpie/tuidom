@@ -852,3 +852,62 @@ mod vim_mode {
         assert_eq!(v.value.get(), "bbbb cccc dddd\nxyz");
     }
 }
+
+/// A flat area under the bar focus mark, 3 rows, unfocused, in a 12 by 6 screen.
+fn flat_area(bar: BarShown, disabled: bool) -> (Harness, Theme) {
+    let theme = Theme {
+        shape: Shape {
+            focus: FocusMark::Bar,
+            ..Shape::default()
+        },
+        ..Theme::dark()
+    };
+    let value = state(String::new());
+    let h = Harness::new(12, 6, {
+        let theme = theme.clone();
+        move || {
+            install_theme(theme.clone());
+            let mut host = Style::new();
+            host.flex_direction(FlexDirection::Column);
+            host.align_items(AlignItems::FlexStart);
+            host.width(Length::Percent(100.0));
+            view! {
+                box {
+                    style: host.clone(),
+                    TextArea { value: value, rows: 3, bar: bar, disabled: disabled },
+                }
+            }
+        }
+    });
+    (h, theme)
+}
+
+#[test]
+fn an_area_that_always_shows_the_bar_draws_it_unfocused() {
+    let (mut h, theme) = flat_area(BarShown::Always, false);
+    assert_eq!(h.document().focused(), None);
+    let ring = Some(shown(&theme, "--ring"));
+    for y in 0..4 {
+        let cell = h.cell(0, y).unwrap();
+        assert_eq!(cell.text, "\u{2503}", "row {y}");
+        assert_eq!(cell.fg, ring, "row {y}");
+    }
+    assert_eq!(h.cell(0, 4).unwrap().text, "\u{2579}");
+    assert_eq!(h.cell(1, 1).unwrap().bg, Some(shown(&theme, "--input")));
+    let input = input(&mut h);
+    h.focus(input);
+    assert_eq!(h.cell(0, 1).unwrap().text, "\u{2503}");
+    h.document().blur();
+    assert_eq!(h.document().focused(), None);
+    assert_eq!(h.cell(0, 1).unwrap().text, "\u{2503}");
+}
+
+#[test]
+fn an_unfocused_area_draws_no_bar_by_default_or_while_disabled() {
+    for (bar, disabled) in [(BarShown::Focused, false), (BarShown::Always, true)] {
+        let (mut h, _) = flat_area(bar, disabled);
+        for y in 0..5 {
+            assert_eq!(h.cell(0, y).unwrap().text.trim(), "", "{bar:?} row {y}");
+        }
+    }
+}
