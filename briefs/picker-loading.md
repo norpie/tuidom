@@ -45,3 +45,21 @@ existing picker tests still pass, along with the workspace lint and tests from `
 Two small steps, one of them a test: I build them myself rather than start a coder.
 
 ## Findings
+
+- Fixed in `file_picker/mod.rs`: the selecting effect now picks the first top-level row whose id is a
+  listed entry, whenever `selected` is `None` or names no row in `nodes` (searched at any depth by
+  `shows`). The `loading…` and `(reason)` rows are in no listing, so neither is selected; the root error
+  row of `a_folder_that_cannot_be_read_says_why` is now left unselected, and Enter still picks nothing.
+  With no real row, `selected` is left as it is: Backspace's selection of the folder it left survives a
+  parent still loading.
+- The same rule moves the selection when `.` hides the selected name, which used to leave it on a hidden
+  row with no bar.
+- Tests: `the_first_row_is_selected_once_a_listing_replaces_loading` (failed before the fix with the path
+  line showing `/srv`) and `hiding_the_selected_name_moves_the_selection_to_the_first_row`. Selection is
+  told by the row's background against an unselected row's, since `filled()` draws no bar.
+- A trap met on the way: the first version read `entries.with` inside `nodes.with` and the async listing
+  test hung. `Derived::with` holds the reactive runtime's read lock for its closure
+  (`tuidom-ui/src/runtime/computed.rs`, "the closure must not touch any signal"); a nested read while the
+  listing task waits to write deadlocks. The effect now reads the two one after the other.
+- Not changed: Down can still move onto a nested `loading…` or `(reason)` row inside an opened folder; the
+  tree treats them as rows. Left for the brief's owner to decide.
