@@ -127,6 +127,17 @@ fn the_selected_signal_follows_the_keys() {
     assert_eq!(selected.get(), Some(scratch.project().join("src")));
 }
 
+#[test]
+fn a_path_outside_the_root_written_later_moves_the_selection_to_the_first_row() {
+    let scratch = Scratch::new();
+    let selected = state(None::<PathBuf>);
+    let mut h = bound(&scratch.project(), selected);
+    h.press(KeyCode::Down);
+    selected.set(Some(scratch.0.clone()));
+    h.screen();
+    assert_eq!(selected.get(), Some(scratch.project().join("empty")));
+}
+
 /// The tree's focusable frame, the picker's second child.
 fn tree(h: &mut Harness) -> NodeId {
     let doc = h.document();

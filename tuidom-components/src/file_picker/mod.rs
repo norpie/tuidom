@@ -16,7 +16,7 @@ use tokio::task::AbortHandle;
 use tuidom::event::KeyCode;
 use tuidom::style::{Color, FlexDirection, Length, Overflow, Style};
 use tuidom_ui::{
-    Callback, Signal, View, component, derived, effect, on_cleanup, state, untracked, view,
+    Callback, Signal, View, batch, component, derived, effect, on_cleanup, state, untracked, view,
 };
 
 use crate::tree::{Tree, TreeNode, TreeProps};
@@ -218,7 +218,7 @@ pub fn FilePicker(
     // selection naming no row yet stays while there is no real row to move to, so the folder
     // Backspace selects survives its parent loading, and so does one inside a folder still loading.
     effect(move || {
-        let current = untracked(|| chosen.get());
+        let current = chosen.get();
         let at = at.get();
         let pending = current.as_ref().is_some_and(|current| {
             let folders = below(&at, Path::new(current));
@@ -292,11 +292,14 @@ pub fn FilePicker(
             return;
         };
         let left = id(&current);
-        expanded.update(|open| {
-            open.insert(left.clone());
+        // One batch, so the selecting effect never sees `left` selected under the old root.
+        batch(|| {
+            expanded.update(|open| {
+                open.insert(left.clone());
+            });
+            chosen.set(Some(left));
+            at.set(parent.to_path_buf());
         });
-        chosen.set(Some(left));
-        at.set(parent.to_path_buf());
     };
     let shown = move || {
         chosen
