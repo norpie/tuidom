@@ -123,3 +123,32 @@ Five steps that write code: a `coder` builds them, one at a time, on this branch
   is no row) and moved to the first row. Fixed by tracking `chosen` and making `up`'s three writes one
   `batch`; test `a_path_outside_the_root_written_later_moves_the_selection_to_the_first_row` fails
   without it.
+- Step 4 (`feat(components): let the app refresh one folder of a file picker`): a handle, not a revision
+  prop, because it re-reads one named folder: a remote source isn't asked again for every folder read, and
+  a failed folder is retried by name. `FilePickerRef`/`file_picker_ref()`, prop `handle`, `refresh(&Path)`.
+  The old listing stays shown while a refresh is out; a per-path generation keeps only the newest answer
+  (refreshing a folder still loading supersedes the first request). That guard has no test.
+- Step 5 (`feat(components): let a file picker keep backspace from leaving its root`): `keep_root: bool`;
+  with it, Backspace is not consumed, so an app's own handler sees it. Done by the worker, not the coder.
+- Not tested: the pending-ancestor rule (a written path kept while a folder above it is loading).
+- Breaking for callers: `FileEntry` is `#[non_exhaustive]`; `claude-tui`'s `start_ui.rs` builds it with a
+  struct literal and must use `FileEntry::new(name, path, dir).detail(branch)`.
+
+### Docs to add
+
+- `docs/components.md`, FilePicker (data section): "An entry may carry a `detail`, drawn muted after its
+  name (a folder's git branch, a file's size); build entries with `FileEntry::new(name, path, dir)` and
+  `.detail(..)`, since `FileEntry` is `#[non_exhaustive]`. A folder that cannot be read shows why beside its
+  name, as a leaf. Given `selected: Some(signal)`, the app reads and writes the selected path; a path
+  written under the root opens the folders above it, one not shown moves the selection to the first row.
+  Given `handle: Some(file_picker_ref())`, `handle.refresh(folder)` re-reads one folder the picker has read,
+  keeping what is open and selected, which also retries a folder that failed. `keep_root: true` leaves the
+  root fixed and passes Backspace on."
+- `docs/components.md`, Tree: "A node's `detail` (`TreeNode::detail`) is drawn muted after its label."
+- `docs/GLOSSARY.md`, under Components, after FileSource: "**FilePickerRef** — A handle to a mounted
+  `FilePicker`, made with `file_picker_ref()` and passed as `handle`, whose `refresh(folder)` reads one
+  folder again. See [data](components.md#data)."
+- `docs/FEATURES.md`: FilePicker: selection signal, entry detail, refresh handle, keep_root; Tree: node
+  detail.
+- `docs/code.md`: `file_picker/mod.rs` also holds `FilePickerRef`.
+- `.plans/ISSUES.md`: the "`FilePicker`'s selection is private..." entry can be marked fixed.
