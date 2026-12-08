@@ -47,3 +47,37 @@ threshold. A list shorter than its view fires once laid out; an empty one never.
 Who builds: me. Two steps write code, under the three that go to a coder.
 
 ## Findings
+
+- 16:52 Step 1 done (4e11ef0): `list/reach_end.rs` holds `watch_reach_end`, used by both. It registers
+  `on_scroll` and `on_size_change` on the virtual list's (or grid's) scroll container from `on_mount`, removed
+  on cleanup, and an effect over `count`, the row height and `end_within`. "Near" is measured in cells: the
+  content below the view, `count * stride - (offset + scrollport height)`, at most `end_within * stride`.
+  The armed state is the count it last fired at, so a changed count re-arms it, as does leaving the range.
+  The callback runs `untracked`, so signals it reads don't subscribe the effect. Five list tests.
+- 16:54 Step 2 done (9c6b6bb): `Table` takes the same two props, stride 1, on `grid.node()`. Four table
+  tests, one scrolling the body from code with `scroll_to` (the path engine scroll keys take too).
+- Lint and `cargo test --workspace`: all pass, no failures, 14 ignored.
+- Not covered: a callback fired from the count effect runs inside the effect flush, not a caught listener;
+  a panic there is the reactive runtime's to handle, as for any effect. A count that changes without
+  growing while the view stays near the end fires again (the rule is "count changed", not "grew"), which is
+  what an app topping up a short page wants; an app that shrinks the list at the end gets one more call.
+
+### Docs to add
+
+`docs/components.md`, "Data", after the paragraph on `cell_spans`:
+
+> A list or table fetched a page at a time can ask for the next page when the view nears the end.
+> `on_reach_end` is called when the view comes within `end_within` rows of the last, none unless
+> given, however it got there: the wheel, Page keys, the selection, or a scroll from code. It is
+> called once per approach, and again only after the view has moved out of that range or `count`
+> has changed, so a page that arrives and still leaves the end in view asks for the next one, and a
+> server with no more rows is asked once. A list shorter than its view calls it once laid out; an
+> empty one never does. It is a callback rather than the visible range as a signal: a range would
+> change on every scroll and leave each app to write the fire-once rule itself.
+
+`docs/FEATURES.md`, under "Data: `List`, `Tree` and `Table`, virtualized":
+
+> - [x] `on_reach_end` on a `List` or `Table`, called once as the view comes within `end_within` rows of the end, by wheel, keys or selection
+
+`docs/GLOSSARY.md`: none; `on_reach_end` is a prop, not a new term. `docs/code.md` maps no component
+modules, so nothing there.
