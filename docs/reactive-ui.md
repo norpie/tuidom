@@ -642,6 +642,26 @@ container.
 `virtual_list_measured` takes an estimated height instead and measures each item once it is
 laid out.
 
+Without more, an item is its index. A list that grows at the front, as a transcript paging
+older history in at the top does, needs `key`:
+
+```rust
+let rows = virtual_list_measured(frame(), 2, 2, move || messages.with(Vec::len), move |i| {
+    let message = untracked(|| messages.with(|all| all[i].clone()));
+    view! { text(message.body) }
+})
+.key(move |i| messages.with(|all| all[i].id));
+```
+
+Each time the count or a key changes, the list reads every key and finds what moved. A
+mounted item whose key survives keeps its node, a measured one its height, and the first item
+on screen stays on its row, by moving the offset by whatever went in or came out above it.
+Reading every key costs one call per item on each change, not on each scroll; an append,
+where the old keys start the new ones, stops there. The rules are those of the engine's
+[`scroll_anchor`](scrolling.md#keeping-place-when-content-changes-above): at offset zero
+nothing is held, so the inserted items show, and a `scroll_follow_end` list at its end stays
+at the end. An app paging in at the top asks for the next page before the view reaches it.
+
 A **VirtualListRef** reaches a mounted list's window math. `scroll_into_view` scrolls the
 least distance that shows an item whole. In a measured list, an item not yet laid out is
 placed by its estimate, so the scroll can land a little off until the item has been seen.

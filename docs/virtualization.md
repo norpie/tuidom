@@ -109,6 +109,11 @@ let shift = cache.record(index, measured_extent);
 Invalidation is available at three granularities — `invalidate(i)`, `invalidate_range(r)`,
 `invalidate_all()` — for when content changes underneath you.
 
+Measurements are kept by index, so an item inserted or removed before measured ones leaves
+each measurement on the wrong item. `remap(count, new_index)` renumbers them: given each old
+index's new one, or `None` for an item removed, it moves every measurement with its item.
+`set_count` alone is right only for a change at the end.
+
 Like all the virtualization math, a cache is **one axis**. A 2D grid runs one per axis; see
 [grids](#grids).
 
@@ -156,9 +161,23 @@ scroll events, since a scroll inside the overscan margin changes nothing. That n
 what keeps this cheap enough to run on every wheel tick.
 
 The rest of the surface: `count()` / `set_count()` for collections that change size,
-`materialized()` for the current range, `record()` to feed measurements through to the
-cache, `reset()` to start over, and `cache()` / `cache_mut()` for direct access when the
-`Virtualizer`'s own surface is not enough.
+`remap()` for items that moved (it forgets the materialized range, whose indices named the
+old items, so the next `update` reports the whole window), `materialized()` for the current
+range, `record()` to feed measurements through to the cache, `reset()` to start over, and
+`cache()` / `cache_mut()` for direct access when the `Virtualizer`'s own surface is not
+enough.
+
+### Items inserted before the window
+
+An offset counts cells from the top, so items inserted above the view push what is on screen
+down by their extent, and the view jumps. Remapping keeps the measurements right; keeping the
+place is a second step. Before remapping, note the first item on screen and how many cells of
+it are above the offset; after, scroll to its new `offset_of` plus those cells. The engine's
+`scroll_anchor` cannot do this for a virtualized list: the items before the window are not
+nodes, so an insertion there only grows the lead spacer, and the scroll container's only
+child, the box holding spacers and window, never moves. The framework's keyed
+`virtual_list` does it for you; see
+[large collections](reactive-ui.md#large-collections).
 
 `examples/demo.rs` has a working implementation against a 10,000-row pane.
 
