@@ -90,6 +90,51 @@ impl FileSource for LocalFiles {
     }
 }
 
+/// A re-read of one folder, held by a mounted [`FilePicker`]. Compares by identity.
+#[derive(Clone)]
+struct Reload(Arc<dyn Fn(&Path) + Send + Sync>);
+
+impl PartialEq for Reload {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// A handle for asking a mounted [`FilePicker`] to read a folder again, passed as its `handle`.
+///
+/// It holds the picker while the picker is mounted and is empty otherwise; on an empty handle
+/// [`refresh`](Self::refresh) does nothing. Make one with [`file_picker_ref`].
+#[derive(Clone, Copy, PartialEq)]
+pub struct FilePickerRef {
+    slot: Signal<Option<Reload>>,
+}
+
+/// A fresh, empty handle, for an optional prop the caller may leave out.
+impl Default for FilePickerRef {
+    fn default() -> Self {
+        file_picker_ref()
+    }
+}
+
+/// Create an empty [`FilePickerRef`], owned by the current scope.
+pub fn file_picker_ref() -> FilePickerRef {
+    FilePickerRef { slot: state(None) }
+}
+
+impl FilePickerRef {
+    /// Reads `folder` again from the picker's source, for a folder that changed or one that
+    /// failed to read. Does nothing for a folder the picker has never asked for, or while no
+    /// picker holds the handle.
+    ///
+    /// The folder's old listing stays shown until the new one arrives, and what is open and
+    /// selected is left alone, though a selection whose row is gone moves to the first row.
+    pub fn refresh(&self, folder: &Path) {
+        if let Some(Reload(reload)) = untracked(|| self.slot.try_get()).flatten() {
+            reload(folder);
+        }
+    }
+}
+
 /// A [`Tree`] of the folders and files under `root`, calling `on_pick` with the path picked.
 ///
 /// Folders come first, then files, each by name, and a folder is read from `source` when it is
@@ -113,6 +158,11 @@ impl FileSource for LocalFiles {
 /// opens the folders above it and selects it once it is listed; one that is not shown (outside
 /// the root, hidden by `.`, or not listed) moves the selection to the first row.
 ///
+/// A folder is read once, so one that changes on disk is not seen again unless the app gives
+/// `handle` and calls [`refresh`](FilePickerRef::refresh) on it. That re-reads the one folder, so
+/// a source over a network is not asked for every folder it has read, and a folder that failed
+/// can be retried by name.
+///
 /// `style` is merged over the picker's own and must bound its height, as a tree's must.
 #[component]
 pub fn FilePicker(
@@ -120,6 +170,7 @@ pub fn FilePicker(
     on_pick: Callback<PathBuf>,
     #[prop(default)] mode: PickMode,
     #[prop(default)] selected: Option<Signal<Option<PathBuf>>>,
+    #[prop(default)] handle: Option<FilePickerRef>,
     #[prop(default = Arc::new(LocalFiles))] source: Arc<dyn FileSource>,
     #[prop(default)] style: Style,
 ) -> View {
@@ -137,15 +188,23 @@ pub fn FilePicker(
             tasks.iter().for_each(AbortHandle::abort);
         }
     });
-    let load = move |path: &Path| {
-        if untracked(|| listings.with(|listings| listings.contains_key(path))) {
-            return;
-        }
-        let path = path.to_path_buf();
+    let generations = state(HashMap::<PathBuf, u64>::new());
+    // Asks the source for `path`. Only the newest request for a path stores its answer.
+    let fetch = move |path: PathBuf, show_loading: bool| {
+        let generation = untracked(|| {
+            generations.with(|generations| generations.get(&path).copied().unwrap_or(0))
+        }) + 1;
+        generations.update(|generations| {
+            generations.insert(path.clone(), generation);
+        });
         let arrived = move |path: PathBuf, listed: Result<Vec<FileEntry>, String>| {
-            listings.update(|listings| {
-                listings.insert(path, Listing::Read(listed.map(sorted)));
-            });
+            let newest =
+                generations.with(|generations| generations.get(&path) == Some(&generation));
+            if newest {
+                listings.update(|listings| {
+                    listings.insert(path, Listing::Read(listed.map(sorted)));
+                });
+            }
         };
         let Some(source) = untracked(|| source.try_get()) else {
             return;
@@ -161,9 +220,11 @@ pub fn FilePicker(
             arrived(path, listed);
             return;
         }
-        listings.update(|listings| {
-            listings.insert(path.clone(), Listing::Loading);
-        });
+        if show_loading {
+            listings.update(|listings| {
+                listings.insert(path.clone(), Listing::Loading);
+            });
+        }
         match Handle::try_current() {
             Ok(runtime) => {
                 let task = runtime.spawn(async move { arrived(path, listing.await) });
@@ -175,6 +236,34 @@ pub fn FilePicker(
             ),
         }
     };
+    let load = move |path: &Path| {
+        if untracked(|| listings.with(|listings| listings.contains_key(path))) {
+            return;
+        }
+        fetch(path.to_path_buf(), true);
+    };
+    let refresh = move |path: &Path| {
+        if untracked(|| listings.with(|listings| listings.contains_key(path))) {
+            fetch(path.to_path_buf(), false);
+        }
+    };
+    let reload = Reload(Arc::new(move |folder: &Path| refresh(folder)));
+    effect({
+        let reload = reload.clone();
+        move || {
+            if let Some(handle) = handle.get() {
+                handle.slot.set(Some(reload.clone()));
+            }
+        }
+    });
+    on_cleanup(move || {
+        let Some(handle) = untracked(|| handle.try_get()).flatten() else {
+            return;
+        };
+        if handle.slot.try_get().flatten().as_ref() == Some(&reload) {
+            handle.slot.set(None);
+        }
+    });
     effect(move || load(&at.get()));
 
     let entries = derived(move || {

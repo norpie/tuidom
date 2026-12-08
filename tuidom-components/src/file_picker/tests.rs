@@ -466,3 +466,73 @@ fn filled() -> Theme {
         ..Theme::dark()
     }
 }
+
+/// A picker on `root` given a refresh handle.
+fn refreshable(root: &Path, handle: FilePickerRef) -> Harness {
+    let root = root.to_path_buf();
+    let mut h = Harness::new(30, 8, move || {
+        install_theme(filled());
+        let mut style = Style::new();
+        style.width(Length::Cells(30));
+        style.height(Length::Cells(8));
+        view! {
+            FilePicker {
+                root: root.clone(),
+                on_pick: |_: PathBuf| {},
+                handle: Some(handle),
+                style: style.clone(),
+            }
+        }
+    });
+    let tree = tree(&mut h);
+    h.focus(tree);
+    h
+}
+
+#[test]
+fn refreshing_a_folder_lists_what_was_added_and_keeps_the_selection() {
+    let scratch = Scratch::new();
+    let handle = file_picker_ref();
+    let mut h = refreshable(&scratch.project(), handle);
+    h.press(KeyCode::Down);
+    h.press(KeyCode::Right);
+    h.press(KeyCode::Down);
+    assert_eq!(rows(&mut h)[..3], ["▸ empty/", "▾ src/", "    main.rs"]);
+    assert!(filled_at(&mut h, 2, 0));
+
+    let src = scratch.project().join("src");
+    fs::write(src.join("lib.rs"), "").unwrap();
+    assert_eq!(rows(&mut h)[2], "    main.rs");
+    handle.refresh(&src);
+    assert_eq!(
+        rows(&mut h)[..4],
+        ["▸ empty/", "▾ src/", "    lib.rs", "    main.rs"]
+    );
+    assert!(filled_at(&mut h, 3, 0));
+}
+
+#[test]
+fn refreshing_a_folder_that_failed_lists_it_once_it_exists() {
+    let scratch = Scratch::new();
+    let missing = scratch.project().join("missing");
+    let handle = file_picker_ref();
+    let mut h = refreshable(&missing, handle);
+    assert_eq!(rows(&mut h), ["  (not found)"]);
+
+    fs::create_dir_all(&missing).unwrap();
+    fs::write(missing.join("a.txt"), "").unwrap();
+    handle.refresh(&missing);
+    assert_eq!(rows(&mut h), ["  a.txt"]);
+    assert!(filled_at(&mut h, 0, 1));
+}
+
+#[test]
+fn refreshing_with_no_picker_or_an_unread_folder_does_nothing() {
+    let scratch = Scratch::new();
+    file_picker_ref().refresh(&scratch.project());
+    let handle = file_picker_ref();
+    let mut h = refreshable(&scratch.project(), handle);
+    let before = rows(&mut h);
+    handle.refresh(&scratch.project().join("src"));
+    assert_eq!(rows(&mut h), before);
+}

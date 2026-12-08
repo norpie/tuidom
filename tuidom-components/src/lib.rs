@@ -84,7 +84,10 @@ pub use date_picker::{DatePicker, DatePickerProps};
 pub use divider::{Divider, DividerProps, Orientation};
 pub use drawer::{Drawer, DrawerProps, Edge};
 pub use fact_line::{Fact, FactLine, FactLineProps};
-pub use file_picker::{FileEntry, FilePicker, FilePickerProps, FileSource, LocalFiles, PickMode};
+pub use file_picker::{
+    FileEntry, FilePicker, FilePickerProps, FilePickerRef, FileSource, LocalFiles, PickMode,
+    file_picker_ref,
+};
 pub use key_help::{KeyHelp, KeyHelpProps};
 pub use keys::{KeyBinding, ListKeys, SuggestionKeys};
 pub use label::{Label, LabelProps, LabelTone};
