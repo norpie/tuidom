@@ -8,7 +8,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 - worker: `derived` stops at an unchanged value, `briefs/derived-eq.md` (16:28).
 - worker: `Suggestions` keys, highlight and hints, `briefs/suggestions-keys.md` (16:28).
 - worker: `Table` growing column and span cells, `briefs/table-cells.md` (16:28).
-- worker: `scroll` stage 1, scroll anchoring, `briefs/scroll-anchor.md` (16:28).
 - Held back for usage (weekly 64%, forecast 74-80% at the reset Thu 00:00, so about 20% for agents): the Next items below.
 
 ## Next
@@ -20,6 +19,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## Milestones
 
-- `scroll` (active): stage 1 in progress, `plans/scroll.md`.
+- `scroll` (active): stage 1 done, stage 2 next, `plans/scroll.md`.
 - `style` (active): all stages done; waits on the user's look at the examples, `plans/style.md`.
 - `vim` (closed): `plans/vim.md`.

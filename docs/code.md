@@ -7,7 +7,7 @@ tuidom/src/
   document/     public API surface — one `impl Document` block per file, split by concern
   event/        event types, key codes, dispatch metadata
   style/        Style, StyleValue, ResolvedStyle, color, border, scrollbar
-  layout/       taffy bridge, measurement, rounding
+  layout/       taffy bridge, measurement, rounding, scroll anchoring
   render/       grid, paint, diff, terminal backend
   animation/    driver, keyframes, interpolable values
   virtualize/   window math, measurement cache, Virtualizer

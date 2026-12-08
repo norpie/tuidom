@@ -24,10 +24,11 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
 
 ## Stages
 
-1. **Scroll anchoring in the engine** (in progress). A style flag (`scroll_anchor`) keeping the first child on
-   screen at the same row across a relayout, reported by `on_scroll`. Brief `briefs/scroll-anchor.md`.
-   - [ ] anchoring with tests and docs
-2. **A measured virtual list keyed by item** (waiting on stage 1). The cache follows items by key, and the
+1. **Scroll anchoring in the engine** (done). A style flag (`scroll_anchor`) keeping the first child on
+   screen at the same row across a relayout, reported by `on_scroll`. Brief `briefs/done/scroll-anchor.md`.
+   - [x] anchoring with tests and docs
+2. **A measured virtual list keyed by item** (next). Its top spacer is a child of the scroll node and
+   must not be picked as the anchor. The cache follows items by key, and the
    first item on screen keeps its row when items are inserted or removed before it.
    - [ ] keyed measured list
 3. **`on_reach_end` on `Table` and `List`** (waiting on `briefs/table-cells.md`, which holds `table/`).
@@ -38,3 +39,7 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
 ## Log
 
 - 2026-12-08 16:28 Planned from `.plans/ISSUES.md`; stage 1 briefed.
+- 2026-12-08 17:25 Stage 1 landed (`scroll_anchor`, 478e897 rebased): the first in-flow direct child on
+  screen is the anchor, picked against the old snapshot and the offset as it is now; offset zero holds
+  nothing, follow end at its end and a pending `scroll_to` win, a hidden container isn't anchored on the
+  pass that shows it. Vertical and direct children only. `briefs/done/scroll-anchor.md`.

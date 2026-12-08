@@ -168,6 +168,7 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
         content added since the last one
   - [x] `scroll_follow_end` keeps a container scrolled to the bottom at the bottom as its
         content grows, in the same layout pass
+  - [x] `scroll_anchor` keeps what's on screen in place when content changes above the view
   - [x] An Input's offset is the same runtime state: it scrolls to follow its cursor whatever
         its overflow, over a range measured from its own rows
     - [x] `overflow: Scroll` on an Input axis adds the wheel, chaining and a bar
