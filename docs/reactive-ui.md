@@ -320,6 +320,11 @@ reads. Above, renaming a task with the same `id` does not change its text; the i
 read the title from a signal for that. Without `key = …` an `each` keys by position, which
 reuses nodes on append but shows stale content when the value at an index changes.
 
+Keys must be unique within the collection. When two items share a key, only the first is
+drawn; the later one is dropped with a `tracing` warning, which an app without a subscriber
+never sees. Two values that are equal but distinct, such as two blank rows, need something
+in the key to tell them apart, often the index.
+
 ## Components
 
 A **Component** is a function that builds a subtree, marked `#[component]`:
