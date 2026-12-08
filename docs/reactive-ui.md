@@ -42,12 +42,15 @@ captures it with `move` and nothing else. There is no `Arc::clone` before each c
 reruns nothing. `update` mutates in place and always counts as a change, since it never
 clones the old value to compare.
 
-`update`'s closure runs with the runtime lock released, so it can read other signals. While it
-runs, any other thread that reads or writes the same signal waits until it finishes, so updates
-from several tasks each apply in turn. Waiting brings the usual lock-ordering hazard. If two
-threads each update one signal and their closures read the signal the other is updating, both
-wait forever. A closure that reads or writes its own signal on the same thread doesn't wait;
-it sees the signal as disposed.
+`update`'s closure runs with the runtime lock released, so it can read other signals. Since it
+mutates the value where it is, it first waits for reads of the signal already running on other
+threads to end. While it runs, any other thread that starts a read or write of the same signal
+waits until it finishes, so updates from several tasks each apply in turn. Waiting brings the
+usual lock-ordering hazard. If two threads each update one signal while they read, or their
+closures read, the signal the other is updating, both wait forever. A closure that reads or
+writes its own signal on the same thread doesn't wait; it sees the signal as disposed. An
+`update` from inside a `with` of the same signal on the same thread can never have the value,
+so it logs an error and does nothing.
 
 `get` clones. For a large value, `with` reads through a projection instead:
 
@@ -55,8 +58,10 @@ it sees the signal as disposed.
 let total = tasks.with(|tasks| tasks.len());
 ```
 
-The projection runs while the runtime lock is held, so it must not read or write another
-signal; doing so deadlocks. Read what you need first, then project.
+The projection runs with the runtime lock released, on the value as it was when the read
+began, so it can read and write other signals, or this one. A derived read inside it
+recomputes if it is stale. A `set` from inside replaces the value for later reads, while the
+projection goes on seeing the one it began with.
 
 Two handles are equal when they name the same signal, whatever it holds. That is what lets a
 prop hold one, such as an optional `Option<Signal<T>>`, since a prop kept in sync with an
@@ -449,8 +454,7 @@ let accent = use_context::<Accent>();
 ```
 
 A nearer provider shadows a farther one, and an absent context is `None`. Context is cloned
-while the runtime lock is held, so its `Clone` must not touch a signal; a `Copy` signal handle
-or an `Arc` is the usual payload.
+out with the runtime lock released; a `Copy` signal handle or an `Arc` is the usual payload.
 
 ### Props built by hand
 
@@ -527,9 +531,10 @@ the signal's and is reached through `with` or `update`: `x.update(|x| x.set(v))`
 Writes become `set` and `update`. `count = 5` is `count.set(5)`, and `count += 1`,
 `point.x = 3` and `list[0] += 1` each become an `update`.
 
-A `with` or `update` closure runs under the runtime lock, where a second read can deadlock
-([signals](#signals)). The macro therefore evaluates a chain's arguments and indices, and a
-write's value, into locals ahead of the lock. A closure passed along a chain, as in
+Inside an `update` closure the signal's value is out of its slot, so a read of the same signal
+there sees it as disposed ([signals](#signals)). The macro therefore evaluates a chain's
+arguments and indices, and a write's value, into locals ahead of the read or write, so
+`count = count + 1` reads `count` before the update begins. A closure passed along a chain, as in
 `items.iter().map(|i| i + offset)`, runs inside it, so one that reads a signal is a compile
 error asking you to read `offset` into a local first.
 
