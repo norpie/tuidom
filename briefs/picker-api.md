@@ -110,3 +110,9 @@ Trap from `briefs/done/picker-loading.md`: never read a signal or derived inside
 Five steps that write code: a `coder` builds them, one at a time, on this branch.
 
 ## Findings
+
+- Step 1 (537251b): `TreeNode.detail`, drawn muted after the label. Step 2 (0266b28): `FileEntry` is
+  `#[non_exhaustive]` with `new` and `.detail()`; a folder that fails to list is a leaf with `(reason)` as
+  its detail, so no nested non-entry row exists and no Tree hook for unselectable rows was needed. The
+  selecting effect reads `selected` untracked (tracking it broke Backspace's left-open selection), so Home
+  landing on a root placeholder needed a second effect that sets a `\0` id to `None`.
