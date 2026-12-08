@@ -64,9 +64,10 @@ pub(crate) struct ScopeId(u64);
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) struct SessionId(u64);
 
-/// Type-erased signal value. `Send + Sync` so a signal is safe to read and write from any
-/// task, which the engine's `Send + Sync` listeners require.
-pub(crate) type BoxAny = Box<dyn Any + Send + Sync>;
+/// Type-erased signal, derived or context value. `Send + Sync` so a signal is safe to read and
+/// write from any task, which the engine's `Send + Sync` listeners require. Shared, so a read
+/// clones it out and runs its closure with the lock released.
+pub(crate) type ArcAny = Arc<dyn Any + Send + Sync>;
 
 /// A backstop against a runaway flush — an effect that writes a signal it depends on would
 /// otherwise reschedule itself forever. When exceeded, the flush logs and bails rather than
@@ -92,13 +93,13 @@ pub(crate) enum State {
 /// [`State`].
 pub(crate) enum Kind {
     /// A source of truth.
-    Signal { value: BoxAny },
+    Signal { value: ArcAny },
     /// A memoized computation, recomputed lazily on read when stale.
     Derived {
-        value: Option<BoxAny>,
-        compute: Arc<dyn Fn() -> BoxAny + Send + Sync>,
+        value: Option<ArcAny>,
+        compute: Arc<dyn Fn() -> ArcAny + Send + Sync>,
         /// The value type's `PartialEq`, comparing a recomputed value with the old one.
-        eq: fn(&BoxAny, &BoxAny) -> bool,
+        eq: fn(&ArcAny, &ArcAny) -> bool,
         state: State,
     },
     /// A side effect, rerun on the event of a dependency change.
@@ -171,7 +172,7 @@ struct ScopeData {
     /// Values provided to this scope's descendants, keyed by their concrete type. A
     /// descendant injects one by walking parent scopes to the nearest provider of that type.
     /// Dropped with the scope, so a provided value lives exactly as long as the subtree.
-    contexts: HashMap<TypeId, BoxAny>,
+    contexts: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
     /// The session this scope's effects defer to when written off the event task. Copied from
     /// the parent at creation, so everything under a session's root scope inherits it.
     session: Option<SessionId>,
@@ -193,15 +194,23 @@ struct SessionData {
     flush_requested: bool,
 }
 
+/// An `update` in progress on one signal.
+#[derive(Clone, Copy)]
+pub(crate) struct Updating {
+    thread: ThreadId,
+    /// Whether the value is out of its slot. Until it is, the update waits for the reads in
+    /// progress to finish, and a thread inside one of them may still read and write the signal.
+    taken: bool,
+}
+
 /// The arena behind the runtime's lock.
 pub(crate) struct Inner {
     nodes: HashMap<SlotId, Node>,
     scopes: HashMap<ScopeId, ScopeData>,
     sessions: HashMap<SessionId, SessionData>,
-    /// Signals whose value is out of its slot while an `update` closure runs, and the thread
-    /// running it. Other threads wait for the value to come back rather than read the
-    /// placeholder left in its place.
-    updating: HashMap<SlotId, ThreadId>,
+    /// Signals an `update` has claimed, and the thread running it. Other threads wait for the
+    /// update to finish rather than read the placeholder left in the value's place.
+    updating: HashMap<SlotId, Updating>,
     next_slot: u64,
     next_scope: u64,
     next_session: u64,

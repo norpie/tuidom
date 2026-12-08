@@ -1,11 +1,14 @@
 //! `Signal<T>` — a writable source of truth, and its read/write API.
 
+use std::cell::RefCell;
 use std::marker::PhantomData;
+use std::mem;
 use std::ops::Deref;
-use std::sync::{Condvar, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering, fence};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 
-use super::{BoxAny, Inner, Kind, SlotId, insert, rt, schedule, track};
+use super::{ArcAny, Inner, Kind, Node, SlotId, Updating, insert, rt, schedule, track};
 
 /// Signalled whenever an `update` puts its value back. The mutex guards nothing; a waiter
 /// holds it from checking the `updating` mark until it sleeps, so the notify cannot fall into
@@ -13,19 +16,39 @@ use super::{BoxAny, Inner, Kind, SlotId, insert, rt, schedule, track};
 static UPDATE_DONE: Mutex<()> = Mutex::new(());
 static UPDATE_CV: Condvar = Condvar::new();
 
-/// Whether a thread other than this one has `id`'s value out for an `update`.
-fn updated_elsewhere(w: &Inner, id: SlotId) -> bool {
-    w.updating
-        .get(&id)
-        .is_some_and(|owner| *owner != thread::current().id())
+/// Signalled when a read of a signal ends while an `update` waits for reads to end. The same
+/// discipline as [`UPDATE_DONE`].
+static READ_DONE: Mutex<()> = Mutex::new(());
+static READ_CV: Condvar = Condvar::new();
+/// How many updates are waiting for reads to end, so a read ending with none waiting skips the
+/// notify.
+static READ_WAITERS: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// The signals this thread is inside a `with` closure of, innermost last.
+    static READING: RefCell<Vec<SlotId>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Take the runtime lock with `acquire` once none of `ids` is being updated by another thread,
-/// waiting for those updates to finish. The current thread's own update does not count: waiting
-/// on it would never end, so a read from inside its closure sees the placeholder as before.
+fn reading_here(id: SlotId) -> bool {
+    READING.with(|r| r.borrow().contains(&id))
+}
+
+/// Whether a read or write of `id` on this thread has to wait for another thread's update.
+///
+/// Not while that update waits for this thread's own read of `id` to end: waiting here would
+/// never end either, and the value is still in its slot. The current thread's own update does
+/// not count for the same reason, so a read from inside its closure sees the placeholder.
+fn blocked(w: &Inner, id: SlotId) -> bool {
+    w.updating
+        .get(&id)
+        .is_some_and(|u| u.thread != thread::current().id() && (u.taken || !reading_here(id)))
+}
+
+/// Take the runtime lock with `acquire` once none of `ids` is [`blocked`], waiting for the
+/// updates in the way to finish.
 fn settled<G: Deref<Target = Inner>>(ids: &[SlotId], acquire: impl Fn() -> G) -> G {
     let guard = acquire();
-    if !ids.iter().any(|id| updated_elsewhere(&guard, *id)) {
+    if !ids.iter().any(|id| blocked(&guard, *id)) {
         return guard;
     }
     drop(guard);
@@ -34,7 +57,7 @@ fn settled<G: Deref<Target = Inner>>(ids: &[SlotId], acquire: impl Fn() -> G) ->
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     loop {
         let guard = acquire();
-        if !ids.iter().any(|id| updated_elsewhere(&guard, *id)) {
+        if !ids.iter().any(|id| blocked(&guard, *id)) {
             return guard;
         }
         drop(guard);
@@ -44,30 +67,125 @@ fn settled<G: Deref<Target = Inner>>(ids: &[SlotId], acquire: impl Fn() -> G) ->
     }
 }
 
-/// Return an `update`'s value to its slot and wake whoever waits on it, returning the
-/// signal's subscribers, or `None` if it was disposed meanwhile.
-fn put_back(id: SlotId, value: BoxAny) -> Option<Vec<SlotId>> {
-    let subs = {
-        let mut w = rt().write();
-        w.updating.remove(&id);
-        match w.nodes.get_mut(&id) {
-            Some(node) => match &mut node.kind {
-                Kind::Signal { value: slot } => {
-                    *slot = value;
-                    Some(node.subscribers.iter().copied().collect::<Vec<_>>())
-                }
-                _ => None,
-            },
-            None => None,
-        }
-    };
+fn notify_update_done() {
     drop(
         UPDATE_DONE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()),
     );
     UPDATE_CV.notify_all();
+}
+
+/// Return an `update`'s value to its slot and wake whoever waits on it, returning the
+/// signal's subscribers, or `None` if it was disposed meanwhile.
+fn put_back(id: SlotId, value: ArcAny) -> Option<Vec<SlotId>> {
+    let mut orphan = None;
+    let subs = {
+        let mut w = rt().write();
+        w.updating.remove(&id);
+        match w.nodes.get_mut(&id) {
+            Some(Node {
+                kind: Kind::Signal { value: slot },
+                subscribers,
+                ..
+            }) => {
+                *slot = value;
+                Some(subscribers.iter().copied().collect::<Vec<_>>())
+            }
+            _ => {
+                orphan = Some(value);
+                None
+            }
+        }
+    };
+    drop(orphan);
+    notify_update_done();
     subs
+}
+
+/// Wait until no read holds `id`'s value, then take it out of its slot, leaving a placeholder,
+/// and mark the update as having taken it. `None`, with the claim dropped, if the signal was
+/// disposed meanwhile.
+fn take_unshared(id: SlotId) -> Option<ArcAny> {
+    let mut done = READ_DONE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    READ_WAITERS.fetch_add(1, Ordering::SeqCst);
+    // Pairs with the fence in `Read::drop`: either the read sees this waiter and notifies, or
+    // this check sees its clone gone.
+    fence(Ordering::SeqCst);
+    let taken = loop {
+        {
+            let mut w = rt().write();
+            match w.nodes.get_mut(&id).map(|n| &mut n.kind) {
+                Some(Kind::Signal { value }) => {
+                    if Arc::get_mut(value).is_some() {
+                        let placeholder: ArcAny = Arc::new(());
+                        let taken = mem::replace(value, placeholder);
+                        if let Some(u) = w.updating.get_mut(&id) {
+                            u.taken = true;
+                        }
+                        break Some(taken);
+                    }
+                }
+                _ => {
+                    w.updating.remove(&id);
+                    break None;
+                }
+            }
+        }
+        done = READ_CV
+            .wait(done)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    };
+    READ_WAITERS.fetch_sub(1, Ordering::SeqCst);
+    drop(done);
+    if taken.is_none() {
+        notify_update_done();
+    }
+    taken
+}
+
+/// A read of a signal in progress: a clone of its value, with the signal marked as read on
+/// this thread until it is dropped.
+struct Read {
+    id: SlotId,
+    value: Option<ArcAny>,
+}
+
+impl Read {
+    fn new(id: SlotId, value: ArcAny) -> Self {
+        READING.with(|r| r.borrow_mut().push(id));
+        Self {
+            id,
+            value: Some(value),
+        }
+    }
+
+    fn get<T: 'static>(&self) -> Option<&T> {
+        self.value.as_ref()?.downcast_ref::<T>()
+    }
+}
+
+impl Drop for Read {
+    fn drop(&mut self) {
+        drop(self.value.take());
+        READING.with(|r| {
+            let mut r = r.borrow_mut();
+            if let Some(i) = r.iter().rposition(|id| *id == self.id) {
+                r.remove(i);
+            }
+        });
+        fence(Ordering::SeqCst);
+        if READ_WAITERS.load(Ordering::SeqCst) > 0 {
+            drop(
+                READ_DONE
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            );
+            READ_CV.notify_all();
+        }
+    }
 }
 
 /// A `Copy`, `Send + Sync` handle to a reactive value.
@@ -107,7 +225,7 @@ impl<T> Eq for Signal<T> {}
 /// Create a writable signal holding `value`.
 pub fn state<T: Send + Sync + 'static>(value: T) -> Signal<T> {
     let id = insert(Kind::Signal {
-        value: Box::new(value),
+        value: Arc::new(value),
     });
     Signal {
         id,
@@ -115,20 +233,32 @@ pub fn state<T: Send + Sync + 'static>(value: T) -> Signal<T> {
     }
 }
 
+impl<T> Signal<T> {
+    /// Subscribe the running computation and clone the value out, or `None` if the signal has
+    /// been disposed.
+    fn read(&self) -> Option<Read> {
+        track(self.id);
+        let value = {
+            let guard = settled(&[self.id], || rt().read());
+            match guard.nodes.get(&self.id).map(|n| &n.kind) {
+                Some(Kind::Signal { value }) => value.clone(),
+                _ => return None,
+            }
+        };
+        Some(Read::new(self.id, value))
+    }
+}
+
 impl<T: 'static> Signal<T> {
     /// Read via a projection without cloning the whole value, returning `None` if the signal
     /// has been disposed.
     ///
-    /// The closure runs while the arena's read lock is held, so it **must not read or write
-    /// any signal** — doing so reenters the single runtime lock and deadlocks. Keep it to a
-    /// pure projection of the value.
+    /// The closure runs with the runtime unlocked, on the value as it was when the read began,
+    /// so it may read and write signals, this one included. Only an
+    /// [`update`](Self::update) of this signal from inside the closure cannot run.
     pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
-        track(self.id);
-        let guard = settled(&[self.id], || rt().read());
-        match guard.nodes.get(&self.id).map(|n| &n.kind) {
-            Some(Kind::Signal { value }) => value.downcast_ref::<T>().map(f),
-            _ => None,
-        }
+        let read = self.read()?;
+        read.get::<T>().map(f)
     }
 
     /// Clone the current value, or `None` if the signal has been disposed.
@@ -144,17 +274,13 @@ impl<T: Default + 'static> Signal<T> {
     /// Read via a projection without cloning the whole value.
     ///
     /// If the signal has been disposed the closure sees `T::default()` and a warning is
-    /// logged. The same lock discipline as [`try_with`](Self::try_with) applies: the closure
-    /// must not touch any signal.
+    /// logged. The closure may touch other signals, as in [`try_with`](Self::try_with).
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
-        track(self.id);
-        let guard = settled(&[self.id], || rt().read());
-        if let Some(Kind::Signal { value }) = guard.nodes.get(&self.id).map(|n| &n.kind)
-            && let Some(v) = value.downcast_ref::<T>()
+        if let Some(read) = self.read()
+            && let Some(v) = read.get::<T>()
         {
             return f(v);
         }
-        drop(guard);
         tracing::warn!("read of a disposed signal; falling back to Default");
         f(&T::default())
     }
@@ -174,27 +300,31 @@ impl<T: PartialEq + Send + Sync + 'static> Signal<T> {
     /// in which case nothing happens at all (no write, no rerun), mirroring the engine's
     /// `set_text_content`.
     ///
-    /// A `set` on a disposed signal is a silent no-op.
+    /// A read in progress keeps the value it began with. A `set` on a disposed signal is a
+    /// silent no-op.
     pub fn set(&self, value: T) {
-        let subs = {
+        let (subs, old) = {
             let mut w = settled(&[self.id], || rt().write());
             match w.nodes.get_mut(&self.id) {
                 Some(node) => match &mut node.kind {
                     Kind::Signal { value: slot } => {
                         let unchanged = slot.downcast_ref::<T>().is_some_and(|cur| *cur == value);
                         if unchanged {
-                            None
+                            (None, None)
                         } else {
-                            let boxed: BoxAny = Box::new(value);
-                            *slot = boxed;
-                            Some(node.subscribers.iter().copied().collect::<Vec<_>>())
+                            let old = mem::replace(slot, Arc::new(value));
+                            (
+                                Some(node.subscribers.iter().copied().collect::<Vec<_>>()),
+                                Some(old),
+                            )
                         }
                     }
-                    _ => None,
+                    _ => (None, None),
                 },
-                None => None,
+                None => (None, None),
             }
         };
+        drop(old);
         if let Some(subs) = subs {
             schedule(subs);
         }
@@ -210,8 +340,8 @@ impl<T: 'static> Signal<T> {
             let mut w = settled(&[source.id, self.id], || rt().write());
             let incoming = match w.nodes.get_mut(&source.id).map(|n| &mut n.kind) {
                 Some(Kind::Signal { value }) => {
-                    let placeholder: BoxAny = Box::new(());
-                    std::mem::replace(value, placeholder)
+                    let placeholder: ArcAny = Arc::new(());
+                    mem::replace(value, placeholder)
                 }
                 _ => return,
             };
@@ -225,7 +355,7 @@ impl<T: 'static> Signal<T> {
                         if same {
                             (incoming, None)
                         } else {
-                            let old = std::mem::replace(value, incoming);
+                            let old = mem::replace(value, incoming);
                             (
                                 old,
                                 Some(node.subscribers.iter().copied().collect::<Vec<_>>()),
@@ -255,66 +385,86 @@ impl<T: Send + Sync + 'static> Signal<T> {
     /// lock released, so it may read other signals; a mutation on a disposed signal is a
     /// silent no-op.
     ///
-    /// While the closure runs, another thread's read or write of this signal waits for it to
+    /// The value is mutated where it is, so the update first waits for reads of this signal in
+    /// progress on other threads to end; reads that begin after it, and writes, wait for it to
     /// finish, so concurrent updates all apply, one after another. Two threads can therefore
-    /// deadlock if each updates a signal while its closure touches the one the other is
-    /// updating; keep closures that read other signals to a consistent order across threads.
+    /// deadlock if each updates a signal while it is reading, or its update closure touches,
+    /// the one the other is updating; keep such nesting to a consistent order across threads.
     /// The same signal read or written from inside its own closure, on the same thread, does not
-    /// wait: it sees the value as disposed.
+    /// wait: it sees the value as disposed. An update from inside a read of this same signal on
+    /// the same thread could never have the value, so it logs an error and does nothing.
     pub fn update(&self, f: impl FnOnce(&mut T)) {
-        // Take the value out under the lock, mutate it unlocked, then put it back — so the
-        // user closure never runs while the runtime lock is held.
-        let taken: Option<Box<T>> = {
+        if reading_here(self.id) {
+            tracing::error!(
+                "update of a signal from inside its own `with` on the same thread; ignored, \
+                 since the read holds the value"
+            );
+            return;
+        }
+        let claimed = {
             let mut w = settled(&[self.id], || rt().write());
-            let taken = match w.nodes.get_mut(&self.id) {
-                Some(node) => match &mut node.kind {
-                    Kind::Signal { value } => {
-                        let placeholder: BoxAny = Box::new(());
-                        let old = std::mem::replace(value, placeholder);
-                        old.downcast::<T>().ok()
-                    }
-                    _ => None,
-                },
-                None => None,
-            };
-            if taken.is_some() {
-                w.updating.insert(self.id, thread::current().id());
+            let ours = w
+                .updating
+                .get(&self.id)
+                .is_some_and(|u| u.thread == thread::current().id());
+            let live = matches!(
+                w.nodes.get(&self.id).map(|n| &n.kind),
+                Some(Kind::Signal { value }) if value.is::<T>()
+            );
+            if live && !ours {
+                w.updating.insert(
+                    self.id,
+                    Updating {
+                        thread: thread::current().id(),
+                        taken: false,
+                    },
+                );
             }
-            taken
+            live && !ours
         };
-
-        let Some(boxed) = taken else {
+        let taken = if claimed {
+            take_unshared(self.id)
+        } else {
+            None
+        };
+        let Some(value) = taken else {
             tracing::warn!("update on a disposed signal; ignored");
             return;
         };
+
         // A panicking closure still gets its value put back, as far as it got, so the signal
         // keeps holding a `T`. Subscribers are not told, since that would run them mid-unwind.
         let mut taken = PutBack {
             id: self.id,
-            value: Some(boxed),
+            value: Some(value),
         };
-        if let Some(value) = taken.value.as_mut() {
+        if let Some(value) = taken
+            .value
+            .as_mut()
+            .and_then(Arc::get_mut)
+            .and_then(|v| v.downcast_mut::<T>())
+        {
             f(value);
         }
-        let Some(boxed) = taken.value.take() else {
+        let Some(value) = taken.value.take() else {
             return;
         };
-        if let Some(subs) = put_back(self.id, boxed) {
+        if let Some(subs) = put_back(self.id, value) {
             schedule(subs);
         }
     }
 }
 
 /// The value [`Signal::update`] took out, returned to its slot if the closure unwinds.
-struct PutBack<T: Send + Sync + 'static> {
+struct PutBack {
     id: SlotId,
-    value: Option<Box<T>>,
+    value: Option<ArcAny>,
 }
 
-impl<T: Send + Sync + 'static> Drop for PutBack<T> {
+impl Drop for PutBack {
     fn drop(&mut self) {
-        if let Some(boxed) = self.value.take() {
-            put_back(self.id, boxed);
+        if let Some(value) = self.value.take() {
+            put_back(self.id, value);
         }
     }
 }

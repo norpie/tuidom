@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use super::{
-    BoxAny, Kind, SlotId, State, detach_sources, insert, mark_subscribers_changed, resolve_check,
+    ArcAny, Kind, SlotId, State, detach_sources, insert, mark_subscribers_changed, resolve_check,
     rt, track, with_observer,
 };
 
@@ -38,7 +38,8 @@ where
     T: PartialEq + Send + Sync + 'static,
     F: Fn() -> T + Send + Sync + 'static,
 {
-    let compute: Arc<dyn Fn() -> BoxAny + Send + Sync> = Arc::new(move || Box::new(compute()));
+    let compute: Arc<dyn Fn() -> ArcAny + Send + Sync> =
+        Arc::new(move || Arc::new(compute()) as ArcAny);
     let id = insert(Kind::Derived {
         value: None,
         compute,
@@ -51,7 +52,7 @@ where
     }
 }
 
-fn boxed_eq<T: PartialEq + 'static>(a: &BoxAny, b: &BoxAny) -> bool {
+fn boxed_eq<T: PartialEq + 'static>(a: &ArcAny, b: &ArcAny) -> bool {
     match (a.downcast_ref::<T>(), b.downcast_ref::<T>()) {
         (Some(a), Some(b)) => a == b,
         _ => false,
@@ -117,18 +118,23 @@ impl<T: 'static> Derived<T> {
     /// Read via a projection without cloning, returning `None` if the derived has been
     /// disposed.
     ///
-    /// The projection runs while the read lock is held; like [`Signal::try_with`], it must
-    /// not read or write any signal.
-    ///
-    /// [`Signal::try_with`]: super::Signal::try_with
+    /// The projection runs with the runtime unlocked, on the value the derived held when the
+    /// read began, so it may read and write signals and deriveds, this one included.
     pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let value = self.read()?;
+        value.downcast_ref::<T>().map(f)
+    }
+
+    /// Subscribe the running computation, recompute if stale, and clone the value out, or
+    /// `None` if the derived has been disposed.
+    fn read(&self) -> Option<ArcAny> {
         track(self.id);
         ensure_fresh(self.id);
         let guard = rt().read();
         match guard.nodes.get(&self.id).map(|n| &n.kind) {
             Some(Kind::Derived {
                 value: Some(value), ..
-            }) => value.downcast_ref::<T>().map(f),
+            }) => Some(value.clone()),
             _ => None,
         }
     }
@@ -147,20 +153,13 @@ impl<T: Default + 'static> Derived<T> {
     /// subscribing the running computation to this derived.
     ///
     /// If the derived has been disposed the closure sees `T::default()` and a warning is
-    /// logged. The same lock discipline as [`try_with`](Self::try_with) applies: the closure
-    /// must not touch any signal.
+    /// logged. The closure may touch signals, as in [`try_with`](Self::try_with).
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
-        track(self.id);
-        ensure_fresh(self.id);
-        let guard = rt().read();
-        if let Some(Kind::Derived {
-            value: Some(value), ..
-        }) = guard.nodes.get(&self.id).map(|n| &n.kind)
+        if let Some(value) = self.read()
             && let Some(v) = value.downcast_ref::<T>()
         {
             return f(v);
         }
-        drop(guard);
         tracing::warn!("read of a disposed derived; falling back to Default");
         f(&T::default())
     }

@@ -8,7 +8,7 @@ use std::mem;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-use super::{BoxAny, Inner, SCOPE, ScopeData, ScopeId, SessionId, SlotId, current_scope, rt};
+use super::{Inner, SCOPE, ScopeData, ScopeId, SessionId, SlotId, current_scope, rt};
 
 /// An ownership boundary for reactive state.
 ///
@@ -139,8 +139,10 @@ pub fn provide_context<T: Send + Sync + 'static>(value: T) {
     };
     let mut w = rt().write();
     if let Some(data) = w.scopes.get_mut(&sid) {
-        data.contexts
-            .insert(TypeId::of::<T>(), Box::new(value) as BoxAny);
+        data.contexts.insert(
+            TypeId::of::<T>(),
+            Box::new(value) as Box<dyn std::any::Any + Send + Sync>,
+        );
     }
 }
 

@@ -8,8 +8,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-
 use std::thread;
+use std::time::Duration;
 
 use super::{
     Scope, SessionId, batch, derived, effect, flush_session, provide_context, register_session,
@@ -371,6 +371,151 @@ fn an_unchanged_derived_still_passes_on_a_later_change() {
     s.set(-3);
     s.set(4);
     assert!(seen.get());
+}
+
+// ---- Reads nested inside `with` ---------------------------------------------------------
+
+/// Run `f` on its own thread and return its result, failing the test if it takes longer than
+/// `secs` instead of hanging the suite.
+fn within<R: Send + 'static>(secs: u64, f: impl FnOnce() -> R + Send + 'static) -> R {
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(Duration::from_secs(secs))
+        .expect("timed out: a nested read deadlocked")
+}
+
+#[test]
+fn a_derived_read_inside_another_deriveds_with_recomputes_in_an_effect() {
+    let seen = within(10, || {
+        let source = state(vec![3, 1, 2]);
+        let order = derived(move || {
+            let mut v = source.get();
+            v.sort();
+            v
+        });
+        let shown = derived(move || order.with(|o| o.iter().take(2).copied().collect::<Vec<_>>()));
+        let seen = state(Vec::new());
+        effect(move || {
+            let pairs = order.with(|o| shown.with(|s| (o.len(), s.clone())));
+            seen.set(vec![pairs.0 as i32, pairs.1.iter().sum()]);
+        });
+        let first = seen.get();
+        source.set(vec![9, 8, 7, 6]);
+        (first, seen.get())
+    });
+    assert_eq!(seen, (vec![3, 3], vec![4, 13]));
+}
+
+#[test]
+fn a_signal_read_and_written_inside_a_signals_with() {
+    let (inner, outer, a_after) = within(10, || {
+        let a = state(1);
+        let b = state(10);
+        let c = state(0);
+        let inner = a.with(|x| {
+            c.set(*x + b.get());
+            a.set(*x + 1);
+            (*x, a.get())
+        });
+        (inner, c.get(), a.get())
+    });
+    assert_eq!(
+        inner,
+        (1, 2),
+        "the outer read keeps the value it began with"
+    );
+    assert_eq!(outer, 11);
+    assert_eq!(a_after, 2);
+}
+
+#[test]
+fn nested_reads_hold_while_another_thread_writes() {
+    let total = within(30, || {
+        let s = state(0u64);
+        let doubled = derived(move || s.get() * 2);
+        let seen = state(0u64);
+        let reads = counter();
+        let r = reads.clone();
+        effect(move || {
+            r.fetch_add(1, Ordering::SeqCst);
+            let v = s.with(|x| doubled.with(|d| *x + *d));
+            seen.set(v);
+        });
+        let writer = thread::spawn(move || {
+            for i in 0..2000 {
+                s.set(i);
+                s.update(|v| *v += 1);
+            }
+        });
+        for _ in 0..2000 {
+            let _ = doubled.with(|d| s.with(|x| *d + *x));
+        }
+        writer.join().unwrap();
+        let x = s.get();
+        assert_eq!(doubled.get(), x * 2);
+        count(&reads)
+    });
+    assert!(total > 1);
+}
+
+#[test]
+fn an_update_waits_for_another_threads_read_to_end() {
+    let s = state(vec![1]);
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let reader = thread::spawn(move || {
+        s.with(|v| {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            v.clone()
+        })
+    });
+    started_rx.recv().unwrap();
+    let updater = thread::spawn(move || s.update(|v| v.push(2)));
+    thread::sleep(Duration::from_millis(50));
+    assert!(!updater.is_finished());
+    release_tx.send(()).unwrap();
+    assert_eq!(reader.join().unwrap(), vec![1]);
+    updater.join().unwrap();
+    assert_eq!(s.get(), vec![1, 2]);
+}
+
+#[test]
+fn an_update_inside_a_read_of_the_same_signal_is_ignored() {
+    let read = within(10, || {
+        let s = state(1);
+        let read = s.with(|v| {
+            s.update(|v| *v += 1);
+            *v
+        });
+        (read, s.get())
+    });
+    assert_eq!(read, (1, 1));
+}
+
+#[test]
+fn a_read_nested_in_a_read_an_update_waits_for_does_not_deadlock() {
+    let s = state(vec![1]);
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let reader = thread::spawn(move || {
+        s.with(|v| {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            (v.clone(), s.get())
+        })
+    });
+    started_rx.recv().unwrap();
+    let updater = thread::spawn(move || s.update(|v| v.push(2)));
+    // Let the update claim the signal and start waiting for the read.
+    thread::sleep(Duration::from_millis(50));
+    release_tx.send(()).unwrap();
+    let read = within(10, move || reader.join().unwrap());
+    assert_eq!(read, (vec![1], vec![1]));
+    updater.join().unwrap();
+    assert_eq!(s.get(), vec![1, 2]);
 }
 
 // ---- Flush, diamond, batching, operators ------------------------------------------------
