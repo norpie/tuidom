@@ -31,4 +31,29 @@ section. The workspace lint and tests from `CLAUDE.md` pass.
 
 ## Steps
 
+Where a closure can sit: a read chain's arguments (`items.iter().map(|i| ..)`), and in a write only an index
+that is itself a closure (`items[|i| ..] = v`), since a write's value and any other index are evaluated into
+locals before the `update`. The second needs a type indexed by a closure, so the write rule rarely fires.
+
+Reading the chain's own signal inside its closure (`items.iter().map(|i| i + items.len())`) also has to
+work once the error goes: today the `with` closure's parameter reuses the signal's name, so a read of
+`items` inside would resolve to the borrowed value and fail with a confusing type error. The parameter
+becomes a hygienic local, so the inner `items` is the signal again, read nested inside its own `with`, which
+`briefs/done/with-reentry.md` made safe.
+
+1. Macro: `hoist` refuses a signal read inside a closure only for a write, with a message giving the
+   reason (inside the update the signal's value is out of its slot and reads as disposed; a read of another
+   signal there can deadlock against another thread's update of it); a read chain's closure is visited and
+   left in place. `read_chain` binds the chain's root to a mixed-site ident located at the signal's name.
+   Module comment. Files: `tuidom-ui-macros/src/reactive.rs`, `tuidom-ui-macros/tests/ui/` (drop
+   `reactive_closure_reads_signal`, add `reactive_write_closure_reads_signal`), the doc comment in
+   `tuidom-ui-macros/tests/ui.rs`, and a runtime test in `tuidom-ui/src/view/reactive_tests.rs` (the
+   macro's tests live there, as the macro crate cannot depend on `tuidom-ui`): `total` from
+   `items.iter().map(|i| i + offset).sum()` follows both `items` and `offset`, and a closure reading the
+   chain's own signal. Check: `cargo test -p tuidom-ui-macros -p tuidom-ui` (both trybuild suites,
+   unchanged stderr in `tuidom-ui/tests/ui/` included).
+2. Guide: the reactive bodies section of `docs/reactive-ui.md`. Check: workspace lint and tests.
+
+Who builds: me. One code step and one text step, under the three that go to a coder.
+
 ## Findings
