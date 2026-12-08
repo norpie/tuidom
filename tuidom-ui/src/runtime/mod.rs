@@ -449,16 +449,22 @@ fn resolve_check(id: SlotId) -> Option<State> {
         }
         r.nodes.get(&id)?.sources.ordered().to_vec()
     };
-    for src in sources {
-        computed::ensure_fresh(src);
+    for src in &sources {
+        computed::ensure_fresh(*src);
         if state_of(&rt().read(), id)? == State::Dirty {
             return Some(State::Dirty);
         }
     }
     let mut w = rt().write();
+    // A write on another thread can make a source stale again after its refresh above. Its mark
+    // found this node in `Check` already and went no further, so settling it `Clean` would lose
+    // that write for good. It runs instead, reading the source afresh.
+    let restaled = sources
+        .iter()
+        .any(|src| state_of(&w, *src).is_some_and(|state| state != State::Clean));
     let state = w.nodes.get_mut(&id).and_then(|n| n.kind.state_mut())?;
     if *state == State::Check {
-        *state = State::Clean;
+        *state = if restaled { State::Dirty } else { State::Clean };
     }
     Some(*state)
 }

@@ -6,7 +6,7 @@
 //! keeps them correct under the default parallel test runner.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -1020,6 +1020,58 @@ fn an_off_task_write_through_a_derived_is_checked_on_the_drain() {
     thread::spawn(move || s.set(-1)).join().unwrap();
     flush_session(session);
     assert_eq!((count(&computes), count(&runs)), (3, 2));
+
+    root.dispose();
+    remove_session(session);
+}
+
+/// A write from another thread can land while a check settles a node, after the check has
+/// refreshed a source and before it marks the node `Clean`. The write finds the node in `Check`
+/// already and goes no further, so the check has to notice the source went stale again.
+#[test]
+fn a_write_landing_while_a_check_settles_still_reaches_the_reader() {
+    let (session, _wakes) = counted_session();
+    let root = Scope::for_session(session);
+    let revision = state(0);
+    let poke = state(0);
+    let menu = root.run(|| derived(move || revision.get() > 0));
+    // Read after `menu` by `items`: its compute stands in for another thread's write landing
+    // just after the check of `items` refreshed `menu`.
+    let armed = Arc::new(AtomicBool::new(false));
+    let a = armed.clone();
+    let later = root.run(|| {
+        derived(move || {
+            poke.get();
+            if a.swap(false, Ordering::SeqCst) {
+                thread::spawn(move || revision.set(1)).join().unwrap();
+            }
+        })
+    });
+    let items = root.run(|| {
+        derived(move || {
+            let shown = menu.get();
+            later.get();
+            shown
+        })
+    });
+    let open = root.run(|| derived(move || menu.get()));
+    let seen = Arc::new(Mutex::new((false, false)));
+    let s = seen.clone();
+    root.run(|| effect(move || s.lock().unwrap().0 = items.get()));
+    let s = seen.clone();
+    root.run(|| effect(move || s.lock().unwrap().1 = open.get()));
+
+    armed.store(true, Ordering::SeqCst);
+    thread::spawn(move || poke.set(1)).join().unwrap();
+    flush_session(session);
+    flush_session(session);
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        (true, true),
+        "(items, open) as the effects saw them"
+    );
+    assert!(items.get(), "a read of items afterwards");
 
     root.dispose();
     remove_session(session);
