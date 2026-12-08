@@ -756,6 +756,17 @@ with `.tone(..)`. `Warning` marks a row needing attention, `Muted` a stale or fi
 selected row drops its tone for the selection's text color, since a status color on the accent
 fill could be unreadable.
 
+A column made with `Column::new(title, width).grow()` takes the room the other columns leave:
+`width` is its minimum, and several growing columns share the room evenly. The table keeps one
+cell free at its right edge, where the scrollbar draws and the last resize line sits. In a table
+narrower than its columns a growing column is its minimum, and the rows scroll sideways as
+usual. Given `widths`, a growing column's entry is its minimum.
+
+`cell_spans` gives a cell as `Span`s, each in its own colors, beside `cell`; a cell it returns
+no spans for is `cell`'s text, so spans can be given for one column only. Spans are cut with `…`
+and padded to the column as text is. On the selected row their colors and backgrounds are
+dropped, so the row draws in the selection's colors, as `row_tone` is.
+
 A tree's children can also arrive when a node is first opened, for contents that are slow to
 find or too many to list up front. A node built with `.expandable(true)` shows `▸` with no
 children yet, and the tree calls `on_expand` with its id when it opens it; the app puts the
