@@ -57,3 +57,29 @@ becomes a hygienic local, so the inner `items` is the signal again, read nested 
 Who builds: me. One code step and one text step, under the three that go to a coder.
 
 ## Findings
+
+- Step 1 (3faaf7d): `hoist` takes an `Access` (read or write) and refuses a signal read inside a
+  closure only for a write, with the message "this closure runs inside the update of `items`, where
+  `items` reads as disposed and reading another signal can deadlock against another thread's update of
+  it; read `offset` into a local before this line". The only place such a closure can sit in a write is
+  an index that is itself a closure (`items[|i: &i32| *i == offset] = 0`): a write's value and other
+  indices are hoisted ahead of the `update`, and a write target has no method calls. Trybuild case
+  `tuidom-ui-macros/tests/ui/reactive_write_closure_reads_signal.{rs,stderr}`; the old read case is gone.
+- A closure reading the chain's own signal (`items.iter().map(|i| i * items.len() as i32)`) would have
+  found the `with` parameter, which reused the signal's name. The parameter is now renamed to a
+  mixed-site ident of the same name located at the signal, but only when the chain's arguments read the
+  root: doing it always changed rustc's wording in `tuidom-ui/tests/ui/reactive_mutating_method.stderr`
+  ("cannot borrow `*items`" became "cannot borrow data in a `&` reference") and
+  `reactive_borrow_out_of_read.stderr` (a note that the error comes from the macro), since rustc treats
+  a hygienic name as the macro's code. With the condition both stderr files are unchanged.
+- Test: `tuidom-ui/src/view/reactive_tests.rs`,
+  `a_closure_along_a_read_chain_reads_and_tracks_signals`: `total` follows `offset` and then `items`,
+  and the self-reading chain recomputes when `items` changes.
+- Step 2 (e6ce362): reactive bodies section of `docs/reactive-ui.md`.
+- Workspace lint clean; workspace tests 1993 pass, 0 fail, 14 ignored.
+
+### Docs to add
+
+- `docs/FEATURES.md`, under "Reactive bodies": `- [x] Closures along a read chain may read signals,
+  the chain's own included; one inside a write may not`.
+
