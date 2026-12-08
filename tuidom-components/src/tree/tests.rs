@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::time::Duration;
 
 use tuidom::NodeId;
 use tuidom::event::{KeyCode, KeyModifiers};
@@ -569,4 +570,37 @@ fn a_mark_is_drawn_before_the_label_in_its_own_color() {
         fg(&mut h, "agent"),
         Some(shown(&theme, "--muted-foreground"))
     );
+}
+
+#[test]
+fn a_busy_nodes_spinner_turns_and_survives_new_nodes() {
+    let busy = |label: &str| {
+        vec![
+            TreeNode::new("a", label),
+            TreeNode::new("b", "agent").mark(TreeMark::Spinner),
+        ]
+    };
+    let nodes = state(busy("plain"));
+    let mut h = Harness::new(24, 4, move || {
+        install_theme(filled());
+        view! {
+            Tree {
+                nodes: nodes.get(),
+                expanded: state(HashSet::new()),
+                selected: state(None),
+            }
+        }
+    });
+    assert_eq!(h.row(1).trim_end(), "  ⠋ agent");
+    h.advance(Duration::from_millis(80));
+    assert_eq!(h.row(1).trim_end(), "  ⠙ agent");
+
+    nodes.set(busy("renamed"));
+    assert_eq!(h.row(0).trim_end(), "  renamed");
+    assert_eq!(h.row(1).trim_end(), "  ⠙ agent");
+    h.advance(Duration::from_millis(80));
+    assert_eq!(h.row(1).trim_end(), "  ⠹ agent");
+
+    nodes.set(vec![TreeNode::new("b", "agent")]);
+    assert_eq!(h.row(0).trim_end(), "  agent");
 }

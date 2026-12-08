@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use tuidom::event::MouseButton;
 use tuidom::spans::{Span, SpanStyle};
-use tuidom::style::{Color, FlexDirection, Overflow, Style};
+use tuidom::style::{Color, EdgeInsets, FlexDirection, Overflow, Style};
 use tuidom_ui::{
     Callback, Children, Signal, View, component, derived, effect, fragment, node_ref, on_mount,
     state, untracked, view, virtual_list, virtual_list_ref,
@@ -15,6 +15,7 @@ use crate::keys::{ListKeys, matches, resolve};
 use crate::label::LabelTone;
 use crate::list::{list_style, row_style};
 use crate::marking::{Marking, gutter, gutter_style};
+use crate::spinner::{Spinner, SpinnerProps};
 use crate::theme::use_shape;
 
 /// One node of a [`Tree`]: an `id` unique within the tree, the `label` shown, and its
@@ -47,6 +48,9 @@ pub enum TreeMark {
     /// Text in spans of its own. The node's tone does not color it, and the selected row keeps
     /// its colors.
     Spans(Vec<Span>),
+    /// A [`Spinner`](crate::Spinner), for a node at work. It turns while its row is in view and
+    /// carries on when the tree is given new `nodes` that keep it.
+    Spinner,
 }
 
 impl TreeMark {
@@ -247,6 +251,7 @@ pub fn Tree(
                         match mark.get() {
                             TreeMark::None => { fragment([]) },
                             TreeMark::Spans(spans) => text(spaced(spans.clone())),
+                            TreeMark::Spinner => Spinner { style: spinner_gap() },
                         },
                         text(row().label),
                         if !row().detail.is_empty() {
@@ -383,6 +388,15 @@ fn flatten(nodes: &[TreeNode], expanded: &HashSet<String>) -> Vec<Row> {
 fn spaced(mut spans: Vec<Span>) -> Vec<Span> {
     spans.push(Span::new(" ", SpanStyle::default()));
     spans
+}
+
+fn spinner_gap() -> Style {
+    let mut style = Style::new();
+    style.padding(EdgeInsets {
+        right: 1,
+        ..EdgeInsets::default()
+    });
+    style
 }
 
 fn marker() -> Style {
