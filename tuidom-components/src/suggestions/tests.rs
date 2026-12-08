@@ -33,6 +33,14 @@ fn fixture() -> Fixture {
 
 /// The same, with `keys` as the list's prop.
 fn keyed_fixture(keys: Option<SuggestionKeys>) -> Fixture {
+    bound_fixture(keys, None)
+}
+
+/// The same, with `highlight` bound as well.
+fn bound_fixture(
+    keys: Option<SuggestionKeys>,
+    highlight: Option<Signal<Option<usize>>>,
+) -> Fixture {
     let (query, open, chosen, dismissed) = (
         state(String::new()),
         state(true),
@@ -62,6 +70,7 @@ fn keyed_fixture(keys: Option<SuggestionKeys>) -> Fixture {
                     on_choose: move |i| chosen.update(|c| c.push(i)),
                     on_dismiss: move |()| dismissed.update(|n| *n += 1),
                     keys: keys.clone(),
+                    highlight: highlight,
                 },
             }
         }
@@ -194,5 +203,54 @@ fn a_choose_key_with_nothing_matched_is_left_to_the_input() {
     f.h.type_text("zz");
     f.h.press(KeyCode::Tab);
     assert!(f.chosen.get().is_empty());
+    assert_eq!(f.h.document().focused(), f.h.find_attr("test_id", "after"));
+}
+
+#[test]
+fn the_bound_highlight_follows_down_and_the_query_reset() {
+    let bound = state(None);
+    let mut f = bound_fixture(None, Some(bound));
+    assert_eq!(bound.get(), Some(0));
+    f.h.press(KeyCode::Down);
+    assert_eq!(bound.get(), Some(1));
+    f.h.type_text("c");
+    let first = bound.get();
+    assert!(first.is_some());
+    f.h.press(KeyCode::Enter);
+    assert_eq!(f.chosen.get(), vec![first.unwrap()]);
+    f.h.type_text("zz");
+    assert_eq!(bound.get(), None);
+}
+
+#[test]
+fn the_app_writing_the_bound_highlight_moves_it_and_enter_chooses_that_item() {
+    let bound = state(None);
+    let mut f = bound_fixture(None, Some(bound));
+    bound.set(Some(2));
+    f.h.press(KeyCode::Enter);
+    assert_eq!(f.chosen.get(), vec![2]);
+    bound.set(Some(1));
+    f.h.press(KeyCode::Enter);
+    assert_eq!(f.chosen.get(), vec![2, 1]);
+}
+
+#[test]
+fn an_initial_bound_value_naming_a_match_is_kept() {
+    let bound = state(Some(2));
+    let mut f = bound_fixture(None, Some(bound));
+    assert_eq!(bound.get(), Some(2));
+    f.h.press(KeyCode::Enter);
+    assert_eq!(f.chosen.get(), vec![2]);
+}
+
+#[test]
+fn a_bound_index_that_is_not_a_match_leaves_the_choose_key_to_the_input() {
+    let bound = state(None);
+    let mut f = bound_fixture(Some(tab_chooses()), Some(bound));
+    // Item 3 is disabled.
+    bound.set(Some(3));
+    f.h.press(KeyCode::Tab);
+    assert!(f.chosen.get().is_empty());
+    assert_eq!(bound.get(), Some(3));
     assert_eq!(f.h.document().focused(), f.h.find_attr("test_id", "after"));
 }
