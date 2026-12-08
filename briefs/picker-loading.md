@@ -33,4 +33,15 @@ existing picker tests still pass, along with the workspace lint and tests from `
 
 ## Steps
 
+1. `file_picker/mod.rs`: replace the selecting effect. A row is selectable when its id names a listed
+   entry (in `entries`), so the `loading…` and `(reason)` rows never are. The effect keeps `selected` while
+   its id is a row anywhere in `nodes`; otherwise it sets the first selectable top-level row, and leaves
+   `selected` alone when there is none (so Backspace's selection of a folder whose parent is still loading
+   survives until the parent arrives). Check: the existing picker tests pass.
+2. `file_picker/tests.rs`: a test with `remote()`: after release, the path line shows `/srv/app` and the
+   first row's fill differs from the second's; after one Down the path line shows `/srv/Cargo.toml` and the
+   second row has the fill. Check: fails before step 1, passes after; workspace lint and tests.
+
+Two small steps, one of them a test: I build them myself rather than start a coder.
+
 ## Findings
