@@ -110,3 +110,51 @@ Built by a `coder`: five steps write code, and the rule sends three or more to o
 - Step 4 (162541f): `ListBody` takes `max_width` and `detail_align`; labels and details are drawn on one
   line and cut with `…` past their column. Other lists pass neither and their tests pass unchanged.
   561 unit tests pass, lint clean. `DetailAlign::Left` carries an `allow(dead_code)` until step 5.
+- Step 5 (1d1f1a9): `Hints` (`Shortcuts` default, `Descriptions`) and `max_width` on `Suggestions`; the
+  list is never wider than the screen (from a resize listener, falling back to the root's rect). A hint
+  is now drawn two spaces after its label; before, the two touched. The issue's test (hints of 5, 40 and
+  300 characters on 80 columns) is `suggestions/tests.rs`. The coder rebased onto main (56eee0c's
+  `derived: PartialEq`) with no change needed.
+- Look of the other popup lists: unchanged. Only the one-row rule (line breaks in a label or detail
+  drawn as a space) reaches Combobox, CommandPalette, Select, Menu and MenuBar, and none passes a
+  multi-line text today.
+
+### Docs to add
+
+`docs/components.md`, in the `Suggestions` paragraph (after "Opening and closing are the app's,
+through `open`:" and its example), add:
+
+> The keys are `SuggestionKeys`, bound like `ListKeys`: `keys` on one list, or one provided as
+> context for a subtree. Each of `up`, `down`, `choose` and `dismiss` takes any number of keys, so
+> Tab can choose and Ctrl-n and Ctrl-p move; a `choose` key with nothing highlighted is left to the
+> input, so Tab still moves focus on when nothing matches. `highlight` binds the highlighted item, as
+> its index in `items`, for an app that acts on it itself: the list writes it as the highlight moves
+> and follows the app's writes. A hint is a shortcut unless `hints: Hints::Descriptions` says it
+> describes the item: a description starts at one column after the labels, and a word from it finds
+> the item, ranked after every label match by `fuzzy::rank_with_hints`. The list is never wider than
+> the screen, or `max_width`; a hint that does not fit is cut and ends in `…`, and every row is one
+> line.
+
+And change "For a list of its own, an app can rank with `fuzzy::rank`, the ranking all three share."
+to "For a list of its own, an app can rank with `fuzzy::rank`, the ranking all three share, or
+`fuzzy::rank_with_hints` to search a second, weaker field."
+
+`docs/GLOSSARY.md`, replace the **Suggestions** entry's second sentence with: "The input keeps focus;
+while the list is open, the keys `SuggestionKeys` binds (Up, Down, Enter and Escape unless rebound) are
+the list's." And add after it:
+
+> **SuggestionKeys** — The keys a `Suggestions` list takes from its input while open: up, down, choose
+> and dismiss, each bound to any number of keys, provided as context or passed as `keys`. See
+> [containers](components.md#containers).
+
+`docs/FEATURES.md`, under the `Suggestions` item, add:
+
+```
+  - [x] `Suggestions` keys rebindable with `SuggestionKeys`, and its highlight bindable as a signal
+  - [x] `Suggestions` hints as descriptions: a left-aligned column, searched after the labels
+        (`fuzzy::rank_with_hints`)
+  - [x] Popup list rows kept to one line, and `Suggestions` cut to the screen or `max_width` with `…`
+```
+
+`docs/code.md`: `keys.rs` now also holds `SuggestionKeys`; `fuzzy.rs` has `rank_with_hints`;
+`popup_list` has `DetailAlign` and the width cut (`cut`, `one_line`).
