@@ -720,7 +720,7 @@ What stays true here regardless of the macro:
   - [x] `CommandPalette` groups under headings, with right-aligned muted shortcuts and an `esc` hint
 - [x] Feedback: `Spinner`, `SnakeSpinner`, `ProgressBar`, `Badge`, `Toaster` and toasts, `Tooltip`
 - [x] Navigation: `Menu` with hints, disabled items, separators and headings; `MenuBar`;
-      `ContextMenu`; `StatusBar` (no fill of its own) and `KeyHint` (bright key, muted action); `Breadcrumbs`; `Pagination`
+      `ContextMenu`; `StatusBar` (no fill of its own; fits a narrow width by cutting its left side with `…` and hiding the lowest-priority hints) and `KeyHint` (bright key, muted action, a `priority`); `Breadcrumbs`; `Pagination`
   - [x] A menu bar moving between menus from the keyboard and pointer
   - [x] `ContextMenu`, opened by a right press at the pointer or Shift-F10 below the focused
         node, and reopened where a later right press lands

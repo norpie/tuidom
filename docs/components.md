@@ -727,6 +727,14 @@ mutes what is secondary itself, a path or a provider name, and draws any `·` be
 column. It has no fill, so it sits on the background behind it as opencode's footer does; a
 `background` in its `style` makes it a bar.
 
+A bar too narrow for both sides makes room in a fixed order. The left side is cut to `left_min`
+columns (20 unless given) first, ending in a muted `…`; then `KeyHint`s placed directly in
+`right` are hidden whole, the lowest `priority` first (0 unless given; among equal ones the later
+hint goes first), until the left at that minimum fits beside the rest; only then is the left cut
+further. Other content in `right` is never hidden, and a hint on the left or nested in another box
+is cut with its side. So give the hints an app most needs, quit and help, the highest priority;
+widening the bar brings the others back.
+
 `KeyHelp` is a modal listing the keys an app takes, as titled groups of `(key, description)`
 pairs with each group's keys right-aligned, bold in `--foreground` over muted descriptions. The groups sit side by side while they fit, wrap
 below each other when they do not, and scroll when even that is too tall. Binding the key that

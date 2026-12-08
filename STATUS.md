@@ -5,7 +5,6 @@ those three sections back: Finished and Problems above In progress, Waiting on y
 
 ## In progress
 
-- worker: `StatusBar` fits its width, `briefs/statusbar-fit.md` (17:50).
 - worker: `scroll` stage 3, `on_reach_end`, `briefs/scroll-reach-end.md` (17:50).
 - worker: `scroll` stage 2, keyed measured list, `briefs/scroll-keyed-list.md` (17:58).
 - worker: a read inside `with` hangs, `briefs/with-reentry.md` (18:15).
