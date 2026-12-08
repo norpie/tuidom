@@ -324,6 +324,8 @@ in [scrolling](scrolling.md), and stacking in [rendering](rendering.md).*
 
 **Virtual List** — A list that mounts only the items in view, through the keyed differ, with spacers holding the rest of the range. See [large collections](reactive-ui.md#large-collections).
 
+**Item Key** — `VirtualList::key`, the identity a virtual list follows its items by instead of their index, so an insertion before the window keeps mounted items, their measured heights and the first item's row. See [large collections](reactive-ui.md#large-collections).
+
 **VirtualListRef** — A handle to a mounted virtual list's window math, for scrolling an item into view. See [large collections](reactive-ui.md#large-collections).
 
 **Virtual Grid** — A grid that mounts only the cells in view: a window of uniform rows and one of columns of known widths, shared by every row. See [large collections](reactive-ui.md#large-collections).

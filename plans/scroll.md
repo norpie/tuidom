@@ -27,10 +27,10 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
 1. **Scroll anchoring in the engine** (done). A style flag (`scroll_anchor`) keeping the first child on
    screen at the same row across a relayout, reported by `on_scroll`. Brief `briefs/done/scroll-anchor.md`.
    - [x] anchoring with tests and docs
-2. **A measured virtual list keyed by item** (in progress, `briefs/scroll-keyed-list.md`). Its top spacer is a child of the scroll node and
+2. **A measured virtual list keyed by item** (done, `briefs/done/scroll-keyed-list.md`). Its top spacer is a child of the scroll node and
    must not be picked as the anchor. The cache follows items by key, and the
    first item on screen keeps its row when items are inserted or removed before it.
-   - [ ] keyed measured list
+   - [x] keyed measured list
 3. **`on_reach_end` on `Table` and `List`** (done, `briefs/done/scroll-reach-end.md`).
    - [x] reach-end callback on both
 
@@ -45,3 +45,9 @@ reaches the end. From three `.plans/ISSUES.md` entries found in `claude-tui`'s t
   pass that shows it. Vertical and direct children only. `briefs/done/scroll-anchor.md`.
 - 2026-12-08 18:20 Stage 3 landed (4e11ef0, 9c6b6bb rebased): `on_reach_end` and `end_within` on `List` and
   `Table`, once per approach, re-armed when the view leaves the range or `count` changes (a shrink too).
+- 2026-12-08 18:55 Stage 2 landed (`VirtualList::key`, b271414 and 3c8f5d1 rebased): keyed items keep node,
+  measurement and row through insertions before the window; the list anchors itself and turns the
+  engine's `scroll_anchor` off on its container (the lead spacer would be the anchor). Open: offset zero
+  holds nothing, as the engine; asked as decision `anchor-at-zero`. Rare: a prepend plus an equal removal
+  after the top item can leave the window on a stale offset until the next scroll. Not built: scrolling
+  the ref to a key; keys for the virtual grid.

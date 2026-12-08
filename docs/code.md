@@ -23,7 +23,8 @@ tuidom-macros/  proc macros usable against the engine alone — today, `style!`
   tests/ui/           trybuild compile-fail cases for the macro's own diagnostics
 tuidom-ui/      reactive layer on the engine — signal runtime + view layer
   src/runtime/        arena, Signal/Derived/effect, push-pull flush (a derived's readers rerun only when its value changes), scopes; DOM-free
-  src/view/           View/mount, reactive bindings, dynamic blocks, Children; binds the runtime to the DOM
+  src/view/           View/mount, reactive bindings, dynamic blocks, Children; binds the runtime to the DOM;
+                      virtual_keys.rs follows a keyed virtual list's items through insertions
   src/app/            App and AppSession: owns the document, wires off-task writes to the event task
   src/testing/        Harness, behind the `testing` feature
 tuidom-ui-macros/  `view!` and `#[component]`

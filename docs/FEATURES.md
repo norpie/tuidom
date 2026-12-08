@@ -192,6 +192,7 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
   - [x] Spacer pattern: leading/trailing spacers keep the container's content size at the true total, so clamping, scrollbar geometry, and wheel routing need nothing virtual (spacers must set `flex_shrink(0.0)`)
   - [x] Uniform window math, axis-agnostic — vertical, horizontal, and 2D as the same math run per axis
   - [x] Measurement cache for variable extents: estimates, recorded measurements, logarithmic offset queries, invalidation, anchoring compensation
+  - [x] `MeasurementCache::remap` / `Virtualizer::remap`, moving measurements with their items
   - [x] `Virtualizer` window diffing helper: add/remove index ranges + spacer sizes per scroll, no-op inside the overscan margin
   - [x] Tree-compatible: downstream supplies flattened visible rows, tuidom virtualizes the flat sequence — no built-in tree semantics
   - [x] `NodeView` exposes the scrollport and per-axis max scroll for downstream window math
@@ -641,6 +642,7 @@ What stays true here regardless of the macro:
   - [x] Portals mount content under the root while keeping the declaring scope
   - [x] Virtual lists, uniform and measured, mounting only the window in view
   - [x] `VirtualListRef::scroll_into_view`
+  - [x] Keyed virtual lists: items keep their node, measurement and row through insertions and removals before them (`VirtualList::key`)
   - [x] Virtual grids, windowing uniform rows and columns of known widths
   - [x] `VirtualGridRef`: scrolling a row or column into view, and the column window
 - [x] `view!` template macro
