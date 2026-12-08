@@ -1,5 +1,8 @@
+mod reach_end;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use reach_end::watch_reach_end;
 
 use std::collections::HashSet;
 
@@ -39,6 +42,12 @@ use crate::theme::{RowHighlight, bar_edge, use_shape};
 /// The keys named here are the defaults: `keys`, or a [`ListKeys`] provided by an enclosing
 /// scope, binds others.
 ///
+/// `on_reach_end` is called when the view comes within `end_within` rows of the last, none
+/// unless given, however it got there: the wheel, the Page keys, or the selection. It is called
+/// once per approach, and again only after the view has moved out of that range or `count` has
+/// changed, so a list fetched a page at a time can ask for the next one there. A list shorter
+/// than its view calls it once laid out, and an empty one never does.
+///
 /// `style` is merged over the list's own and must bound its height for the list to scroll; see
 /// [`virtual_list`](tuidom_ui::virtual_list).
 #[component]
@@ -50,6 +59,8 @@ pub fn List(
     #[prop(default)] marked: Option<Signal<HashSet<usize>>>,
     #[prop(default = 1)] row_height: u16,
     #[prop(default)] keys: Option<ListKeys>,
+    #[prop(default)] on_reach_end: Callback<()>,
+    #[prop(default)] end_within: usize,
     #[prop(default)] style: Style,
 ) -> View {
     let keys = resolve(keys);
@@ -84,6 +95,14 @@ pub fn List(
             list.scroll_into_view(selected.get());
         })
     });
+
+    watch_reach_end(
+        move || list.node(),
+        count,
+        move || row_height.get(),
+        end_within,
+        on_reach_end,
+    );
 
     let rows = Children::new(move || {
         let render = render.clone();

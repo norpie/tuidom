@@ -577,3 +577,87 @@ fn an_unfocused_list_draws_the_bar_muted_beside_the_fill() {
     assert_eq!(bar.fg, Some(shown(&theme, "--muted-foreground")));
     assert_eq!(bar.bg, Some(shown(&theme, "--background")));
 }
+
+/// A five-row list of `count` items counting its calls to `on_reach_end`, two rows from the end.
+fn reaching(count: Signal<usize>, selected: Signal<usize>, reached: Signal<usize>) -> Harness {
+    Harness::new(12, 6, move || {
+        install_theme(filled());
+        view! {
+            box {
+                style: column(),
+                box { test_id: "above", focusable: true, text("above") },
+                List {
+                    count: count.get(),
+                    selected: selected,
+                    render: move |i| text(format!("item {i}")).into(),
+                    on_reach_end: move |_| reached.update(|n| *n += 1),
+                    end_within: 2,
+                    style: sized(5),
+                },
+            }
+        }
+    })
+}
+
+#[test]
+fn wheeling_near_the_end_reaches_it_once() {
+    let reached = state(0);
+    let mut h = reaching(state(20), state(0), reached);
+    h.scroll(2, 3, -12);
+    assert_eq!(text_at(&mut h, 1), "item 12");
+    assert_eq!(reached.get(), 0);
+    h.scroll(2, 3, -1);
+    assert_eq!(reached.get(), 1);
+    h.scroll(2, 3, -1);
+    h.scroll(2, 3, -5);
+    assert_eq!(text_at(&mut h, 5), "item 19");
+    assert_eq!(reached.get(), 1);
+}
+
+#[test]
+fn leaving_the_end_and_coming_back_reaches_it_again() {
+    let reached = state(0);
+    let mut h = reaching(state(20), state(0), reached);
+    h.scroll(2, 3, -15);
+    assert_eq!(reached.get(), 1);
+    h.scroll(2, 3, 1);
+    assert_eq!(reached.get(), 1);
+    h.scroll(2, 3, 5);
+    h.scroll(2, 3, -5);
+    assert_eq!(reached.get(), 2);
+}
+
+#[test]
+fn more_rows_reach_the_new_end_again() {
+    let (count, reached) = (state(20), state(0));
+    let mut h = reaching(count, state(0), reached);
+    h.scroll(2, 3, -15);
+    assert_eq!(reached.get(), 1);
+    count.set(30);
+    assert_eq!(text_at(&mut h, 5), "item 19");
+    assert_eq!(reached.get(), 1);
+    h.scroll(2, 3, -10);
+    assert_eq!(text_at(&mut h, 5), "item 29");
+    assert_eq!(reached.get(), 2);
+}
+
+#[test]
+fn selecting_the_last_row_reaches_the_end() {
+    let reached = state(0);
+    let mut h = reaching(state(20), state(0), reached);
+    focus_list(&mut h);
+    h.press(KeyCode::End);
+    assert_eq!(text_at(&mut h, 5), "item 19");
+    assert_eq!(reached.get(), 1);
+}
+
+#[test]
+fn a_list_shorter_than_its_view_reaches_the_end_once_laid_out_and_an_empty_one_never() {
+    let (count, reached) = (state(3), state(0));
+    let mut h = reaching(count, state(0), reached);
+    assert_eq!(text_at(&mut h, 3), "item 2");
+    assert_eq!(reached.get(), 1);
+    count.set(0);
+    h.screen();
+    assert_eq!(reached.get(), 1);
+}
