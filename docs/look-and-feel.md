@@ -311,7 +311,9 @@ breaking the line, and Alt+Enter, which every terminal reports, still breaks one
 app's, taking the draft and clearing it.
 
 The bar is the field's focus mark, so it shows while the prompt has focus, which in a screen
-built around one is nearly always. A status line under a field works the same outside it: a
+built around one is nearly always. A prompt may keep it on while focus is elsewhere, since it is
+still where input goes: `bar: BarShown::Always` on the `TextArea` draws it whether focused or not,
+and focus then shows by the cursor alone. A status line under a field works the same outside it: a
 `FactLine`, one level per kind of information, never more than one fact in the accent.
 
 ### A centered welcome screen
@@ -534,6 +536,11 @@ inside a reply the parts sit a blank row apart too, since each is its own kind o
 reply in Markdown, `markdown_lines` lays it out as spans at the transcript's width; for very long
 sessions, a [virtual list](reactive-ui.md#large-collections) of measured rows in place of
 `each`.
+
+A transcript whose items the user selects, to open a tool call or answer a question, marks the
+selection as a list does, with the bar beside the selected item, muted while the transcript has
+lost focus. The bar then means the selection alone: user messages drop it and are set apart by the
+`--card` fill alone, so the transcript never shows two bars meaning different things.
 
 ### Toasts
 
