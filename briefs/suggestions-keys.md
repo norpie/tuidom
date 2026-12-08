@@ -107,3 +107,6 @@ Built by a `coder`: five steps write code, and the rule sends three or more to o
   lock; worth a line in `docs/reactive-ui.md` or a fix in the runtime.
 - Step 3 (a242a52): `fuzzy::rank_with_hints`, with five ranking tests, plus a test that the pointer
   writes the bound highlight (it did already). 558 unit tests pass, lint clean.
+- Step 4 (162541f): `ListBody` takes `max_width` and `detail_align`; labels and details are drawn on one
+  line and cut with `…` past their column. Other lists pass neither and their tests pass unchanged.
+  561 unit tests pass, lint clean. `DetailAlign::Left` carries an `allow(dead_code)` until step 5.
