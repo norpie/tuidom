@@ -250,6 +250,45 @@ fn backspace_moves_up_with_the_folder_left_open_and_selected() {
 }
 
 #[test]
+fn backspace_with_keep_root_leaves_the_root_and_passes_the_key_on() {
+    let scratch = Scratch::new();
+    let root = scratch.project();
+    let backspaces = state(0);
+    let mut h = Harness::new(30, 8, move || {
+        install_theme(filled());
+        let mut style = Style::new();
+        style.width(Length::Cells(30));
+        style.height(Length::Cells(8));
+        view! {
+            box {
+                on_key_press: move |ev| {
+                    if ev.code == KeyCode::Backspace {
+                        backspaces.update(|n| *n += 1);
+                    }
+                },
+                FilePicker {
+                    root: root.clone(),
+                    on_pick: |_: PathBuf| {},
+                    keep_root: true,
+                    style: style.clone(),
+                }
+            }
+        }
+    });
+    let doc = h.document();
+    let outer = doc.get_node(doc.root()).unwrap().children[0];
+    let picker = doc.get_node(outer).unwrap().children[0];
+    let tree = doc.get_node(picker).unwrap().children[1];
+    h.focus(tree);
+    let (before, path) = (rows(&mut h), h.row(0));
+
+    h.press(KeyCode::Backspace);
+    assert_eq!(rows(&mut h), before);
+    assert_eq!(h.row(0), path);
+    assert_eq!(backspaces.get(), 1);
+}
+
+#[test]
 fn a_folder_picker_leaves_files_out_and_picks_with_enter() {
     let scratch = Scratch::new();
     let mut f = fixture(&scratch.project(), PickMode::Folder);

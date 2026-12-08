@@ -140,7 +140,8 @@ impl FilePickerRef {
 /// Folders come first, then files, each by name, and a folder is read from `source` when it is
 /// first opened. Names starting with `.` are left out until `.` is pressed, which shows or hides
 /// them. Backspace moves the root up to its parent folder, with the folder it left open and
-/// selected. A line above the tree shows the selected path. A folder that cannot be read shows
+/// selected, unless `keep_root` is set: then the root stays and Backspace is left to the app's
+/// own handlers. A line above the tree shows the selected path. A folder that cannot be read shows
 /// why beside its name, as a leaf. Folders already read are not read again while the picker is
 /// mounted.
 ///
@@ -171,6 +172,7 @@ pub fn FilePicker(
     #[prop(default)] mode: PickMode,
     #[prop(default)] selected: Option<Signal<Option<PathBuf>>>,
     #[prop(default)] handle: Option<FilePickerRef>,
+    #[prop(default)] keep_root: bool,
     #[prop(default = Arc::new(LocalFiles))] source: Arc<dyn FileSource>,
     #[prop(default)] style: Style,
 ) -> View {
@@ -416,7 +418,7 @@ pub fn FilePicker(
                 }
                 match ev.code {
                     KeyCode::Char('.') => hidden.update(|hidden| *hidden = !*hidden),
-                    KeyCode::Backspace => up(),
+                    KeyCode::Backspace if !keep_root.get() => up(),
                     _ => return,
                 }
                 ev.prevent_default();
