@@ -189,6 +189,38 @@ fn a_method_chain_reads_through_with_and_tracks_its_arguments() {
     assert_eq!(row0(&rt), "(1, -1, 10, 5, \"ann\", 30)");
 }
 
+#[crate::component(reactive)]
+fn ClosureReads(items: Vec<i32>, offset: i32) -> View {
+    let total = crate::derived!(items.iter().map(|i| i + offset).sum::<i32>());
+    let scaled = crate::derived!(items.iter().map(|i| i * items.len() as i32).sum::<i32>());
+    crate::view! { text(format!("{total} {scaled}")) }
+}
+
+#[test]
+fn a_closure_along_a_read_chain_reads_and_tracks_signals() {
+    let doc = Document::new().unwrap();
+    let items = state(vec![1, 2, 3]);
+    let offset = state(10);
+    let _mounted = mount(
+        &doc,
+        doc.root(),
+        crate::view! { ClosureReads { items: items, offset: offset } },
+    )
+    .unwrap();
+
+    let mut rt = HeadlessRuntime::new(doc, 40, 1);
+    rt.render().unwrap();
+    assert_eq!(row0(&rt), "36 18");
+
+    offset.set(100);
+    rt.render().unwrap();
+    assert_eq!(row0(&rt), "306 18");
+
+    items.set(vec![1, 2]);
+    rt.render().unwrap();
+    assert_eq!(row0(&rt), "203 6");
+}
+
 #[derive(Clone, Default, PartialEq, Debug)]
 struct Point {
     x: i32,

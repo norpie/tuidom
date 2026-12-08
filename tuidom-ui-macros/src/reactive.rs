@@ -5,9 +5,12 @@
 //! `derived!` are rewritten and lowered here; other macro calls are skipped, so `signal!(x)`
 //! passes its argument through untouched.
 //!
-//! A `with` or `update` closure runs under the runtime lock, where reading another signal can
-//! deadlock. So everything a rewritten chain or write evaluates is moved into a local ahead of
-//! it, and a closure passed along a chain may not read a signal at all.
+//! A rewritten chain or write evaluates its arguments, indices and value into locals ahead of
+//! the `with` or `update`. Inside an `update` the signal's value is out of its slot, so
+//! `count = count + 1` has to read `count` first, and a closure left inside a write may not
+//! read a signal at all. A read chain's closures may, since a `with` runs its closure with the
+//! runtime unlocked; one that reads the chain's own signal gets the `with` parameter renamed
+//! hygienically, so the name inside still reads the signal.
 
 use std::collections::HashMap;
 use std::mem;
@@ -68,6 +71,13 @@ struct Rewriter {
 
 /// Locals evaluated ahead of a rewritten read or write, in evaluation order.
 type Hoisted = Vec<(Ident, Expr)>;
+
+/// Whether a chain is rewritten into a `with` or an `update`.
+#[derive(Clone, Copy, PartialEq)]
+enum Access {
+    Read,
+    Write,
+}
 
 impl Rewriter {
     fn is_signal(&self, ident: &Ident) -> bool {
@@ -404,13 +414,29 @@ impl Rewriter {
     /// `root.with(|root| chain)`, with the chain's arguments evaluated ahead of it.
     fn read_chain(&mut self, expr: &mut Expr, root: Ident) {
         self.uses.push(root.clone());
+        let before = self.uses.len();
         let mut hoisted = Vec::new();
-        self.hoist_chain(expr, &root, &mut hoisted);
+        self.hoist_chain(expr, &root, Access::Read, &mut hoisted);
+        // A closure along the chain that reads the signal itself would find the parameter in its
+        // place, so the parameter becomes a hygienic name. Only then, since rustc words its
+        // errors about a hygienic name as being about the macro's code rather than the user's.
+        let param = if self.uses[before..].contains(&root) {
+            let hidden = Ident::new(
+                &root.to_string(),
+                Span::mixed_site().located_at(root.span()),
+            );
+            if let Some(base) = chain_base(expr) {
+                *base = Expr::Path(path_of(hidden.clone()));
+            }
+            hidden
+        } else {
+            root.clone()
+        };
         // The closing parenthesis takes the chain's end, so rustc sees the read as spanning the
         // whole chain and a type error underlines all of it rather than the signal's name.
         let mut call = Group::new(
             Delimiter::Parenthesis,
-            quote_spanned! {root.span()=> |#root| #expr },
+            quote_spanned! {root.span()=> |#param| #expr },
         );
         call.set_span(last_span(expr).unwrap_or(root.span()));
         let read = quote_spanned! {root.span()=> #root.with #call };
@@ -424,33 +450,43 @@ impl Rewriter {
     }
 
     /// Move the arguments and indices along a chain into locals.
-    fn hoist_chain(&mut self, expr: &mut Expr, root: &Ident, hoisted: &mut Hoisted) {
+    fn hoist_chain(
+        &mut self,
+        expr: &mut Expr,
+        root: &Ident,
+        access: Access,
+        hoisted: &mut Hoisted,
+    ) {
         match expr {
             Expr::MethodCall(call) => {
-                self.hoist_chain(&mut call.receiver, root, hoisted);
+                self.hoist_chain(&mut call.receiver, root, access, hoisted);
                 for arg in &mut call.args {
-                    self.hoist(arg, root, hoisted);
+                    self.hoist(arg, root, access, hoisted);
                 }
             }
-            Expr::Field(field) => self.hoist_chain(&mut field.base, root, hoisted),
+            Expr::Field(field) => self.hoist_chain(&mut field.base, root, access, hoisted),
             Expr::Index(index) => {
-                self.hoist_chain(&mut index.expr, root, hoisted);
-                self.hoist(&mut index.index, root, hoisted);
+                self.hoist_chain(&mut index.expr, root, access, hoisted);
+                self.hoist(&mut index.index, root, access, hoisted);
             }
             _ => {}
         }
     }
 
     /// Rewrite `arg` and move it into a local. Literals stay in place, and so do closures,
-    /// which would lose their parameter types as locals and so must not read signals.
-    fn hoist(&mut self, arg: &mut Expr, root: &Ident, hoisted: &mut Hoisted) {
+    /// which would lose their parameter types as locals; one inside a write must not read a
+    /// signal.
+    fn hoist(&mut self, arg: &mut Expr, root: &Ident, access: Access, hoisted: &mut Hoisted) {
         let before = self.uses.len();
         self.visit_expr_mut(arg);
         if matches!(arg, Expr::Closure(_)) {
-            if let Some(used) = self.uses.get(before) {
+            if access == Access::Write
+                && let Some(used) = self.uses.get(before)
+            {
                 let message = format!(
-                    "this closure runs inside the read of `{root}`, where reading `{used}` can \
-                     deadlock; read `{used}` into a local before this line"
+                    "this closure runs inside the update of `{root}`, where `{root}` reads as \
+                     disposed and reading another signal can deadlock against another thread's \
+                     update of it; read `{used}` into a local before this line"
                 );
                 self.fail(syn::Error::new(used.span(), message));
             }
@@ -496,7 +532,7 @@ impl Rewriter {
                 let value = mem::replace(right, Expr::Path(path_of(local.clone())));
                 hoisted.push((local, value));
             }
-            self.hoist_chain(left, &root, &mut hoisted);
+            self.hoist_chain(left, &root, Access::Write, &mut hoisted);
             let target = if bare {
                 quote_spanned! {root.span()=> *#root }
             } else {
@@ -742,6 +778,17 @@ fn parse_derived(input: ParseStream) -> syn::Result<Expr> {
         input.parse::<Token![,]>()?;
     }
     Ok(expr)
+}
+
+/// The signal name at the bottom of a chain.
+fn chain_base(expr: &mut Expr) -> Option<&mut Expr> {
+    match expr {
+        Expr::MethodCall(call) => chain_base(&mut call.receiver),
+        Expr::Field(field) => chain_base(&mut field.base),
+        Expr::Index(index) => chain_base(&mut index.expr),
+        Expr::Path(_) => Some(expr),
+        _ => None,
+    }
 }
 
 /// The span of an expression's last token, or of its closing delimiter.

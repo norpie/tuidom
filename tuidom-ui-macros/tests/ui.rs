@@ -2,7 +2,7 @@
 //!
 //! Scoped to what the macros reject before emitting code — a misspelled event, a missing `in`,
 //! an attribute with no element, a stray clause, an unknown `#[component]` option, and a
-//! reactive body's closure reading a signal inside a read or its text hole that is not a name.
+//! reactive body's closure reading a signal inside a write or its text hole that is not a name.
 //! These abort expansion before any `::tuidom_ui::…` code is emitted, so the fixtures need only
 //! this proc-macro crate to compile and their stderr is the macro's own wording spanned at the
 //! user's token.
