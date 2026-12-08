@@ -55,6 +55,8 @@ pub struct ResolvedStyle {
     pub overflow_y: Overflow,
     /// Whether a vertical scroll offset at the end of its range follows the end as content grows.
     pub scroll_follow_end: bool,
+    /// Whether a relayout keeps the first child on screen at the same row.
+    pub scroll_anchor: bool,
     /// Resolved scrollbar visibility.
     pub scrollbar_show: ScrollbarShow,
     /// Resolved hold time before a [`ScrollbarShow::WhenScrolling`] bar starts fading.
@@ -186,6 +188,7 @@ pub(crate) struct StyleDefaults {
     overflow_x: Overflow,
     overflow_y: Overflow,
     scroll_follow_end: bool,
+    scroll_anchor: bool,
     scrollbar_show: ScrollbarShow,
     scrollbar_hide_delay: Duration,
     scrollbar_fade_duration: Duration,
@@ -250,6 +253,7 @@ impl Default for StyleDefaults {
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
             scroll_follow_end: false,
+            scroll_anchor: false,
             scrollbar_show: ScrollbarShow::Always,
             scrollbar_hide_delay: Duration::from_secs(1),
             scrollbar_fade_duration: Duration::from_millis(250),
@@ -346,6 +350,7 @@ impl StyleDefaults {
             overflow_x: self.overflow_x,
             overflow_y: self.overflow_y,
             scroll_follow_end: self.scroll_follow_end,
+            scroll_anchor: self.scroll_anchor,
             scrollbar_show: self.scrollbar_show,
             scrollbar_hide_delay: self.scrollbar_hide_delay,
             scrollbar_fade_duration: self.scrollbar_fade_duration,
@@ -526,6 +531,11 @@ impl ResolvedStyle {
                 &data.style.scroll_follow_end,
                 parent.map(|p| &p.scroll_follow_end),
                 &defaults.scroll_follow_end,
+            ),
+            scroll_anchor: resolve(
+                &data.style.scroll_anchor,
+                parent.map(|p| &p.scroll_anchor),
+                &defaults.scroll_anchor,
             ),
             scrollbar_show: resolve(
                 &data.style.scrollbar_show,
@@ -836,6 +846,12 @@ impl ResolvedStyle {
             &style.scroll_follow_end,
             parent.map(|p| &p.scroll_follow_end),
             &defaults.scroll_follow_end,
+        );
+        apply_override(
+            &mut self.scroll_anchor,
+            &style.scroll_anchor,
+            parent.map(|p| &p.scroll_anchor),
+            &defaults.scroll_anchor,
         );
         apply_override(
             &mut self.scrollbar_show,

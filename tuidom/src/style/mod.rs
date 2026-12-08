@@ -473,6 +473,8 @@ pub struct Style {
     pub(crate) overflow_y: StyleValue<Overflow>,
     /// Whether a vertical scroll offset at the end of its range stays there as content grows.
     pub(crate) scroll_follow_end: StyleValue<bool>,
+    /// Whether a relayout keeps the first child on screen at the same row.
+    pub(crate) scroll_anchor: StyleValue<bool>,
     /// When this scroll container draws its scrollbars.
     pub(crate) scrollbar_show: StyleValue<ScrollbarShow>,
     /// How long a [`ScrollbarShow::WhenScrolling`] bar stays fully visible after activity.
@@ -575,6 +577,7 @@ impl Style {
             overflow_x: StyleValue::Unset,
             overflow_y: StyleValue::Unset,
             scroll_follow_end: StyleValue::Unset,
+            scroll_anchor: StyleValue::Unset,
             scrollbar_show: StyleValue::Unset,
             scrollbar_hide_delay: StyleValue::Unset,
             scrollbar_fade_duration: StyleValue::Unset,
@@ -1005,6 +1008,26 @@ impl Style {
     /// Reset end following to the document/default style.
     pub fn unset_scroll_follow_end(&mut self) {
         self.scroll_follow_end = StyleValue::Unset;
+    }
+
+    // -- Scroll Anchor --------------------------------------------------
+
+    /// Set whether a vertically scrolled container keeps its place when content changes above
+    /// the view: after a relayout, the first child that was on screen is drawn at the row it was
+    /// on before, as long as it is still a child. A container at offset zero is not held, and a
+    /// `scroll_follow_end` container at its end follows the end instead.
+    pub fn scroll_anchor(&mut self, value: bool) {
+        self.scroll_anchor = StyleValue::Set(value);
+    }
+
+    /// Explicitly inherit scroll anchoring from the parent node.
+    pub fn inherit_scroll_anchor(&mut self) {
+        self.scroll_anchor = StyleValue::Inherit;
+    }
+
+    /// Reset scroll anchoring to the document/default style.
+    pub fn unset_scroll_anchor(&mut self) {
+        self.scroll_anchor = StyleValue::Unset;
     }
 
     // -- Scrollbars -----------------------------------------------------
@@ -1571,6 +1594,7 @@ impl Style {
             overflow_x,
             overflow_y,
             scroll_follow_end,
+            scroll_anchor,
             scrollbar_show,
             scrollbar_hide_delay,
             scrollbar_fade_duration,
@@ -1626,6 +1650,7 @@ impl Style {
         layer(&mut self.overflow_x, overflow_x);
         layer(&mut self.overflow_y, overflow_y);
         layer(&mut self.scroll_follow_end, scroll_follow_end);
+        layer(&mut self.scroll_anchor, scroll_anchor);
         layer(&mut self.scrollbar_show, scrollbar_show);
         layer(&mut self.scrollbar_hide_delay, scrollbar_hide_delay);
         layer(&mut self.scrollbar_fade_duration, scrollbar_fade_duration);
@@ -1909,6 +1934,7 @@ mod tests {
             overflow_x: StyleValue::Inherit,
             overflow_y: StyleValue::Inherit,
             scroll_follow_end: StyleValue::Inherit,
+            scroll_anchor: StyleValue::Inherit,
             scrollbar_show: StyleValue::Inherit,
             scrollbar_hide_delay: StyleValue::Inherit,
             scrollbar_fade_duration: StyleValue::Inherit,
