@@ -3,7 +3,7 @@
 All seven crates share one version, and this file covers them all. Before 1.0, a release that raises
 the middle number can break the API, and its entry lists what changed.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-24)
 
 The first release.
 
