@@ -1912,6 +1912,170 @@ fn two_threads_reading_one_stale_derived_compute_it_once() {
     assert_eq!((first, second, runs), (10, 10, 2));
 }
 
+/// An effect on whether `source`, 0 at first, is below 10. The computes each write `source` from
+/// another thread, taking the values of `writes` in turn. Returns what each run of the effect saw.
+fn runs_with_writes_during_the_compute(writes: Vec<i32>) -> Vec<bool> {
+    let (session, _wakes) = counted_session();
+    let root = Scope::for_session(session);
+    let source = state(0);
+    let writes = Mutex::new(writes.into_iter());
+    let small = root.run(|| {
+        derived(move || {
+            let small = source.get() < 10;
+            let write = writes.lock().unwrap().next();
+            if let Some(value) = write {
+                thread::spawn(move || source.set(value)).join().unwrap();
+            }
+            small
+        })
+    });
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s = seen.clone();
+    root.run(|| effect(move || s.lock().unwrap().push(small.get())));
+    flush_session(session);
+    flush_session(session);
+
+    root.dispose();
+    remove_session(session);
+    seen.lock().unwrap().clone()
+}
+
+#[test]
+fn a_write_during_the_compute_a_read_starts_does_not_rerun_the_reader() {
+    let seen = within(10, || runs_with_writes_during_the_compute(vec![1]));
+    assert_eq!(seen, [true]);
+}
+
+#[test]
+fn a_write_during_the_compute_a_read_starts_reaches_the_reader() {
+    let seen = within(10, || runs_with_writes_during_the_compute(vec![20]));
+    assert_eq!(seen.last(), Some(&false));
+}
+
+#[test]
+fn a_read_whose_source_keeps_going_stale_gives_up_and_still_hears_the_last_write() {
+    let mut writes: Vec<i32> = (0..MAX_CHECK_ROUNDS).map(|n| -1 - n as i32).collect();
+    writes.push(20);
+    let seen = within(10, || runs_with_writes_during_the_compute(writes));
+    assert_eq!(seen, [true, false]);
+}
+
+#[test]
+fn a_write_during_a_recompute_in_an_effects_rerun_does_not_rerun_it_again() {
+    let runs = within(10, || {
+        let (session, _wakes) = counted_session();
+        let root = Scope::for_session(session);
+        let source = state(0);
+        let armed = Arc::new(AtomicBool::new(false));
+        let a = armed.clone();
+        let small = root.run(|| {
+            derived(move || {
+                let small = source.get() < 10;
+                if a.swap(false, Ordering::SeqCst) {
+                    thread::spawn(move || source.set(21)).join().unwrap();
+                }
+                small
+            })
+        });
+        let poke = state(0);
+        let runs = counter();
+        let r = runs.clone();
+        root.run(|| {
+            effect(move || {
+                poke.get();
+                small.get();
+                r.fetch_add(1, Ordering::SeqCst);
+            })
+        });
+        armed.store(true, Ordering::SeqCst);
+        // `poke` alone makes the effect dirty, so its rerun is what recomputes `small`.
+        thread::spawn(move || {
+            batch(|| {
+                poke.set(1);
+                source.set(20);
+            })
+        })
+        .join()
+        .unwrap();
+        flush_session(session);
+        flush_session(session);
+        root.dispose();
+        remove_session(session);
+        count(&runs)
+    });
+    assert_eq!(runs, 2);
+}
+
+#[test]
+fn a_write_during_a_compute_elsewhere_does_not_rerun_the_reader_waiting_for_it() {
+    let runs = within(10, || {
+        let (session, _wakes) = counted_session();
+        let root = Scope::for_session(session);
+        let source = state(0);
+        let gate = Arc::new(Mutex::new(None::<Gate>));
+        let held = gate.clone();
+        let small = root.run(|| {
+            derived(move || {
+                let small = source.get() < 10;
+                let gate = held.lock().unwrap().take();
+                if let Some(gate) = gate {
+                    gate.hold();
+                    thread::spawn(move || source.set(1)).join().unwrap();
+                }
+                small
+            })
+        });
+        let runs = counter();
+        let r = runs.clone();
+        let (_, root) = read_during(
+            |g| *gate.lock().unwrap() = Some(g),
+            move || small.get(),
+            move || {
+                root.run(|| {
+                    effect(move || {
+                        small.get();
+                        r.fetch_add(1, Ordering::SeqCst);
+                    })
+                });
+                root
+            },
+        );
+        flush_session(session);
+        flush_session(session);
+        root.dispose();
+        remove_session(session);
+        count(&runs)
+    });
+    assert_eq!(runs, 1);
+}
+
+#[test]
+fn an_effect_that_read_a_deriveds_old_value_reruns_when_it_changes_mid_run() {
+    let seen = within(10, || {
+        let (session, _wakes) = counted_session();
+        let root = Scope::for_session(session);
+        let source = state(0);
+        let small = root.run(|| derived(move || source.get() < 10));
+        let armed = AtomicBool::new(true);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let s = seen.clone();
+        root.run(|| {
+            effect(move || {
+                let first = small.get();
+                if armed.swap(false, Ordering::SeqCst) {
+                    thread::spawn(move || source.set(20)).join().unwrap();
+                }
+                s.lock().unwrap().push((first, small.get()));
+            })
+        });
+        flush_session(session);
+        root.dispose();
+        remove_session(session);
+        seen.lock().unwrap().clone()
+    });
+    assert_eq!(seen, [(true, false), (false, false)]);
+}
+
 #[test]
 fn a_derived_reading_itself_sees_its_old_value() {
     let seen = within(10, || {

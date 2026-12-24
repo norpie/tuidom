@@ -7,8 +7,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 
 use super::{
-    ArcAny, Computing, Inner, Kind, Owner, SlotId, State, contain, detach_sources, insert,
-    mark_subscribers_changed, resolve_check, rt, track, untracked, with_observer, with_owner,
+    ArcAny, Computing, Inner, Kind, MAX_CHECK_ROUNDS, Owner, SlotId, State, contain,
+    detach_sources, insert, mark_subscribers_changed, resolve_check, rt, track, track_in, tracking,
+    untracked, with_observer, with_owner,
 };
 
 /// Signalled when a compute another thread waits for ends. A waiter holds the mutex from before
@@ -262,7 +263,29 @@ impl<T: 'static> Derived<T> {
 
     /// Subscribe the running computation, recompute if stale, and clone the value out, or
     /// `None` if there is none.
+    ///
+    /// Subscribes under the lock that finds the value settled. Were the reader subscribed before
+    /// the compute, a write from another thread during it would mark the reader stale, and the
+    /// compute's new value would then rerun it although that is the value it goes on to read.
     fn read(&self) -> Option<ArcAny> {
+        if tracking() {
+            for _ in 0..MAX_CHECK_ROUNDS {
+                ensure_fresh(self.id);
+                let mut w = rt().write();
+                let value = match w.nodes.get(&self.id).map(|n| &n.kind) {
+                    Some(Kind::Derived { value, state, .. }) => {
+                        if *state != State::Clean || computing_elsewhere(&w, self.id) {
+                            continue;
+                        }
+                        value.clone()
+                    }
+                    _ => return None,
+                };
+                track_in(&mut w, self.id);
+                return value;
+            }
+        }
+        // Subscribed first here, so that a write after the refresh still reaches the reader.
         track(self.id);
         self.read_untracked()
     }

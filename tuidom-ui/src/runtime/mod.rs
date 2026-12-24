@@ -88,7 +88,8 @@ pub(crate) type ArcAny = Arc<dyn Any + Send + Sync>;
 const MAX_EFFECT_RUNS_PER_FLUSH: usize = 100_000;
 
 /// How often [`resolve_check`] refreshes sources that writes on other threads keep making stale
-/// before it runs the node instead, so that a stream of writes cannot hold it there.
+/// before it runs the node instead, so that a stream of writes cannot hold it there. A tracked
+/// read of a derived gives up on a settled value after as many.
 const MAX_CHECK_ROUNDS: usize = 8;
 
 /// Set once the inline off-task warning in [`schedule`] has been logged, so it logs once.
@@ -466,13 +467,19 @@ pub(crate) fn tracking() -> bool {
 /// The edge is bidirectional: `source` gains a subscriber and the observer gains a source,
 /// so a later run can detach the observer from everything it read last time.
 fn track(source: SlotId) {
+    if tracking() {
+        track_in(&mut rt().write(), source);
+    }
+}
+
+/// [`track`] for a caller holding the runtime lock.
+fn track_in(w: &mut Inner, source: SlotId) {
     let Some(observer) = OBSERVER.with(|o| o.get()) else {
         return;
     };
     if observer == source {
         return;
     }
-    let mut w = rt().write();
     if let Some(n) = w.nodes.get_mut(&source) {
         n.subscribers.insert(observer);
     }
