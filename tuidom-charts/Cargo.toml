@@ -1,0 +1,35 @@
+[package]
+name = "tuidom-charts"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords = ["tui", "terminal", "ui", "charts", "plot"]
+categories.workspace = true
+description = "Charts for tuidom, drawn into canvas buffers"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[[example]]
+name = "dashboard"
+required-features = ["components"]
+test = true
+
+[features]
+default = ["components"]
+# Chart components on tuidom-ui, colored by the variables a tuidom-components theme declares.
+components = ["dep:tuidom-ui"]
+
+[dependencies]
+tuidom.workspace = true
+tuidom-ui = { workspace = true, optional = true }
+unicode-segmentation = "1.12.0"
+unicode-width = "0.2.2"
+
+[dev-dependencies]
+tuidom-components.workspace = true
+tuidom-ui = { workspace = true, features = ["testing"] }
+tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread", "time"] }

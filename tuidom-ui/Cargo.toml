@@ -1,0 +1,29 @@
+[package]
+name = "tuidom-ui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords = ["tui", "terminal", "ui", "reactive", "signals"]
+categories.workspace = true
+description = "Reactive signal runtime and view layer for tuidom"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+# Headless harness for component tests. Enable it in a crate's dev-dependencies.
+testing = []
+
+[dependencies]
+tuidom.workspace = true
+tuidom-ui-macros.workspace = true
+tokio = { version = "1.52.3", features = ["rt", "rt-multi-thread"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+tokio = { version = "1.52.3", features = ["rt", "rt-multi-thread", "macros", "time"] }
+tracing-subscriber = "0.3.23"
+trybuild = "1"

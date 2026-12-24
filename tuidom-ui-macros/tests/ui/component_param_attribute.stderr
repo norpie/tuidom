@@ -1,0 +1,5 @@
+error: a component parameter takes only `#[prop(..)]`, `#[cfg(..)]`, doc comments and lint levels
+ --> tests/ui/component_param_attribute.rs:4:12
+  |
+4 | fn Counter(#[serde(rename = "from")] start: i32) -> View {
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Runs the checks that the changes between <commit> and HEAD can affect, taking <commit> as good.
+# Usage: scripts/check [<commit>]    (default: the merge base with main)
+# Uncommitted changes don't count.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+base=$(git rev-parse --verify --quiet "${1:-$(git merge-base main HEAD)}^{commit}") || {
+    echo "scripts/check: no such commit: ${1-}" >&2
+    exit 2
+}
+
+rust=''
+while IFS= read -r -d '' file; do
+    case $file in
+        scripts/check | flake.nix | flake.lock | tuidom*/* | Cargo.toml | Cargo.lock | .cargo/* | rust-toolchain.toml | rustfmt.toml | clippy.toml) rust=1 ;;
+    esac
+done < <(git diff --name-only --no-renames -z "$base" HEAD)
+wait "$!"
+
+step() { # <name> <command...>
+    local name=$1
+    shift
+    echo "== $name"
+    "$@" || {
+        echo "scripts/check: $name failed" >&2
+        exit 1
+    }
+}
+
+if [[ -z $rust ]]; then
+    echo "scripts/check: nothing to run for the changes since ${base:0:9}"
+    exit 0
+fi
+step format cargo fmt --all --check
+step lint cargo clippy --workspace --all-targets --all-features -- -D warnings
+step tests cargo test --workspace --all-features
+step docs env RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --all-features
+echo "scripts/check: passed"

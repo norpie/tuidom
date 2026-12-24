@@ -1,0 +1,47 @@
+[package]
+name = "tuidom-components"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords = ["tui", "terminal", "ui", "components", "widgets"]
+categories.workspace = true
+description = "Opinionated, themed components for tuidom"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[[example]]
+name = "tracker"
+test = true
+
+[[example]]
+name = "showcase"
+required-features = ["markdown"]
+test = true
+
+[dependencies]
+tuidom.workspace = true
+tuidom-ui.workspace = true
+tracing = "0.1.44"
+unicode-segmentation = "1.12.0"
+unicode-width = "0.2.2"
+pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
+time = { version = "0.3.55", default-features = false, optional = true }
+chrono = { version = "0.4.45", default-features = false, optional = true }
+async-trait = "0.1.92"
+tokio = { version = "1.52.3", features = ["rt"] }
+
+[dev-dependencies]
+tuidom-ui = { workspace = true, features = ["testing"] }
+tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread", "time"] }
+
+[features]
+default = ["markdown"]
+# `MarkdownView`, which parses with pulldown-cmark.
+markdown = ["dep:pulldown-cmark"]
+# Conversions between `Date` and `time::Date` or `chrono::NaiveDate`.
+time = ["dep:time"]
+chrono = ["dep:chrono"]

@@ -1,0 +1,5 @@
+error: this closure runs inside the update of `items`, where `items` reads as disposed and reading another signal can deadlock against another thread's update of it; read `offset` into a local before this line
+ --> tests/ui/reactive_write_closure_reads_signal.rs:5:47
+  |
+5 |     let clear = move || items[|i: &i32| *i == offset] = 0;
+  |                                               ^^^^^^

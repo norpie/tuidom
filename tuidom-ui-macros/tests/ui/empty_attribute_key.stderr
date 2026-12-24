@@ -1,0 +1,5 @@
+error: an attribute key cannot be empty
+ --> tests/ui/empty_attribute_key.rs:6:13
+  |
+6 |             "": true,
+  |             ^^

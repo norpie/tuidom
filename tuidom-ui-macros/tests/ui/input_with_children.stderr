@@ -1,0 +1,5 @@
+error: `input` takes no children
+ --> tests/ui/input_with_children.rs:7:13
+  |
+7 |             text("b"),
+  |             ^^^^

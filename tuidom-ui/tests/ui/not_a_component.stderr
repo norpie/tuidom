@@ -1,0 +1,5 @@
+error[E0433]: failed to resolve: use of undeclared type `Missing`
+ --> tests/ui/not_a_component.rs:6:21
+  |
+6 |     let _ = view! { Missing {} };
+  |                     ^^^^^^^ use of undeclared type `Missing`

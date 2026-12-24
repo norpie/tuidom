@@ -1,0 +1,5 @@
+error: a component cannot be `const`
+ --> tests/ui/component_const.rs:4:1
+  |
+4 | const fn Counter(start: i32) -> View {
+  | ^^^^^

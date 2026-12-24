@@ -1,0 +1,15 @@
+[package]
+name = "tuidom-ui-only"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+description = "Checks that the macros work for an app that depends on tuidom-ui alone"
+
+[dependencies]
+tuidom-ui = { path = "../../.." }
+
+[dev-dependencies]
+tuidom-ui = { path = "../../..", features = ["testing"] }

@@ -1,0 +1,14 @@
+[package]
+name = "tuidom-readme"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+description = "Compiles the programs in the repository's README"
+
+[dev-dependencies]
+tuidom.workspace = true
+tuidom-ui.workspace = true
+tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros"] }

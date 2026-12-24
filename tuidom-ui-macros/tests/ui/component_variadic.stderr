@@ -1,0 +1,5 @@
+error: a component cannot be variadic
+ --> tests/ui/component_variadic.rs:4:30
+  |
+4 | fn Counter(start: i32, rest: ...) -> View {
+  |                              ^^^

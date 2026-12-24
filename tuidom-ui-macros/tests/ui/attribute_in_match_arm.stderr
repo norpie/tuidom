@@ -1,0 +1,5 @@
+error: an attribute has no element to attach to inside a control-flow block
+ --> tests/ui/attribute_in_match_arm.rs:7:24
+  |
+7 |                 _ => { "test_id": "save" },
+  |                        ^^^^^^^^^

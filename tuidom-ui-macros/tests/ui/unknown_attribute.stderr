@@ -1,0 +1,11 @@
+error: unknown attribute `focusabel` on `box`; a string attribute takes a quoted key, `"focusabel": ..`; `box` takes `style`, `focus_style`, `active_style`, `disabled_style`, `focusable`, `tab_stop`, `disabled`, `ref`, `transitions`, `trap_focus` and the `on_*` events
+ --> tests/ui/unknown_attribute.rs:6:13
+  |
+6 |             focusabel: true,
+  |             ^^^^^^^^^
+
+error: unknown attribute `vaule` on `input`; a string attribute takes a quoted key, `"vaule": ..`; `input` takes `style`, `focus_style`, `active_style`, `disabled_style`, `focusable`, `tab_stop`, `disabled`, `ref`, `transitions`, `trap_focus`, `value`, `bind_value`, `multiline`, `mask` and the `on_*` events
+  --> tests/ui/unknown_attribute.rs:11:13
+   |
+11 |             vaule: "a",
+   |             ^^^^^

@@ -1,0 +1,23 @@
+error: unknown element `span`
+ --> tests/ui/unknown_element.rs:5:9
+  |
+5 |         span {
+  |         ^^^^
+
+error: unknown element `tasks_pane`; a Rust expression goes in braces, `{ tasks_pane }`
+  --> tests/ui/unknown_element.rs:11:13
+   |
+11 |             tasks_pane,
+   |             ^^^^^^^^^^
+
+error: unknown element `tasks_pane`; a Rust expression goes in braces, `{ tasks_pane(..) }`
+  --> tests/ui/unknown_element.rs:16:13
+   |
+16 |             tasks_pane(1),
+   |             ^^^^^^^^^^
+
+error: unknown element `children`; a Rust expression goes in braces, `{ children }`
+  --> tests/ui/unknown_element.rs:21:13
+   |
+21 |             children,
+   |             ^^^^^^^^

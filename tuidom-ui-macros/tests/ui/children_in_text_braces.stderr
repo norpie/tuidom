@@ -1,0 +1,11 @@
+error: a text node's braces take only `style:`
+ --> tests/ui/children_in_text_braces.rs:6:25
+  |
+6 |             text("a") { text("b") },
+  |                         ^^^^
+
+error: a frames node's braces take only `style:`
+  --> tests/ui/children_in_text_braces.rs:11:72
+   |
+11 |             frames(["a", "b"], std::time::Duration::from_millis(80)) { text("b") },
+   |                                                                        ^^^^

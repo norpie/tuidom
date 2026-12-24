@@ -1,0 +1,5 @@
+error: a component cannot be `unsafe`
+ --> tests/ui/component_unsafe.rs:4:1
+  |
+4 | unsafe fn Counter(start: i32) -> View {
+  | ^^^^^^

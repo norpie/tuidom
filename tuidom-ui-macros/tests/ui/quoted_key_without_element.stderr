@@ -1,0 +1,23 @@
+error: `portal` takes no attributes; put them on an element inside it
+ --> tests/ui/quoted_key_without_element.rs:6:13
+  |
+6 |             "test_id": "save",
+  |             ^^^^^^^^^
+
+error: an attribute has no element to attach to inside a control-flow block
+  --> tests/ui/quoted_key_without_element.rs:12:17
+   |
+12 |                 "test_id": "save",
+   |                 ^^^^^^^^^
+
+error: a text node's braces take only `style:`
+  --> tests/ui/quoted_key_without_element.rs:18:25
+   |
+18 |             text("a") { "test_id": "save" },
+   |                         ^^^^^^^^^
+
+error: a frames node's braces take only `style:`
+  --> tests/ui/quoted_key_without_element.rs:23:72
+   |
+23 |             frames(["a", "b"], std::time::Duration::from_millis(80)) { "test_id": "save" },
+   |                                                                        ^^^^^^^^^

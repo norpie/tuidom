@@ -1,0 +1,11 @@
+error: `box` takes its attributes and children in braces, `box { .. }`
+ --> tests/ui/element_without_braces.rs:6:13
+  |
+6 |             box("a"),
+  |             ^^^
+
+error: `input` takes its attributes and children in braces, `input { .. }`
+  --> tests/ui/element_without_braces.rs:11:13
+   |
+11 |             input,
+   |             ^^^^^

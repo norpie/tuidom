@@ -1,0 +1,5 @@
+error: a component takes props, not attributes; a quoted key goes on an element
+ --> tests/ui/component_quoted_key.rs:6:13
+  |
+6 |             "test_id": "save",
+  |             ^^^^^^^^^

@@ -1,0 +1,5 @@
+error: a component cannot be `extern`
+ --> tests/ui/component_extern.rs:4:1
+  |
+4 | extern "C" fn Counter(start: i32) -> View {
+  | ^^^^^^^^^^

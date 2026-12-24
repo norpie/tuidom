@@ -1,0 +1,5 @@
+error: a component cannot have a `where` clause
+ --> tests/ui/component_where.rs:5:1
+  |
+5 | where
+  | ^^^^^

@@ -1,0 +1,19 @@
+[package]
+name = "tuidom-ui-renamed"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+description = "Checks that the macros follow dependencies on tuidom-ui and tuidom that are renamed"
+
+[lib]
+doctest = false
+
+[dependencies]
+ui = { package = "tuidom-ui", path = "../../.." }
+dom = { package = "tuidom", path = "../../../../tuidom" }
+
+[dev-dependencies]
+ui = { package = "tuidom-ui", path = "../../..", features = ["testing"] }

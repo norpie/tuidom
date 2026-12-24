@@ -1,0 +1,5 @@
+error: a component cannot be `async`; start a task with `spawn`
+ --> tests/ui/component_async.rs:4:1
+  |
+4 | async fn Counter(start: i32) -> View {
+  | ^^^^^

@@ -1,0 +1,13 @@
+[package]
+name = "tuidom-macros-engine-only"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+description = "Checks that style! works for an app that uses the engine alone"
+
+[dependencies]
+tuidom = { path = "../../../../tuidom" }
+tuidom-macros = { path = "../../.." }

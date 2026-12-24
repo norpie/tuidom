@@ -1,0 +1,26 @@
+[package]
+name = "tuidom-router"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords = ["tui", "terminal", "ui", "router", "navigation"]
+categories.workspace = true
+description = "Layout chains for tuidom-ui: shells that stay mounted across navigation"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+tuidom.workspace = true
+tuidom-ui.workspace = true
+
+[dev-dependencies]
+tuidom-ui = { workspace = true, features = ["testing"] }
+tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread"] }
+
+[[example]]
+name = "mail"
+test = true
