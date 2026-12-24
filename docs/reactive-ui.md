@@ -117,6 +117,12 @@ under a condition read before it is never recomputed when the condition has chan
 recomputing happens on the event task, when the effects run, even for a write from another
 thread.
 
+There is one exception. If writes from other threads make those deriveds stale again each time
+they are brought up to date, the effect reruns after eight rounds even if no value changed, so
+that endless writes can't hold up the event task. For a dynamic block that means new nodes,
+without the focus and scroll position of the old ones. It takes a thread writing almost without
+pause: have such a thread collect its changes and write them at intervals.
+
 An **Effect** is a side effect with tracked dependencies. It runs once immediately and again
 whenever something it read changes:
 
