@@ -792,11 +792,13 @@ mod tests {
     use crate::document::SelectionPoint;
     use crate::event::{EventPhase, SelectionEndEvent};
     use crate::id::NodeId;
+    use crate::image::base64;
     use crate::lock;
     use crate::runtime_event::{RuntimeEvent, RuntimeEventState, process_runtime_event};
+    use crate::spans::{Span, SpanStyle};
     use crate::style::{
-        Color, Display, FlexDirection, Length, Overflow, Position, ResolvedColor, ScrollbarShow,
-        Style,
+        AlignItems, Border, BorderCharset, Color, Display, FlexDirection, Length, Overflow,
+        Position, ResolvedColor, ScrollbarCharset, ScrollbarShow, Style, TextWrap,
     };
 
     #[test]
@@ -3736,5 +3738,280 @@ mod tests {
             events.last(),
             Some(RuntimeEvent::AnimationEnd { .. })
         ));
+    }
+
+    /// Every control character a line of text can hold; a newline would end the line.
+    fn control_chars() -> impl Iterator<Item = char> {
+        ('\0'..='\u{9f}').filter(|ch| ch.is_control() && *ch != '\n')
+    }
+
+    /// Sequences that write the clipboard, clear the screen and set the title, in both the
+    /// escaped and the C1 forms, and the characters that move the cursor.
+    const HOSTILE: &str =
+        "a\x1b]52;c;ZXZpbA==\x07b\x1b[2Jc\u{9b}2Jd\u{9d}0;t\u{9c}e\tf\rg\x7fh\u{85}i\0j";
+
+    fn blanked(text: &str) -> String {
+        text.replace(char::is_control, " ")
+    }
+
+    type Show = fn(&Document, NodeId, &str);
+
+    /// Each kind of node that shows text, empty, and how to give it text.
+    fn text_nodes(doc: &Document) -> Vec<(&'static str, NodeId, Show)> {
+        let multiline = doc.create_input("");
+        doc.set_input_multiline(multiline, true).unwrap();
+        let interval = Duration::from_secs(1);
+        vec![
+            ("text", doc.create_text(""), |doc, node, text| {
+                doc.set_text_content(node, text).unwrap();
+            }),
+            ("spans", doc.create_text(""), |doc, node, text| {
+                let spans = text.chars().enumerate().map(|(index, ch)| {
+                    let style = SpanStyle {
+                        bold: index % 5 == 0,
+                        ..SpanStyle::default()
+                    };
+                    Span::new(ch, style)
+                });
+                doc.set_text_spans(node, spans).unwrap();
+            }),
+            ("input", doc.create_input(""), |doc, node, text| {
+                doc.set_input_value(node, text).unwrap();
+            }),
+            ("multiline input", multiline, |doc, node, text| {
+                doc.set_input_value(node, text).unwrap();
+            }),
+            (
+                "frames",
+                doc.create_frames([""], interval),
+                |doc, node, text| doc.set_frames(node, [text]).unwrap(),
+            ),
+            (
+                "span frames",
+                doc.create_frames([""], interval),
+                |doc, node, text| {
+                    let frame = [Span::plain(text)];
+                    doc.set_frames_spans(node, [frame]).unwrap();
+                },
+            ),
+        ]
+    }
+
+    /// What a node of the `kind`th kind sends the terminal for `text`, shown from the first frame
+    /// on, which is a full redraw, or from the second on, which is a diff.
+    fn sent(kind: usize, text: &str, mode: FlushMode) -> String {
+        let doc = Document::new();
+        let (_, node, show) = text_nodes(&doc).swap_remove(kind);
+        doc.append_child(doc.root(), node).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc.clone(), 100, 24);
+        if mode == FlushMode::Changes {
+            runtime.render_flushed().unwrap();
+        }
+        show(&doc, node, text);
+        runtime.render_flushed().unwrap();
+        let latest = doc.performance_snapshot().latest.unwrap();
+        assert_eq!(latest.render.flush_mode, mode);
+        String::from_utf8(runtime.flush_output().to_vec()).unwrap()
+    }
+
+    fn assert_sends_controls_as_spaces(mode: FlushMode) {
+        let kinds = text_nodes(&Document::new());
+        for (kind, (name, ..)) in kinds.iter().enumerate() {
+            let safe = sent(kind, &blanked(HOSTILE), mode);
+            assert!(safe.contains('j'), "{name}: {safe:?}");
+            assert_eq!(sent(kind, HOSTILE, mode), safe, "{name}");
+            for ch in control_chars() {
+                let text = format!("x{ch}y");
+                assert_eq!(
+                    sent(kind, &text, mode),
+                    sent(kind, "x y", mode),
+                    "{name}: {ch:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_redraw_sends_control_characters_in_text_as_spaces() {
+        assert_sends_controls_as_spaces(FlushMode::FullRedraw);
+    }
+
+    #[test]
+    fn a_diff_sends_control_characters_in_text_as_spaces() {
+        assert_sends_controls_as_spaces(FlushMode::Changes);
+    }
+
+    #[test]
+    fn a_control_character_is_drawn_as_wide_as_it_is_measured() {
+        for wrap in [TextWrap::NoWrap, TextWrap::Wrap] {
+            for ch in control_chars() {
+                let doc = Document::new();
+                let mut root = Style::new();
+                root.flex_direction(FlexDirection::Column);
+                root.align_items(AlignItems::FlexStart);
+                doc.set_style(doc.root(), &root).unwrap();
+                let nodes = text_nodes(&doc);
+                let mut style = Style::new();
+                style.text_wrap(wrap);
+                for (_, node, show) in &nodes {
+                    show(&doc, *node, &format!("x{ch}y"));
+                    doc.set_style(*node, &style).unwrap();
+                    doc.append_child(doc.root(), *node).unwrap();
+                }
+
+                let mut runtime = HeadlessRuntime::new(doc.clone(), 20, 10);
+                runtime.render().unwrap();
+                for (name, node, _) in nodes {
+                    let rect = doc.screen_rect(node).unwrap();
+                    assert_eq!((rect.width, rect.height), (3, 1), "{name}: {ch:?}");
+                    let row: Vec<String> = (0..4)
+                        .map(|x| runtime.cell(x, rect.y).unwrap().text)
+                        .collect();
+                    assert_eq!(row, ["x", " ", "y", " "], "{name}: {ch:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_control_character_is_blank_in_its_texts_own_style() {
+        let doc = Document::new();
+        let text = doc.create_text("");
+        let marked = SpanStyle::default()
+            .underline()
+            .background(Color::rgb(255, 0, 0));
+        doc.set_text_spans(text, [Span::new("a\tb", marked), Span::plain("c")])
+            .unwrap();
+        doc.append_child(doc.root(), text).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc, 10, 1);
+        runtime.render().unwrap();
+
+        let (letter, tab) = (runtime.cell(0, 0).unwrap(), runtime.cell(1, 0).unwrap());
+        assert_eq!(tab.text, " ");
+        assert!(tab.underline);
+        assert_eq!((tab.fg, tab.bg), (letter.fg, letter.bg));
+    }
+
+    #[test]
+    fn control_characters_set_as_drawing_characters_are_sent_as_spaces() {
+        let frame = |ch: char, mask: bool| {
+            let doc = Document::new();
+            let input = doc.create_input("secret");
+            if mask {
+                doc.set_input_mask(input, Some(ch)).unwrap();
+            }
+            let mut style = Style::new();
+            style.width(Length::Cells(12));
+            style.height(Length::Cells(4));
+            let charset = BorderCharset {
+                top: ch,
+                right: ch,
+                bottom: ch,
+                left: ch,
+                top_left: ch,
+                top_right: ch,
+                bottom_left: ch,
+                bottom_right: ch,
+            };
+            style.border(Border::new(charset));
+            doc.set_style(input, &style).unwrap();
+            doc.append_child(doc.root(), input).unwrap();
+            let mut runtime = HeadlessRuntime::new(doc, 20, 6);
+            runtime.render_flushed().unwrap();
+            String::from_utf8(runtime.flush_output().to_vec()).unwrap()
+        };
+        // A newline used as a mask puts each grapheme on a line of its own.
+        assert_eq!(frame('\n', false), frame(' ', false));
+        for ch in control_chars() {
+            assert_eq!(frame(ch, true), frame(' ', true), "{ch:?}");
+        }
+    }
+
+    #[test]
+    fn control_characters_in_a_scrollbar_are_sent_as_spaces() {
+        let frame = |ch: char| {
+            let doc = Document::new();
+            let area = doc.create_box();
+            let mut style = Style::new();
+            style.width(Length::Cells(8));
+            style.height(Length::Cells(4));
+            style.overflow_y(Overflow::Scroll);
+            style.scrollbar_show(ScrollbarShow::Always);
+            style.scrollbar_charset(ScrollbarCharset {
+                vertical_track: ch,
+                vertical_thumb: ch,
+                horizontal_track: ch,
+                horizontal_thumb: ch,
+            });
+            doc.set_style(area, &style).unwrap();
+            let text = doc.create_text("1\n2\n3\n4\n5\n6\n7\n8");
+            doc.append_child(area, text).unwrap();
+            doc.append_child(doc.root(), area).unwrap();
+            let mut runtime = HeadlessRuntime::new(doc, 20, 6);
+            runtime.render_flushed().unwrap();
+            String::from_utf8(runtime.flush_output().to_vec()).unwrap()
+        };
+        // A vertical bar is one line per cell, so a carriage return is part of each line's break.
+        for ch in control_chars().filter(|&ch| ch != '\r') {
+            assert_eq!(frame(ch), frame(' '), "{ch:?}");
+        }
+    }
+
+    #[test]
+    fn text_with_control_characters_is_stored_and_copied_as_given() {
+        let doc = Document::new();
+        doc.set_copy_on_select(true);
+        let given = "a\tb\x1b]0;t\x07c";
+        let text = doc.create_text(given);
+        doc.append_child(doc.root(), text).unwrap();
+        let input = doc.create_input("");
+        doc.set_input_value(input, given).unwrap();
+        assert_eq!(doc.input_value(input).unwrap(), given);
+        assert_eq!(doc.input_cursor(input).unwrap(), given.len());
+
+        let mut runtime = HeadlessRuntime::new(doc.clone(), 20, 2);
+        runtime.render_flushed().unwrap();
+        runtime.simulate_mouse_drag((0, 0), (9, 0));
+        assert_eq!(doc.selected_text().as_deref(), Some(given));
+        assert_eq!(
+            doc.text_offset_at(2, 0),
+            Some(SelectionPoint {
+                node: text,
+                offset: 2
+            })
+        );
+
+        runtime.render_flushed().unwrap();
+        let copied = format!("\x1b]52;c;{}\x07", base64(given.as_bytes()));
+        let output = String::from_utf8(runtime.flush_output().to_vec()).unwrap();
+        let frame = output.strip_prefix(copied.as_str());
+        assert!(
+            frame.is_some_and(|frame| !frame.contains("\x1b]0;")),
+            "{output:?}"
+        );
+
+        doc.copy_to_clipboard("by hand\t");
+        runtime.render_flushed().unwrap();
+        let copied = format!("\x1b]52;c;{}\x07", base64(b"by hand\t"));
+        assert!(runtime.flush_output().starts_with(copied.as_bytes()));
+    }
+
+    #[test]
+    fn a_crlf_in_a_single_line_input_takes_one_cell() {
+        let doc = Document::new();
+        let input = doc.create_input("a\r\nb");
+        let mut root = Style::new();
+        root.align_items(AlignItems::FlexStart);
+        doc.set_style(doc.root(), &root).unwrap();
+        doc.append_child(doc.root(), input).unwrap();
+        doc.focus(input).unwrap();
+        let mut runtime = HeadlessRuntime::new(doc.clone(), 10, 1);
+        runtime.render().unwrap();
+
+        assert_eq!(runtime.cell(2, 0).unwrap().text, "b");
+        assert_eq!(runtime.cursor().unwrap().x, 3);
+        assert_eq!(doc.input_value(input).unwrap(), "a\r\nb");
+        runtime.simulate_click(2, 0);
+        assert_eq!(doc.input_cursor(input).unwrap(), 3);
     }
 }

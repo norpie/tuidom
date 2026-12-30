@@ -46,7 +46,14 @@ pub(crate) enum Glyph {
 
 impl Glyph {
     /// Store a grapheme cluster, inline when it fits.
+    ///
+    /// Every glyph a cell holds comes from here or [`Glyph::ascii`], and a flush prints it as it
+    /// is, so this is where a control character becomes a space: the terminal would act on it,
+    /// and a tab or a carriage return would move its cursor away from the column counted here.
     pub fn new(text: &str) -> Self {
+        if text.contains(char::is_control) {
+            return Self::ascii(b' ');
+        }
         let source = text.as_bytes();
         if source.len() > GLYPH_INLINE_BYTES {
             return Self::Heap(text.into());
@@ -65,7 +72,7 @@ impl Glyph {
     /// path nearly every glyph takes.
     pub fn ascii(byte: u8) -> Self {
         let mut bytes = [0u8; GLYPH_INLINE_BYTES];
-        bytes[0] = byte;
+        bytes[0] = if byte.is_ascii_control() { b' ' } else { byte };
         Self::Inline { len: 1, bytes }
     }
 
@@ -1478,6 +1485,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn no_glyph_holds_a_control_character() {
+        for ch in ('\0'..='\u{9f}').filter(|ch| ch.is_control()) {
+            assert_eq!(Glyph::new(&ch.to_string()).as_str(), " ", "{ch:?}");
+            if let Ok(byte) = u8::try_from(ch)
+                && byte.is_ascii()
+            {
+                assert_eq!(Glyph::ascii(byte).as_str(), " ", "{ch:?}");
+            }
+        }
+        assert_eq!(Glyph::new("\r\n").as_str(), " ");
+        assert_eq!(Glyph::new("\x1b]52;c;ZXZpbA==\x07").as_str(), " ");
+    }
+
     /// The diff treats unequal glyphs as a repaint, so equality must compare text
     /// rather than representation — otherwise a spilled glyph would never match
     /// an inline one holding the same cluster.
@@ -1835,7 +1856,7 @@ mod tests {
 
     /// The ASCII fast path skips segmentation, so every line must come out as segmenting
     /// the whole line would have placed it: one cell per grapheme, by its width, with
-    /// zero-width graphemes dropped.
+    /// zero-width graphemes dropped and control characters blank.
     #[test]
     fn text_is_placed_as_whole_line_segmentation_places_it() {
         for text in [
@@ -1858,7 +1879,8 @@ mod tests {
                 .graphemes(true)
                 .filter_map(|grapheme| {
                     let width = UnicodeWidthStr::width(grapheme).min(2) as u8;
-                    (width > 0).then(|| (grapheme.to_string(), width))
+                    let drawn = grapheme.replace(char::is_control, " ");
+                    (width > 0).then_some((drawn, width))
                 })
                 .collect();
             assert_eq!(glyphs(&grid, 0), expected, "{text:?}");

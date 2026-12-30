@@ -219,12 +219,13 @@ impl InputState {
     }
 }
 
-/// Build the text displayed for an input value.
+/// Build the text displayed for an input value, which has a grapheme for each of the value's, so
+/// a CRLF on a single line is one space.
 pub(crate) fn input_display_content(value: &str, multiline: bool, mask: Option<char>) -> String {
     let value = if multiline {
         value.to_owned()
     } else {
-        value.replace('\n', " ")
+        value.replace("\r\n", " ").replace('\n', " ")
     };
 
     let Some(mask) = mask else {
