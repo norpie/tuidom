@@ -3,7 +3,7 @@
 All seven crates share one version, and this file covers them all. Before 1.0, a release that raises
 the middle number can break the API, and its entry lists what changed.
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-30)
 
 A security fix. No API changed. Update if your app shows text it did not write itself, such as
 file names, logs or messages.
