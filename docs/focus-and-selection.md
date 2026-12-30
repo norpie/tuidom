@@ -283,6 +283,11 @@ and works over SSH, as far as the terminal allows: most accept OSC 52, some only
 configured to, and some cap how much they take. Several calls before a flush send only the
 last. Inside tmux it reaches the outer terminal when tmux has `set-clipboard on`.
 
+The text is copied as given, control characters included, though
+[text on screen shows them as blanks](rendering.md#placing-text). A selection over a tab copies
+the tab. The sequence carries the text base64-encoded, so nothing in it acts on the terminal on the
+way, but an app that copies text from elsewhere passes on whatever it holds to where it is pasted.
+
 The engine only writes the clipboard. It never reads it back: a terminal that answers an
 OSC 52 query at all may ask the user first, and many never answer.
 

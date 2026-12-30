@@ -94,6 +94,14 @@ such as those built on VTE, in explicit mode (`CSI 8 l`), or they would reorder 
 Explicit mode turns off the terminal's Arabic shaping too, so the letters show unjoined unless the
 engine joins them.
 
+A control character in a text is drawn as one blank cell in the text's own style: a tab, a carriage
+return inside a line, ESC, DEL, and the C1 range U+0080 to U+009F. None is sent to the terminal, so
+text from elsewhere, such as a log line, a file name or a chat message, cannot carry an escape
+sequence out to it. The letters of a sequence are ordinary text and stay visible. There are no tab
+stops: to line text up by them, replace each tab with spaces before setting the text. A control
+character set as a border, scrollbar or mask character is not sent either. Only the drawing changes.
+The content, byte offsets and what a selection copies keep the characters as given.
+
 A wide glyph cut by a clip, or by an Input's sideways scroll, is dropped whole: its visible
 half stays blank, and the glyphs after it keep their own columns.
 

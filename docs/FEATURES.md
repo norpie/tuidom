@@ -374,6 +374,8 @@ Solves the "dropdown in modal" problem: a dropdown in one subtree shouldn't unex
       emitted as transitions)
 - [x] Spans: a Text node's content set as pieces in styles of their own, colors evaluated at
       the node when painted; a restyle of the same text repaints without a relayout
+- [x] Control characters in text, a tab included, drawn as one blank cell each and never sent to
+      the terminal
 - [x] Soft wrap with `text_wrap: Wrap` on Text and multiline Input, measured, painted,
       selected and hit-tested by row
   - [x] Breaks after whitespace, which stays on the upper row, else between graphemes; never
