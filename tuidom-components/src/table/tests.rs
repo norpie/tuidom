@@ -89,6 +89,14 @@ fn text_wider_than_its_column_is_cut_short() {
 }
 
 #[test]
+fn a_cut_cell_counts_a_tab_as_the_one_column_it_takes() {
+    assert_eq!(fit("a\t\t\t\tbcdef", 6), "a\t\t\t\t…");
+    let cut = fit_spans(vec![Span::plain("a\t\t"), Span::plain("\t\tbcdef")], 6);
+    let text: String = cut.iter().map(|span| span.text.as_str()).collect();
+    assert_eq!(text, "a\t\t\t\t…");
+}
+
+#[test]
 fn a_cell_follows_the_signals_it_reads() {
     let first = state("before".to_string());
     let mut h = harness(24, first, state(0), state(Vec::new()));

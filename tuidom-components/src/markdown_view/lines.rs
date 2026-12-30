@@ -466,7 +466,8 @@ fn cut_str(text: &str, cells: usize) -> String {
     let mut used = 0;
     let mut end = 0;
     for (i, c) in text.char_indices() {
-        let w = c.width().unwrap_or(0);
+        // A control character has no width of its own and is drawn as one blank.
+        let w = c.width().unwrap_or(1);
         if used + w > cells {
             break;
         }
@@ -537,6 +538,12 @@ mod tests {
             Some(Color::var("--muted"))
         );
         assert!(style_of(&lines[4], "bold").bold);
+    }
+
+    #[test]
+    fn a_cut_code_line_counts_a_tab_as_the_one_column_it_takes() {
+        let lines = markdown_lines("```\n\t\tlonger line here\n```", 12);
+        assert_eq!(lines[0].text(), " \t\tlonger l ");
     }
 
     #[test]

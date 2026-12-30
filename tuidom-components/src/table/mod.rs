@@ -626,7 +626,8 @@ fn fit(text: &str, width: u16) -> String {
     let mut cut = String::new();
     let mut used = 0;
     for ch in text.chars() {
-        let w = ch.width().unwrap_or(0);
+        // A control character has no width of its own and is drawn as one blank.
+        let w = ch.width().unwrap_or(1);
         if used + w > room {
             break;
         }
@@ -658,7 +659,8 @@ fn fit_spans(spans: Vec<Span>, width: u16) -> Vec<Span> {
         let mut cut = String::new();
         let mut full = false;
         for ch in span.text.chars() {
-            let w = ch.width().unwrap_or(0);
+            // A control character has no width of its own and is drawn as one blank.
+            let w = ch.width().unwrap_or(1);
             if used + w > room {
                 full = true;
                 break;

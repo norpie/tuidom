@@ -188,6 +188,11 @@ fn a_max_width_list_ends_inside_it_with_the_cut_detail_ending_in_an_ellipsis() {
 }
 
 #[test]
+fn a_cut_detail_counts_a_tab_as_the_one_column_it_takes() {
+    assert_eq!(cut("a\t\t\t\tbcdef", 6), "a\t\t\t\t…");
+}
+
+#[test]
 fn a_detail_with_a_line_break_is_drawn_on_one_row() {
     let rows = detailed(&[("a", "one\n  two")]);
     let mut h = detail_harness(rows, None, DetailAlign::Right);

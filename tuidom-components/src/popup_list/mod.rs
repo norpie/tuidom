@@ -532,7 +532,8 @@ fn cut(text: &str, width: usize) -> String {
     let mut cut = String::new();
     let mut used = 0;
     for c in text.chars() {
-        let w = c.width().unwrap_or(0);
+        // A control character has no width of its own and is drawn as one blank.
+        let w = c.width().unwrap_or(1);
         if used + w > width - 1 {
             break;
         }
